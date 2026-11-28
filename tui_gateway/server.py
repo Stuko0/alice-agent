@@ -4631,6 +4631,56 @@ def _coerce_message_text(content: Any) -> str:
     return str(content)
 
 
+def _paginate_history(messages: list[dict], params: dict) -> dict:
+    """Cursor pagination for mobile clients.
+
+    Every message carries a stable ``seq`` (its index in the full transcript).
+    ``after_seq`` resumes after a disconnect, ``before_seq`` pages backwards,
+    ``limit`` caps the slice. Without parameters the whole transcript is
+    returned, so existing callers are unchanged.
+    """
+    total = len(messages)
+    for index, message in enumerate(messages):
+        if isinstance(message, dict):
+            message["seq"] = index
+
+    def _int_param(name: str):
+        raw = (params or {}).get(name)
+        if raw is None or raw == "":
+            return None
+        try:
+            return int(raw)
+        except (TypeError, ValueError):
+            return None
+
+    after_seq = _int_param("after_seq")
+    before_seq = _int_param("before_seq")
+    limit = _int_param("limit")
+
+    selected = messages
+    if after_seq is not None:
+        selected = [m for m in selected if m["seq"] > after_seq]
+    if before_seq is not None:
+        selected = [m for m in selected if m["seq"] < before_seq]
+    if limit is not None and limit > 0:
+        if before_seq is not None and after_seq is None:
+            selected = selected[-limit:]
+        else:
+            selected = selected[:limit]
+
+    first_seq = selected[0]["seq"] if selected else None
+    last_seq = selected[-1]["seq"] if selected else None
+    return {
+        "count": len(selected),
+        "total": total,
+        "messages": selected,
+        "first_seq": first_seq,
+        "last_seq": last_seq,
+        "has_older": bool(first_seq is not None and first_seq > 0),
+        "has_newer": bool(last_seq is not None and last_seq < total - 1),
+    }
+
+
 def _history_to_messages(history: list[dict]) -> list[dict]:
     messages = []
     tool_call_args = {}
@@ -5039,6 +5089,7 @@ def _(rid, params: dict) -> dict:
         deny = frozenset({"tool"})
 
         limit = int(params.get("limit", 200) or 200)
+        query = str(params.get("query") or "").strip().lower()
         # Over-fetch modestly so per-source filtering doesn't leave us
         # short; the compression-tip projection in ``list_sessions_rich``
         # can also merge rows.
@@ -5047,7 +5098,17 @@ def _(rid, params: dict) -> dict:
             s
             for s in db.list_sessions_rich(source=None, limit=fetch_limit, order_by_last_active=True)
             if (s.get("source") or "").strip().lower() not in deny
-        ][:limit]
+        ]
+        if query:
+            def _matches(row: dict) -> bool:
+                haystack = " ".join(
+                    str(row.get(key) or "")
+                    for key in ("title", "preview", "source", "cwd", "git_repo_root", "git_branch")
+                ).lower()
+                return query in haystack
+
+            rows = [s for s in rows if _matches(s)]
+        rows = rows[:limit]
         return _ok(
             rid,
             {
@@ -5057,11 +5118,16 @@ def _(rid, params: dict) -> dict:
                         "title": s.get("title") or "",
                         "preview": s.get("preview") or "",
                         "started_at": s.get("started_at") or 0,
+                        "updated_at": s.get("last_active") or s.get("started_at") or 0,
                         "message_count": s.get("message_count") or 0,
                         "source": s.get("source") or "",
+                        "cwd": s.get("cwd") or "",
+                        "git_branch": s.get("git_branch") or "",
+                        "git_repo_root": s.get("git_repo_root") or "",
                     }
                     for s in rows
-                ]
+                ],
+                "query": query,
             },
         )
     except Exception as e:
@@ -7534,13 +7600,8 @@ def _(rid, params: dict) -> dict:
             )
         except Exception:
             pass
-    return _ok(
-        rid,
-        {
-            "count": len(history),
-            "messages": _history_to_messages(history),
-        },
-    )
+
+    return _ok(rid, _paginate_history(_history_to_messages(history), params))
 
 
 @method("session.undo")
