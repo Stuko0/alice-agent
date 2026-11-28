@@ -25,7 +25,10 @@ import {
   updateBrowserTabUrl
 } from '@/store/browser-tabs'
 
+import { $gatewayState } from '@/store/session'
 import { FileTabView } from './file-tab'
+import { type SurfaceController } from './surface-controller'
+import { SurfaceBrowserView } from './surface-view'
 
 /** How long we wait for the native surface before falling back to an iframe. */
 export const FALLBACK_AFTER_MS = 8_000
@@ -66,6 +69,18 @@ export function BrowserPane({ visible }: { visible: boolean }) {
 
   const browser = typeof window === 'undefined' ? undefined : window.aliceDesktop?.browser
   const available = Boolean(browser)
+
+  // Alice's own Chromium, streamed into the pane (see surface-controller.ts).
+  // When it is up, it *is* the browser the agent drives, so the pane's chrome
+  // and address bar talk to it instead of the legacy native WebKit view.
+  const gatewayState = useStore($gatewayState)
+  const [surfaceEnabled, setSurfaceEnabled] = useState(true)
+  const [surfaceReady, setSurfaceReady] = useState(false)
+  const surfaceRef = useRef<SurfaceController | null>(null)
+  // The surface is a gateway feature: without a live socket (tests, boot,
+  // remote shells) keep the legacy native/iframe pane instead of showing a
+  // spinner that can never resolve.
+  const useSurface = surfaceEnabled && gatewayState === 'open' && visible
 
   const rect = () => {
     const element = hostRef.current
@@ -382,6 +397,12 @@ export function BrowserPane({ visible }: { visible: boolean }) {
 
     updateBrowserTabUrl(active.id, target)
 
+    if (surfaceReady && surfaceRef.current) {
+      void surfaceRef.current.act('navigate', { url: target })
+
+      return
+    }
+
     if (state.ready && browser) {
       void browser.navigate(target)
 
@@ -453,7 +474,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
         <button
           aria-label="Back"
           className="grid size-6 place-items-center rounded-sm text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground"
-          onClick={() => browser?.back()}
+          onClick={() => (surfaceReady && surfaceRef.current ? void surfaceRef.current.act('back') : browser?.back())}
           type="button"
         >
           <Codicon name="arrow-left" size="0.85rem" />
@@ -461,7 +482,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
         <button
           aria-label="Forward"
           className="grid size-6 place-items-center rounded-sm text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground"
-          onClick={() => browser?.forward()}
+          onClick={() => (surfaceReady && surfaceRef.current ? void surfaceRef.current.act('forward') : browser?.forward())}
           type="button"
         >
           <Codicon name="arrow-right" size="0.85rem" />
@@ -469,7 +490,13 @@ export function BrowserPane({ visible }: { visible: boolean }) {
         <button
           aria-label={state.loading ? 'Stop' : 'Reload'}
           className="grid size-6 place-items-center rounded-sm text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground"
-          onClick={() => (state.loading ? browser?.stop() : browser?.reload())}
+          onClick={() =>
+            surfaceReady && surfaceRef.current
+              ? void surfaceRef.current.act('reload')
+              : state.loading
+                ? browser?.stop()
+                : browser?.reload()
+          }
           type="button"
         >
           <Codicon name={state.loading ? 'close' : 'refresh'} size="0.85rem" />
@@ -515,6 +542,31 @@ export function BrowserPane({ visible }: { visible: boolean }) {
       <div className="relative min-h-0 flex-1 overflow-hidden bg-(--ui-bg-editor)">
         {active?.kind === 'file' ? (
           <FileTabView dataUrl={active.dataUrl} label={active.title} path={active.url} />
+        ) : useSurface ? (
+          <SurfaceBrowserView
+            controllerRef={surfaceRef}
+            initialUrl={active?.url || ''}
+            onReady={setSurfaceReady}
+            onTitle={title => active && updateBrowserTabTitle(active.id, title)}
+            onUnavailable={() => {
+              setSurfaceEnabled(false)
+              setSurfaceReady(false)
+            }}
+            onUrl={(url, title) => {
+              if (!active) {
+                return
+              }
+
+              if (url && url !== active.url) {
+                updateBrowserTabUrl(active.id, url)
+              }
+
+              if (title) {
+                updateBrowserTabTitle(active.id, title)
+              }
+            }}
+            visible={visible}
+          />
         ) : (
           <div
             className={cn('relative size-full', !state.ready && 'grid place-items-center')}

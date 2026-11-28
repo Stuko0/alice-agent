@@ -1284,6 +1284,30 @@ def _is_local_sidecar_key(session_key: str) -> bool:
     return session_key.endswith(_LOCAL_SUFFIX)
 
 
+def _surface_active() -> bool:
+    try:
+        from tools.browser_surface import surface_mode_active
+
+        return surface_mode_active()
+    except Exception:
+        return False
+
+
+def _surface_task_id(task_id: str) -> str:
+    """Route every browser tool to the visible desktop surface when it owns the browser.
+
+    Imported lazily: browser_surface imports this module for the CLI runner.
+    """
+    try:
+        from tools.browser_surface import SURFACE_SESSION, surface_mode_active
+
+        if surface_mode_active():
+            return SURFACE_SESSION
+    except Exception:
+        pass
+    return task_id
+
+
 def _last_session_key(task_id: str) -> str:
     """Return the session key to use for a non-nav browser tool call.
 
@@ -1294,6 +1318,7 @@ def _last_session_key(task_id: str) -> str:
     """
     if task_id is None:
         task_id = "default"
+    task_id = _surface_task_id(task_id)
     return _last_active_session_key.get(task_id, task_id)
 
 
@@ -1884,7 +1909,7 @@ BROWSER_TOOL_SCHEMAS = [
     },
     {
         "name": "browser_vision",
-        "description": "Take a screenshot of the current page so you can inspect it visually. Use this when you need to understand what the page looks like - especially for CAPTCHAs, visual verification challenges, complex layouts, or cases where the text snapshot misses important visual information. When your active model has native vision, the screenshot is attached to your context directly and you inspect it on the next turn; otherwise Alice falls back to an auxiliary vision model and returns a text analysis. Includes a screenshot_path that you can share with the user by including MEDIA:<screenshot_path> in your response. Requires browser_navigate to be called first.",
+        "description": "Take a screenshot of the current page so you can inspect it visually. Use this when you need to understand what the page looks like - especially for CAPTCHAs, visual verification challenges, complex layouts, or cases where the text snapshot misses important visual information. When your active model has native vision, the screenshot is attached to your context directly and you inspect it on the next turn; otherwise Alice falls back to an auxiliary vision model and returns a text analysis. Includes a screenshot_path that you can share with the user by including MEDIA:<screenshot_path> in your response. Requires browser_navigate to be called first. If you only need the image file (to share it, or when no vision backend is configured), use browser_screenshot instead.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -2235,6 +2260,14 @@ def _run_browser_command(
         timeout = _safe_command_timeout()
     args = args or []
 
+    # Desktop surface: every command must land on the browser the user sees.
+    task_id = _surface_task_id(task_id)
+    surface_session = "desktop-surface"
+    try:
+        from tools.browser_surface import SURFACE_SESSION as surface_session
+    except Exception:
+        pass
+
     # Build the command
     try:
         browser_cmd = _find_agent_browser()
@@ -2275,9 +2308,21 @@ def _run_browser_command(
     if is_interrupted():
         return {"success": False, "error": "Interrupted"}
 
-    # Get session info (creates Browserbase session with proxies if needed)
+    # Get session info (creates Browserbase session with proxies if needed).
+    # The desktop surface always runs as its own persistent local session: the
+    # panel streams that daemon, so every command must use ``--session`` and
+    # never the ``--cdp`` one-shot branch (which attaches per call and would
+    # target a different page than the one on screen).
     try:
-        session_info = _get_session_info(task_id)
+        if _surface_active():
+            session_info = {
+                "session_name": surface_session,
+                "bb_session_id": None,
+                "cdp_url": None,
+                "features": {"surface": True},
+            }
+        else:
+            session_info = _get_session_info(task_id)
     except Exception as e:
         logger.warning("Failed to create browser session for task=%s: %s", task_id, e)
         return {"success": False, "error": f"Failed to create browser session: {str(e)}"}
@@ -2665,7 +2710,7 @@ def browser_navigate(url: str, task_id: Optional[str] = None) -> str:
     # private URL + ``browser.auto_local_for_private_urls`` enabled) — the
     # cloud provider never sees the URL in that case.  Can also be opted
     # out globally via ``browser.allow_private_urls`` in config.
-    effective_task_id = task_id or "default"
+    effective_task_id = _surface_task_id(task_id or "default")
     nav_session_key = _navigation_session_key(effective_task_id, url)
     auto_local_this_nav = _is_local_sidecar_key(nav_session_key)
 
@@ -3189,10 +3234,23 @@ def browser_console(clear: bool = False, expression: Optional[str] = None, task_
     errors = []
     if errors_result.get("success"):
         for err in errors_result.get("data", {}).get("errors", []):
-            errors.append({
-                "message": err.get("message", ""),
-                "source": "exception",
-            })
+            # agent-browser reports page errors as {text, line, column, url};
+            # older builds used {message}. Keep both, plus the location, so the
+            # agent gets something actionable instead of an empty string.
+            message = (
+                err.get("message")
+                or err.get("text")
+                or err.get("error")
+                or ""
+            )
+            entry = {"message": message, "source": "exception"}
+            if err.get("line") is not None:
+                entry["line"] = err.get("line")
+            if err.get("column") is not None:
+                entry["column"] = err.get("column")
+            if err.get("url"):
+                entry["url"] = err.get("url")
+            errors.append(entry)
 
     response = {
         "success": True,

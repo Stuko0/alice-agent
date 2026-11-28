@@ -13072,6 +13072,87 @@ def _failure_messages(url: str, port: int, system: str) -> list[str]:
     ]
 
 
+@method("browser.surface")
+def _(rid, params: dict) -> dict:
+    """Open/refresh the visible desktop browser surface and return its stream.
+
+    Called by the desktop panel on mount. Enabling the surface routes every
+    browser tool in this process to the same Chromium the panel shows.
+    """
+    try:
+        from tools.browser_surface import ensure_surface
+
+        viewport = params.get("viewport") if isinstance(params, dict) else None
+        result = ensure_surface(viewport if isinstance(viewport, dict) else None)
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4021, f"browser surface failed: {exc}")
+    if not result.get("success"):
+        return _err(rid, 4021, str(result.get("error") or "browser surface failed"))
+    try:
+        from alice_cli.web_server import browser_stream_url
+
+        stream_url = browser_stream_url()
+    except Exception:
+        stream_url = ""
+    result["stream_url"] = stream_url
+    result["available"] = bool(stream_url)
+    return _ok(rid, result)
+
+
+@method("browser.surface.close")
+def _(rid, params: dict) -> dict:
+    try:
+        from tools.browser_surface import close_surface
+
+        return _ok(rid, close_surface())
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4022, f"browser surface close failed: {exc}")
+
+
+@method("browser.surface.status")
+def _(rid, params: dict) -> dict:
+    try:
+        from tools.browser_surface import surface_status
+
+        return _ok(rid, surface_status())
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4023, f"browser surface status failed: {exc}")
+
+
+@method("browser.input")
+def _(rid, params: dict) -> dict:
+    """Forward pane pointer/keyboard/resize events to the surface browser."""
+    event = params.get("event") if isinstance(params, dict) else None
+    if not isinstance(event, dict):
+        return _err(rid, 4024, "browser.input requires an 'event' object")
+    try:
+        from tools.browser_surface import surface_input
+
+        result = surface_input(event)
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4025, f"browser input failed: {exc}")
+    if not result.get("success"):
+        return _err(rid, 4026, str(result.get("error") or "browser input failed"))
+    return _ok(rid, result)
+
+
+@method("browser.act")
+def _(rid, params: dict) -> dict:
+    """Panel chrome actions (navigate/back/forward/reload/zoom/tabs)."""
+    action = str((params or {}).get("action") or "").strip()
+    if not action:
+        return _err(rid, 4027, "browser.act requires 'action'")
+    try:
+        from tools.browser_surface import surface_act
+
+        result = surface_act(action, **(params or {}))
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4028, f"browser act failed: {exc}")
+    if not result.get("success"):
+        return _err(rid, 4029, str(result.get("error") or "browser act failed"))
+    return _ok(rid, result)
+
+
 @method("browser.manage")
 def _(rid, params: dict) -> dict:
     action = params.get("action", "status")
