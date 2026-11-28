@@ -13252,6 +13252,90 @@ async def pty_ws(ws: WebSocket) -> None:
 # ---------------------------------------------------------------------------
 
 
+def browser_stream_url() -> str:
+    """Absolute, tokenised WebSocket URL for the desktop browser surface.
+
+    Empty when the server has not bound a port yet (e.g. a bare CLI process),
+    in which case the surface RPC reports that the panel is unavailable rather
+    than handing out a dead URL.
+    """
+    host = str(getattr(app.state, "bound_host", "") or "").strip()
+    if not host or host in {"0.0.0.0", "::", "[::]"}:
+        host = "127.0.0.1"
+    try:
+        port = int(getattr(app.state, "bound_port", 0) or 0)
+    except (TypeError, ValueError):
+        port = 0
+    if not port:
+        return ""
+    return f"ws://{host}:{port}/api/browser/stream?token={_SESSION_TOKEN}"
+
+
+@app.websocket("/api/browser/stream")
+async def browser_stream_ws(ws: WebSocket) -> None:
+    """Proxy the agent-browser screencast to the desktop's browser panel.
+
+    The upstream WebSocket is loopback and unauthenticated; exposing it directly
+    would let any local process attach. This endpoint reuses the dashboard's
+    ``_SESSION_TOKEN`` auth and peer/host guards instead, and is read-only: the
+    upstream stream carries status/tabs/JPEG frames, not commands.
+    """
+    if not _ws_auth_ok(ws):
+        await ws.close(code=4401)
+        return
+    if not _ws_request_is_allowed(ws):
+        await ws.close(code=4403)
+        return
+
+    try:
+        from tools.browser_surface import surface_status
+
+        upstream = str(surface_status().get("stream_ws") or "").strip()
+    except Exception:
+        upstream = ""
+    if not upstream:
+        await ws.close(code=4404)
+        return
+
+    import websockets
+
+    await ws.accept()
+    pump = None
+    try:
+        async with websockets.connect(upstream, max_size=None, open_timeout=10) as src:
+
+            async def _pump_upstream() -> None:
+                async for message in src:
+                    if isinstance(message, (bytes, bytearray)):
+                        await ws.send_bytes(bytes(message))
+                    else:
+                        await ws.send_text(str(message))
+
+            pump = asyncio.create_task(_pump_upstream())
+            try:
+                while True:
+                    event = await ws.receive()
+                    if event.get("type") == "websocket.disconnect":
+                        break
+                    # Output-only stream: ignore any client frames.
+            except WebSocketDisconnect:
+                pass
+            finally:
+                pump.cancel()
+    except Exception as exc:  # noqa: BLE001 — best effort proxy
+        _log.debug("browser stream proxy ended: %s", exc)
+    finally:
+        if pump is not None:
+            try:
+                await pump
+            except BaseException:
+                pass
+        try:
+            await ws.close()
+        except Exception:
+            pass
+
+
 @app.websocket("/api/ws")
 async def gateway_ws(ws: WebSocket) -> None:
     if not _DASHBOARD_EMBEDDED_CHAT_ENABLED:
@@ -14591,6 +14675,16 @@ def start_server(
                 "There is no unauthenticated public-bind option — to keep it "
                 "local, bind 127.0.0.1 and tunnel in (SSH / Tailscale)."
             )
+            if skip_reasons:
+                raise SystemExit(
+                    f"Refusing to bind dashboard to {host} — the auth gate "
+                    f"engages on non-loopback binds, but no auth providers "
+                    f"are registered.\n\n"
+                    f"Bundled providers reported these issues:\n"
+                    + "\n".join(skip_reasons)
+                    + "\n\n"
+                    + _fix_hint
+                )
             raise SystemExit(
                 f"Refusing to bind dashboard to {host} — the auth gate "
                 f"engages on non-loopback binds, but no auth providers are "

@@ -68,6 +68,18 @@ def _run_async(coro):
 # ---------------------------------------------------------------------------
 
 
+def _surface_cdp_url() -> str:
+    """CDP endpoint of the visible desktop surface, when one is attached."""
+    try:
+        from tools.browser_surface import surface_mode_active, surface_status
+
+        if not surface_mode_active():
+            return ""
+        return str(surface_status().get("cdp_url") or "")
+    except Exception:
+        return ""
+
+
 def _resolve_cdp_endpoint() -> str:
     """Return the normalized CDP WebSocket URL, or empty string if unavailable.
 
@@ -80,10 +92,14 @@ def _resolve_cdp_endpoint() -> str:
     try:
         from tools.browser_tool import _get_cdp_override  # type: ignore[import-not-found]
 
-        return (_get_cdp_override() or "").strip()
+        override = (_get_cdp_override() or "").strip()
+        if override:
+            return override
     except Exception as exc:  # pragma: no cover — defensive
         logger.debug("browser_cdp: failed to resolve CDP endpoint: %s", exc)
-        return ""
+    # Desktop surface: the panel's Chromium is the current browser even though
+    # it is driven through its agent-browser session rather than --cdp.
+    return _surface_cdp_url()
 
 
 # ---------------------------------------------------------------------------
@@ -549,7 +565,7 @@ def _browser_cdp_check() -> bool:
         return False
     if not check_browser_requirements():
         return False
-    return bool(_get_cdp_override())
+    return bool(_get_cdp_override() or _surface_cdp_url())
 
 
 registry.register(

@@ -1,0 +1,262 @@
+import { useEffect, useRef, useState } from 'react'
+
+import { useGatewayRequest } from '@/app/gateway/hooks/use-gateway-request'
+import { cn } from '@/lib/utils'
+
+import { createSurfaceController, type SurfaceController, type SurfaceInputEvent } from './surface-controller'
+
+/** Keys the agent needs as real key events; everything printable goes as text. */
+const SPECIAL_KEYS = new Set([
+  'Backspace',
+  'Delete',
+  'Enter',
+  'Escape',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+  'Tab',
+  'ArrowLeft',
+  'ArrowRight',
+  'ArrowUp',
+  'ArrowDown'
+])
+
+export interface SurfaceBrowserViewProps {
+  /** Filled by this component so the pane's chrome can drive the surface. */
+  controllerRef: React.MutableRefObject<SurfaceController | null>
+  /** Initial page (the active tab's URL); agent navigation overrides it later. */
+  initialUrl?: string
+  onReady?: (ready: boolean) => void
+  onTitle?: (title: string) => void
+  /** Called with the surface's URL/title as the stream reports them. */
+  onUrl?: (url: string, title: string) => void
+  /** Fall back to the legacy native/iframe pane when the surface cannot start. */
+  onUnavailable?: () => void
+  visible: boolean
+}
+
+/**
+ * The visible half of the desktop browser surface.
+ *
+ * Streams the Chromium that every `browser_*` tool drives, so the user sees the
+ * agent's real page (cookies, clicks and all). Input is forwarded through CDP
+ * by the controller; the screencast itself is output-only.
+ */
+export function SurfaceBrowserView({
+  controllerRef,
+  initialUrl = '',
+  onReady,
+  onTitle,
+  onUnavailable,
+  onUrl,
+  visible
+}: SurfaceBrowserViewProps) {
+  const { requestGateway } = useGatewayRequest()
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [error, setError] = useState('')
+  const [ready, setReady] = useState(false)
+  const viewportRef = useRef({ height: 800, width: 1280 })
+  const callbacksRef = useRef({ onTitle, onUrl, onUnavailable })
+
+  callbacksRef.current = { onTitle, onUrl, onUnavailable }
+
+  useEffect(() => {
+    let cancelled = false
+
+    const controller = createSurfaceController({
+      onError: message => setError(message),
+      onFrame: base64 => {
+        const canvas = canvasRef.current
+
+        if (!canvas) {
+          return
+        }
+
+        const image = new Image()
+
+        image.onload = () => {
+          if (canvas.width !== image.width) {
+            canvas.width = image.width
+          }
+
+          if (canvas.height !== image.height) {
+            canvas.height = image.height
+          }
+
+          canvas.getContext('2d')?.drawImage(image, 0, 0)
+        }
+        image.src = `data:image/jpeg;base64,${base64}`
+      },
+      onStatus: status => {
+        viewportRef.current = status.viewport
+      },
+      onTabs: tabs => {
+        const active = tabs.find(tab => tab.active)
+
+        if (active?.url && active.url !== 'about:blank') {
+          callbacksRef.current.onUrl?.(active.url, active.title || '')
+        }
+
+        if (active?.title) {
+          callbacksRef.current.onTitle?.(active.title)
+        }
+      },
+      request: requestGateway
+    })
+
+    controllerRef.current = controller
+    controller
+      .open({ height: 800, width: 1280 })
+      .then(() => {
+        if (cancelled) {
+          return
+        }
+
+        setReady(true)
+        setError('')
+        onReady?.(true)
+
+        if (initialUrl) {
+          void controller.act('navigate', { url: initialUrl })
+        }
+      })
+      .catch((err: unknown) => {
+        if (cancelled) {
+          return
+        }
+
+        setError(err instanceof Error ? err.message : String(err))
+        callbacksRef.current.onUnavailable?.()
+      })
+
+    return () => {
+      cancelled = true
+      controllerRef.current = null
+      onReady?.(false)
+      void controller.close()
+    }
+    // Mount-only: the controller owns its own lifecycle. Re-running on prop
+    // changes would tear the browser down mid-session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Keep the stream's viewport close to the pane so coordinates map 1:1.
+  useEffect(() => {
+    if (!ready || !visible) {
+      return
+    }
+
+    const host = canvasRef.current?.parentElement
+
+    if (!host) {
+      return
+    }
+
+    let timer = 0
+    const sync = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        const rect = host.getBoundingClientRect()
+
+        if (rect.width > 200 && rect.height > 200) {
+          void controllerRef.current?.resize(Math.round(rect.width), Math.round(rect.height))
+        }
+      }, 250)
+    }
+
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(sync)
+
+    observer?.observe(host)
+    sync()
+
+    return () => {
+      window.clearTimeout(timer)
+      observer?.disconnect()
+    }
+  }, [controllerRef, ready, visible])
+
+  const toViewport = (event: { clientX: number; clientY: number }) => {
+    const canvas = canvasRef.current
+
+    if (!canvas) {
+      return null
+    }
+
+    const rect = canvas.getBoundingClientRect()
+    const scaleX = (viewportRef.current.width || 1280) / (rect.width || 1)
+    const scaleY = (viewportRef.current.height || 800) / (rect.height || 1)
+
+    return {
+      x: Math.round((event.clientX - rect.left) * scaleX),
+      y: Math.round((event.clientY - rect.top) * scaleY)
+    }
+  }
+
+  const send = (event: SurfaceInputEvent) => {
+    void controllerRef.current?.input(event)
+  }
+
+  return (
+    <div className="relative size-full overflow-hidden bg-white">
+      <canvas
+        aria-label="Alice browser"
+        className={cn('size-full cursor-default outline-none', !visible && 'invisible')}
+        onKeyDown={event => {
+          if (event.metaKey || event.ctrlKey || event.altKey) {
+            return
+          }
+
+          if (SPECIAL_KEYS.has(event.key)) {
+            event.preventDefault()
+            send({ key: event.key, kind: 'key' })
+
+            return
+          }
+
+          if (event.key.length === 1) {
+            event.preventDefault()
+            send({ kind: 'text', text: event.key })
+          }
+        }}
+        onMouseDown={event => {
+          const point = toViewport(event)
+
+          if (point) {
+            send({ button: 'left', clicks: 1, kind: 'click', ...point })
+          }
+        }}
+        onPaste={event => {
+          const text = event.clipboardData?.getData('text')
+
+          if (text) {
+            event.preventDefault()
+            send({ kind: 'text', text })
+          }
+        }}
+        onWheel={event => {
+          event.preventDefault()
+          const point = toViewport(event)
+          send({
+            dx: event.deltaX,
+            dy: event.deltaY,
+            kind: 'wheel',
+            ...(point || { x: 0, y: 0 })
+          })
+        }}
+        ref={canvasRef}
+        tabIndex={0}
+      />
+      {!ready && !error ? (
+        <p className="pointer-events-none absolute inset-0 grid place-items-center text-[0.75rem] text-(--ui-text-tertiary)">
+          Starting Alice's browser…
+        </p>
+      ) : null}
+      {error ? (
+        <p className="absolute inset-x-0 bottom-2 mx-auto max-w-sm rounded-sm bg-(--ui-bg-tertiary) px-2 py-1 text-center text-[0.7rem] text-(--ui-text-tertiary)">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
