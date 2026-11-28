@@ -155,6 +155,10 @@ export function OverlaysHost(props: OverlaysHostProps) {
               void refreshCurrentModel()
               void queryClient.invalidateQueries({ queryKey: ['model-options'] })
             }}
+            onOpenSession={sessionId => {
+              closeOverlayToPreviousRoute()
+              void resumeSession(sessionId, true)
+            }}
           />
         </Suspense>
       )}

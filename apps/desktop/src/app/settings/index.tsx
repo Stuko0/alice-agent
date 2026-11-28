@@ -6,7 +6,7 @@ import { codiconIcon } from '@/components/ui/codicon'
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
-import { Archive, Bell, Download, Globe, Info, KeyRound, RefreshCw, Settings2, Upload, Wrench, Zap } from '@/lib/icons'
+import { Archive, Bell, DeviceMobile, Download, Globe, Info, KeyRound, RefreshCw, Settings2, Upload, Wrench, Zap } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { $advancedSetupPending } from '@/store/advanced-setup'
 import { notifyError } from '@/store/notifications'
@@ -25,6 +25,7 @@ import { SECTIONS } from './constants'
 import { GatewaySettings } from './gateway-settings'
 import { KEYS_VIEWS, KeysSettings, type KeysView } from './keys-settings'
 import { McpSettings } from './mcp-settings'
+import { MobileSettings } from './mobile-settings'
 import { NotificationsSettings } from './notifications-settings'
 import { PROVIDER_VIEWS, ProvidersSettings, type ProviderView } from './providers-settings'
 import { SessionsSettings } from './sessions-settings'
@@ -40,6 +41,7 @@ const SETTINGS_VIEWS: readonly SettingsViewId[] = [
   'notifications',
   'providers',
   'gateway',
+  'mobile',
   'keys',
   'mcp',
   'sessions',
@@ -51,7 +53,7 @@ function numberOf(view: SettingsViewId): string {
   return String(SETTINGS_VIEWS.indexOf(view) + 1).padStart(2, '0')
 }
 
-export function SettingsView({ gateway, onClose, onConfigSaved, onMainModelChanged }: SettingsPageProps) {
+export function SettingsView({ gateway, onClose, onConfigSaved, onMainModelChanged, onOpenSession }: SettingsPageProps) {
   const { t } = useI18n()
   const [activeView, setActiveView] = useRouteEnumParam('tab', SETTINGS_VIEWS, 'config:model' as SettingsViewId)
   const advancedPending = useStore($advancedSetupPending)
@@ -80,7 +82,9 @@ export function SettingsView({ gateway, onClose, onConfigSaved, onMainModelChang
         ? t.settings.nav.providers
         : activeView === 'gateway'
           ? t.settings.nav.gateway
-          : activeView === 'keys'
+          : activeView === 'mobile'
+            ? t.settings.nav.mobile
+            : activeView === 'keys'
             ? t.settings.nav.apiKeys
             : activeView === 'mcp'
               ? t.settings.nav.mcp
@@ -182,6 +186,13 @@ export function SettingsView({ gateway, onClose, onConfigSaved, onMainModelChang
             index={numberOf('gateway')}
             label={t.settings.nav.gateway}
             onClick={() => setActiveView('gateway')}
+          />
+          <OverlayNavItem
+            active={activeView === 'mobile'}
+            icon={DeviceMobile}
+            index={numberOf('mobile')}
+            label={t.settings.nav.mobile}
+            onClick={() => setActiveView('mobile')}
           />
           <OverlayNavItem
             active={activeView === 'keys'}
@@ -292,6 +303,8 @@ export function SettingsView({ gateway, onClose, onConfigSaved, onMainModelChang
               <AboutSettings />
             ) : activeView === 'gateway' ? (
               <GatewaySettings />
+            ) : activeView === 'mobile' ? (
+              <MobileSettings gateway={gateway} onOpenSession={onOpenSession} />
             ) : activeView.startsWith('config:') ? (
               <ConfigSettings
                 activeSectionId={activeView.slice('config:'.length)}

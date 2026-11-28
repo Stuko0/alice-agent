@@ -271,6 +271,7 @@ export interface Translations {
       keysTools: string
       keysSettings: string
       mcp: string
+      mobile: string
       archivedChats: string
       about: string
       notifications: string
@@ -536,6 +537,70 @@ export interface Translations {
       testFailed: string
       applyFailed: string
       saveFailed: string
+    }
+    mobile: {
+      loading: string
+      unavailableTitle: string
+      unavailableDesc: string
+      title: string
+      intro: string
+      connectTitle: string
+      connectDesc: string
+      generate: string
+      regenerate: string
+      generating: string
+      scanHint: string
+      manualCode: string
+      expiresIn: (seconds: number) => string
+      expired: string
+      loopbackTitle: string
+      loopbackDesc: string
+      noDashboardTitle: string
+      noDashboardDesc: string
+      qrUnavailable: string
+      createFailed: string
+      devicesFailed: string
+      devicesTitle: string
+      devicesDesc: string
+      devicesEmpty: string
+      noScopes: string
+      neverUsed: string
+      lastUsed: (value: string) => string
+      created: (value: string) => string
+      revoke: string
+      revokeConfirm: (name: string) => string
+      revokeFailed: string
+      revoked: (name: string) => string
+      auditTitle: string
+      auditDesc: string
+      auditEmpty: string
+      auditRefresh: string
+      auditFailed: string
+      openSession: string
+      allDevices: string
+      totalActions: (value: number) => string
+      actions: Record<
+        | 'prompt'
+        | 'backgroundPrompt'
+        | 'sessionCreate'
+        | 'sessionOpen'
+        | 'sessionDelete'
+        | 'sessionRename'
+        | 'sessionBranch'
+        | 'sessionCompress'
+        | 'sessionStop'
+        | 'steer'
+        | 'approval'
+        | 'answer'
+        | 'sudo'
+        | 'secret'
+        | 'image'
+        | 'imageRemove'
+        | 'processStop'
+        | 'config'
+        | 'other',
+        string
+      >
     }
     keys: {
       loading: string

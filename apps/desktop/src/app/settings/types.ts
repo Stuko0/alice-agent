@@ -10,6 +10,7 @@ export type SettingsView =
   | 'gateway'
   | 'keys'
   | 'mcp'
+  | 'mobile'
   | 'notifications'
   | 'providers'
   | 'sessions'
@@ -21,6 +22,7 @@ export interface SettingsPageProps {
   onClose: () => void
   onConfigSaved?: () => void
   onMainModelChanged?: (provider: string, model: string) => void
+  onOpenSession?: (sessionId: string) => void
 }
 
 export interface ProviderGroup {
