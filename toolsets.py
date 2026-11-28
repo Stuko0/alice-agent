@@ -83,6 +83,9 @@ _ALICE_STANDARD_TOOLS = [
     "browser_type", "browser_scroll", "browser_back",
     "browser_press", "browser_get_images",
     "browser_vision", "browser_console", "browser_cdp", "browser_dialog",
+    # Extra browser actions added with the desktop surface
+    "browser_screenshot", "browser_network", "browser_tabs",
+    "browser_act", "browser_batch",
     # Session history search
     "session_search",
     # Cronjob management (gated)
