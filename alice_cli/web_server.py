@@ -553,6 +553,11 @@ async def auth_middleware(request: Request, call_next):
         return await call_next(request)
     path = request.url.path
     if path.startswith("/api/") and path not in _PUBLIC_API_PATHS:
+        # A paired phone (Alice Mobile) authenticates with its device token.
+        from alice_cli.dashboard_auth.device_auth import device_bearer_ok
+
+        if device_bearer_ok(request):
+            return await call_next(request)
         if not _has_valid_session_token(request) and not _has_valid_query_token(request, path):
             return JSONResponse(
                 status_code=401,
@@ -12731,6 +12736,15 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
     Audit-logs the rejection so operators can debug "WS keeps closing"
     issues from the log.
     """
+    # Paired devices (Alice Mobile) present a long-lived device token, either
+    # as ?token= or Authorization: Bearer. Accept it before the browser paths:
+    # it is a different credential class with its own revocation.
+    from alice_cli.dashboard_auth.device_auth import bearer_token, verify_token
+
+    device = verify_token(bearer_token(ws.headers, ws.query_params))
+    if device is not None:
+        return None, "device"
+
     auth_required = bool(getattr(app.state, "auth_required", False))
     if auth_required:
         # Lazy import — keeps this function importable in test harnesses
@@ -13269,6 +13283,139 @@ def browser_stream_url() -> str:
     if not port:
         return ""
     return f"ws://{host}:{port}/api/browser/stream?token={_SESSION_TOKEN}"
+
+
+def _request_client_ip(request: "Request") -> str:
+    return (request.client.host if request.client else "") or "unknown"
+
+
+@app.post("/api/pair")
+async def api_pair_redeem(request: "Request") -> "JSONResponse":
+    """Exchange a one-time pairing code for a long-lived device token."""
+    from alice_cli.device_pairing import check_rate_limit, redeem_pairing
+
+    if not check_rate_limit(_request_client_ip(request)):
+        return JSONResponse(
+            {"ok": False, "error": "too many pairing attempts, wait 5 minutes"},
+            status_code=429,
+        )
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+
+    payload, error = redeem_pairing(
+        code=str(body.get("code") or ""),
+        device_name=str(body.get("device_name") or ""),
+        device_pubkey=str(body.get("device_pubkey") or ""),
+        scopes=body.get("scopes") if isinstance(body.get("scopes"), list) else None,
+    )
+    if error:
+        return JSONResponse({"ok": False, "error": error}, status_code=401)
+    return JSONResponse(
+        {
+            "ok": True,
+            "protocol": 1,
+            "ws_path": "/api/ws",
+            **payload,
+        }
+    )
+
+
+@app.get("/api/pair/me")
+async def api_pair_me(request: "Request") -> "JSONResponse":
+    from alice_cli.dashboard_auth.device_auth import bearer_token, verify_token
+
+    device = verify_token(bearer_token(request.headers, request.query_params))
+    if device is None:
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    return JSONResponse(
+        {
+            "ok": True,
+            "device": {
+                "id": device.get("id"),
+                "name": device.get("name"),
+                "scopes": device.get("scopes") or [],
+                "created_at": device.get("created_at") or 0,
+            },
+        }
+    )
+
+
+@app.post("/api/pair/revoke")
+async def api_pair_revoke(request: "Request") -> "JSONResponse":
+    from alice_cli.dashboard_auth.device_auth import bearer_token, verify_token
+    from alice_cli.device_pairing import revoke_device
+
+    device = verify_token(bearer_token(request.headers, request.query_params))
+    if device is None:
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+    revoke_device(str(device.get("id") or ""))
+    return JSONResponse({"ok": True, "revoked": device.get("id")})
+
+
+_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
+_UPLOAD_EXTENSIONS = {
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf",
+    ".txt", ".md", ".json", ".yaml", ".yml", ".csv", ".log", ".zip",
+}
+
+
+@app.post("/api/upload")
+async def api_upload(request: "Request", name: str = "") -> "JSONResponse":
+    """Accept raw attachment bytes from a paired phone and return a server path.
+
+    The mobile app uploads binary here instead of base64 through the WebSocket:
+    base64 costs +33% bytes for every image. The returned path is passed to
+    ``image.attach`` (same machine), so nothing is re-encoded again.
+    """
+    import uuid as _uuid
+
+    from alice_cli.dashboard_auth.device_auth import bearer_token, verify_token
+
+    token = bearer_token(request.headers, request.query_params)
+    device = verify_token(token)
+    if device is None and not hmac.compare_digest(str(token or "").encode(), _SESSION_TOKEN.encode()):
+        return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+
+    raw_name = str(name or "").strip() or "upload.bin"
+    suffix = Path(raw_name).suffix.lower()
+    if suffix not in _UPLOAD_EXTENSIONS:
+        return JSONResponse(
+            {"ok": False, "error": f"unsupported file type: {suffix or '(none)'}"},
+            status_code=415,
+        )
+    try:
+        body = await request.body()
+    except Exception as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+    if not body:
+        return JSONResponse({"ok": False, "error": "empty body"}, status_code=400)
+    if len(body) > _UPLOAD_MAX_BYTES:
+        return JSONResponse({"ok": False, "error": "file too large (max 25 MB)"}, status_code=413)
+
+    from alice_constants import get_alice_home
+
+    target_dir = get_alice_home() / "uploads"
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target = target_dir / f"{_uuid.uuid4().hex}{suffix}"
+    try:
+        target.write_bytes(body)
+        os.chmod(target, 0o600)
+    except OSError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+
+    return JSONResponse(
+        {
+            "ok": True,
+            "path": str(target),
+            "bytes": len(body),
+            "name": Path(raw_name).name,
+            "device_id": device.get("id") if device else None,
+        }
+    )
 
 
 @app.websocket("/api/browser/stream")
@@ -14754,6 +14901,24 @@ def start_server(
 
             actual_port = _read_bound_port(server, fallback=port)
             app.state.bound_port = actual_port
+
+            # Publish the live port so `alice pair --mobile` can build a QR
+            # that points at the real (possibly ephemeral) port.
+            try:
+                from alice_constants import get_alice_home
+
+                port_file = get_alice_home() / "dashboard.port"
+                port_file.parent.mkdir(parents=True, exist_ok=True)
+                tmp = port_file.with_suffix(".tmp")
+                fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                    json.dump(
+                        {"host": host, "port": actual_port, "pid": os.getpid(), "tls": False},
+                        fh,
+                    )
+                os.replace(tmp, port_file)
+            except Exception as _port_exc:  # never block startup
+                _log.debug("dashboard.port write skipped: %s", _port_exc)
 
             _write_dashboard_ready_file(actual_port)
             print(f"ALICE_DASHBOARD_READY port={actual_port}", flush=True)

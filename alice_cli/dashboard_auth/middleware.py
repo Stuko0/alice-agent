@@ -266,6 +266,13 @@ async def gated_auth_middleware(
     if getattr(request.state, "token_authenticated", False):
         return await call_next(request)
 
+    # Paired devices (Alice Mobile) authenticate with a device token instead of
+    # a browser cookie; the pairing code was the trust anchor.
+    from alice_cli.dashboard_auth.device_auth import device_bearer_ok
+
+    if device_bearer_ok(request):
+        return await call_next(request)
+
     path = request.url.path
     if _path_is_public(path):
         return await call_next(request)

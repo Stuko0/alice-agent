@@ -11287,6 +11287,8 @@ def _coalesce_session_name_args(argv: list) -> list:
         "profile",
         "dashboard",
         "serve",
+        "pair",
+        "devices",
         "desktop",
         "gui",
         "honcho",
@@ -12924,6 +12926,20 @@ def cmd_pairing(args):
     pairing_command(args)
 
 
+def cmd_pair_mobile(args):
+    """``alice pair`` — mint a QR/code for the Alice Mobile app."""
+    from alice_cli.device_pairing import pair_mobile_command
+
+    raise SystemExit(pair_mobile_command(args))
+
+
+def cmd_devices(args):
+    """``alice devices`` — list/revoke paired devices."""
+    from alice_cli.device_pairing import devices_command
+
+    raise SystemExit(devices_command(args))
+
+
 def cmd_plugins(args):
     from alice_cli.plugins_cmd import plugins_command
 
@@ -13299,6 +13315,59 @@ def main():
     # pairing command  (parser built in alice_cli/subcommands/pairing.py)
     # =========================================================================
     build_pairing_parser(subparsers, cmd_pairing=cmd_pairing)
+
+    # =========================================================================
+    # pair / devices — Alice Mobile (QR + one-time code)
+    # =========================================================================
+    pair_parser = subparsers.add_parser(
+        "pair",
+        help="Pair the Alice Mobile app with a QR code / one-time code",
+        description=(
+            "Mint a single-use pairing code (5 min) and print the link + QR the "
+            "Alice Mobile app scans. The app exchanges it for a device token."
+        ),
+    )
+    pair_parser.add_argument(
+        "--mobile",
+        action="store_true",
+        help="Pair the mobile app (default behaviour; accepted for compatibility)",
+    )
+    pair_parser.add_argument(
+        "--host",
+        default="",
+        help="Host the phone should dial (default: LAN IP, or the dashboard's bound host)",
+    )
+    pair_parser.add_argument(
+        "--port",
+        type=int,
+        default=0,
+        help="Port (default: the running dashboard's port, else 9119)",
+    )
+    pair_parser.add_argument(
+        "--ttl", type=int, default=300, help="Code lifetime in seconds (default 300)"
+    )
+    pair_parser.add_argument("--label", default="", help="Hint shown in the app")
+    pair_parser.add_argument(
+        "--profile", default="", help="Alice profile the device should use"
+    )
+    pair_parser.add_argument(
+        "--tls", action="store_true", help="Advertise https (tunnel / TLS terminator)"
+    )
+    pair_parser.add_argument("--json", action="store_true", help="Machine-readable output")
+    pair_parser.add_argument("--no-qr", action="store_true", help="Skip the terminal QR")
+    pair_parser.set_defaults(func=cmd_pair_mobile)
+
+    devices_parser = subparsers.add_parser(
+        "devices",
+        help="List or revoke devices paired with the mobile app",
+    )
+    devices_sub = devices_parser.add_subparsers(dest="devices_action")
+    devices_sub.add_parser("list", help="Show paired devices")
+    devices_revoke = devices_sub.add_parser("revoke", help="Revoke one device")
+    devices_revoke.add_argument("device_id", help="Device id (dev_…), see `alice devices list`")
+    devices_sub.add_parser("revoke-all", help="Revoke every paired device")
+    devices_sub.add_parser("clear-pending", help="Drop unused pairing codes")
+    devices_parser.set_defaults(func=cmd_devices)
 
     # =========================================================================
     # skills command  (parser built in alice_cli/subcommands/skills.py)

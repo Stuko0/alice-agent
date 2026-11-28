@@ -37,6 +37,10 @@ PUBLIC_API_PATHS: frozenset[str] = frozenset({
     # liveness probe in
     # ``docs/agent-dashboard-public-url-contract.md`` (NAS side).
     "/api/status",
+    # Device pairing. Not read-only, but it must be reachable BEFORE the app
+    # has any credential: the single-use pairing code (5 min, rate-limited per
+    # IP in alice_cli.device_pairing) is the actual security boundary.
+    "/api/pair",
     # Read-only config-defaults / schema feeds for the SPA's Config page.
     "/api/config/defaults",
     "/api/config/schema",
