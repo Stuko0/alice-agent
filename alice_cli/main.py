@@ -2214,6 +2214,17 @@ def _resolve_use_tui(args) -> bool:
         return False
 
 
+def _apply_plan_mode_env(args) -> None:
+    """Bridge ``--plan`` to ALICE_PLAN_MODE for the whole process tree.
+
+    Kept as a function (not inlined in ``main``) so the bridge is testable and
+    so any other entry point that needs it can call it. Toolsets are filtered
+    in ``model_tools.get_tool_definitions`` via ``toolsets.plan_mode_active``.
+    """
+    if getattr(args, "plan", False):
+        os.environ["ALICE_PLAN_MODE"] = "1"
+
+
 def cmd_chat(args):
     """Run interactive chat CLI."""
     use_tui = _resolve_use_tui(args)
@@ -2327,6 +2338,11 @@ def cmd_chat(args):
     # --yolo: bypass all dangerous command approvals
     if getattr(args, "yolo", False):
         os.environ["ALICE_YOLO_MODE"] = "1"
+
+    # --plan: read-only session. Bridged through the environment so every
+    # surface that builds a tool schema (classic CLI, TUI gateway, subagents)
+    # filters through the same gate in model_tools.get_tool_definitions.
+    _apply_plan_mode_env(args)
 
     # --safe-mode: troubleshooting mode that disables ALL customizations.
     # Inspired by Claude Code v2.1.169's --safe-mode (June 2026): run with a
@@ -12690,6 +12706,7 @@ def _try_termux_fast_cli_launch() -> bool:
     parser, _subparsers, chat_parser = build_top_level_parser()
     chat_parser.set_defaults(func=cmd_chat)
     args = parser.parse_args(_coalesce_session_name_args(argv))
+    _apply_plan_mode_env(args)
 
     if getattr(args, "version", False):
         _print_version_info(check_updates=False)
@@ -14118,6 +14135,11 @@ def main():
     else:
         subparsers.required = False
         args = parser.parse_args(_processed_argv)
+
+    # --plan must be bridged here, before dispatch: `-z` (run_oneshot) and the
+    # resume shortcut both bypass cmd_chat, and they are exactly the paths a
+    # scripted/read-only run uses.
+    _apply_plan_mode_env(args)
 
     # Handle --version flag
     if args.version:
