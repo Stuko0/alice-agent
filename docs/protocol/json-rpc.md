@@ -165,7 +165,12 @@ the registry disagree, so the list below is authoritative.
 
 | Method | Description |
 |---|---|
+| `browser.act` | Panel chrome actions on the surface browser: navigate, back, forward, reload, zoom, tabs. |
+| `browser.input` | Forward pointer/keyboard/resize events from the desktop pane to the surface browser. |
 | `browser.manage` | — |
+| `browser.surface` | Open/refresh the visible desktop browser surface and return its stream; browser tools then drive that Chromium. |
+| `browser.surface.close` | Tear down the desktop browser surface. |
+| `browser.surface.status` | Report whether the surface is live and what it is showing. |
 
 ### `clarify.*`
 
@@ -232,6 +237,14 @@ the registry disagree, so the list below is authoritative.
 | `delegation.pause` | — |
 | `delegation.status` | — |
 
+### `devices.*`
+
+| Method | Description |
+|---|---|
+| `devices.audit` | Read the mobile audit trail (newest first), optionally filtered by device or session. |
+| `devices.list` | Paired Alice Mobile devices: id, name, scopes, created_at, last_seen. |
+| `devices.revoke` | Revoke one paired device by id → `{device_id, revoked}`. |
+
 ### `file.*`
 
 | Method | Description |
@@ -288,6 +301,12 @@ the registry disagree, so the list below is authoritative.
 | `model.disconnect` | Remove credentials for a provider. |
 | `model.options` | — |
 | `model.save_key` | Save an API key for a provider, then return its refreshed model list. |
+
+### `pair.*`
+
+| Method | Description |
+|---|---|
+| `pair.create` | Mint a single-use Alice Mobile pairing code + QR data URL and the host/port a phone should reach. |
 
 ### `paste.*`
 

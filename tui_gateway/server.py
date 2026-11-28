@@ -1330,8 +1330,17 @@ def _start_agent_build(sid: str, session: dict) -> None:
 
 
 def _sess_nowait(params, rid):
-    s = _sessions.get(params.get("session_id") or "")
-    return (s, None) if s else (None, _err(rid, 4001, "session not found"))
+    sid = params.get("session_id") or ""
+    s = _sessions.get(sid)
+    if not s:
+        return (None, _err(rid, 4001, "session not found"))
+    try:
+        from alice_cli.mobile_audit import remember_session
+
+        remember_session(str(sid), str(s.get("session_key") or ""))
+    except Exception:
+        pass
+    return (s, None)
 
 
 def _sess(params, rid):
@@ -5394,6 +5403,20 @@ def _(rid, params: dict) -> dict:
         profile_home
     )
 
+    # Mobile/low-bandwidth clients page the transcript with session.history and
+    # only need the session identity here. include_messages=false keeps resume
+    # from shipping a multi-megabyte transcript on every reconnect.
+    include_messages = str(params.get("include_messages", "true")).strip().lower() not in {
+        "0", "false", "no", "off"
+    }
+
+    def _strip_transcript(payload: dict) -> dict:
+        if include_messages:
+            return payload
+        payload.setdefault("message_count", len(payload.get("messages") or []))
+        payload["messages"] = []
+        return payload
+
     def _reuse_live_payload(sid: str, session: dict) -> dict:
         payload = _live_session_payload(
             sid,
@@ -5402,6 +5425,7 @@ def _(rid, params: dict) -> dict:
             touch=True,
             transport=current_transport() or _stdio_transport,
         )
+        _strip_transcript(payload)
         payload["resumed"] = target
         # A lazy watch session never owns a run loop, so its payload's running
         # flag is always False — overlay the child-run registry so a reconnecting
@@ -5462,7 +5486,7 @@ def _(rid, params: dict) -> dict:
                 "session_id": sid,
                 "resumed": target,
                 "message_count": len(messages),
-                "messages": messages,
+                "messages": messages if include_messages else [],
                 "info": _lazy_resume_info(cwd),
                 "inflight": None,
                 "running": child_running,
@@ -5628,6 +5652,7 @@ def _(rid, params: dict) -> dict:
                 touch=True,
                 transport=current_transport() or _stdio_transport,
             )
+            _strip_transcript(payload)
             payload["resumed"] = target
             return _ok(rid, payload)
         try:
@@ -5672,7 +5697,7 @@ def _(rid, params: dict) -> dict:
             "session_id": sid,
             "resumed": target,
             "message_count": len(messages),
-            "messages": messages,
+            "messages": messages if include_messages else [],
             "info": _session_info(agent, session),
             "inflight": None,
             "running": False,
@@ -13131,6 +13156,86 @@ def _failure_messages(url: str, port: int, system: str) -> list[str]:
         *hint,
         "Browser not connected — start a Chromium-family browser with remote debugging and retry /browser connect",
     ]
+
+
+@method("pair.create")
+def _(rid, params: dict) -> dict:
+    """Mint a one-time pairing code + QR for the desktop's Settings → Mobile view."""
+    try:
+        from alice_cli.device_pairing import (
+            build_pair_link,
+            create_pairing,
+            pairing_target,
+            render_qr_data_url,
+        )
+
+        target = pairing_target(
+            host=str(params.get("host") or ""),
+            port=int(params.get("port") or 0),
+            tls=bool(params.get("tls")),
+        )
+        created = create_pairing(
+            label=str(params.get("label") or "Alice Mobile"),
+            ttl=int(params.get("ttl") or 300),
+            profile=str(params.get("profile") or ""),
+        )
+        link = build_pair_link(
+            target["host"],
+            int(target["port"]),
+            created["code"],
+            label=str(created.get("label") or ""),
+            profile=str(created.get("profile") or ""),
+            tls=bool(target["tls"]),
+        )
+        return _ok(
+            rid,
+            {
+                **created,
+                **target,
+                "link": link,
+                "qr": render_qr_data_url(link),
+            },
+        )
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4031, f"pair.create failed: {exc}")
+
+
+@method("devices.list")
+def _(rid, params: dict) -> dict:
+    try:
+        from alice_cli.device_pairing import list_devices
+
+        return _ok(rid, {"devices": list_devices()})
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4032, f"devices.list failed: {exc}")
+
+
+@method("devices.revoke")
+def _(rid, params: dict) -> dict:
+    device_id = str(params.get("device_id") or "").strip()
+    if not device_id:
+        return _err(rid, 4012, "device_id required")
+    try:
+        from alice_cli.device_pairing import revoke_device
+
+        return _ok(rid, {"device_id": device_id, "revoked": revoke_device(device_id)})
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4033, f"devices.revoke failed: {exc}")
+
+
+@method("devices.audit")
+def _(rid, params: dict) -> dict:
+    try:
+        from alice_cli.mobile_audit import audit_stats, read_audit
+
+        entries = read_audit(
+            device_id=str(params.get("device_id") or ""),
+            session_id=str(params.get("session_id") or ""),
+            limit=int(params.get("limit") or 200),
+        )
+        return _ok(rid, {"entries": entries, "stats": audit_stats(entries)})
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 4034, f"devices.audit failed: {exc}")
 
 
 @method("browser.surface")

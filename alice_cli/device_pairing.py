@@ -324,6 +324,71 @@ def build_pair_link(
     return f"alice://pair?{query}"
 
 
+def render_qr_data_url(link: str) -> str:
+    """Return an SVG data URL for the pairing link (empty when qrcode is absent).
+
+    Rendering happens on the server so the desktop needs no QR dependency.
+    """
+    try:
+        import base64
+        import io
+
+        import qrcode
+        from qrcode.image.svg import SvgPathImage
+
+        qr = qrcode.QRCode(border=2, box_size=10)
+        qr.add_data(link)
+        qr.make(fit=True)
+        image = qr.make_image(image_factory=SvgPathImage)
+        buffer = io.BytesIO()
+        image.save(buffer)
+        encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+        return f"data:image/svg+xml;base64,{encoded}"
+    except Exception:
+        return ""
+
+
+def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str, Any]:
+    """Where a phone should connect, plus a warning when that cannot work.
+
+    The desktop backend binds loopback by default, so a QR pointing at the LAN
+    IP would be unreachable. Detect that case instead of handing out a dead
+    link.
+    """
+    ready = running_dashboard()
+    bound = str((ready or {}).get("host") or "")
+    loopback_bound = bound in {"", "127.0.0.1", "localhost", "::1"}
+    resolved_port = int(port or (ready or {}).get("port") or 0) or 9119
+    explicit = str(host or "").strip()
+    resolved_host = explicit or (bound if bound and not loopback_bound else local_ip())
+    warning = ""
+    reason = ""
+    reachable = True
+    if not explicit and not ready:
+        reachable = False
+        reason = "no_dashboard"
+        warning = (
+            "No running dashboard detected. Start one with "
+            f"`alice serve --host 0.0.0.0 --port {resolved_port}`."
+        )
+    elif not explicit and loopback_bound:
+        reachable = False
+        reason = "loopback"
+        warning = (
+            "The dashboard is bound to loopback, so a phone on the LAN cannot "
+            "reach it. Restart with `alice serve --host 0.0.0.0 --insecure`, or "
+            "expose it through a Tailscale/Cloudflare tunnel."
+        )
+    return {
+        "host": resolved_host,
+        "port": resolved_port,
+        "tls": bool(tls),
+        "reachable": reachable,
+        "warning": warning,
+        "reason": reason,
+    }
+
+
 def _print_qr(link: str) -> bool:
     try:
         import qrcode  # optional extra ([messaging]/[feishu]/…)
@@ -429,6 +494,8 @@ def devices_command(args) -> int:
 __all__ = [
     "build_pair_link",
     "check_rate_limit",
+    "pairing_target",
+    "render_qr_data_url",
     "clear_pending",
     "create_pairing",
     "devices_command",

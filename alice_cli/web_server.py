@@ -12741,7 +12741,7 @@ def _ws_auth_reason(ws: "WebSocket") -> tuple[Optional[str], str]:
     # it is a different credential class with its own revocation.
     from alice_cli.dashboard_auth.device_auth import bearer_token, verify_token
 
-    device = verify_token(bearer_token(ws.headers, ws.query_params))
+    device = verify_token(bearer_token(getattr(ws, "headers", {}), ws.query_params))
     if device is not None:
         return None, "device"
 
@@ -13496,6 +13496,22 @@ async def gateway_ws(ws: WebSocket) -> None:
     if not _ws_request_is_allowed(ws):
         await ws.close(code=4403)
         return
+
+    # Tag the connection with the paired device (if any) so the gateway can
+    # audit what the mobile app does. Desktop/dashboard connections carry the
+    # session token instead and are intentionally left untagged.
+    try:
+        from alice_cli.dashboard_auth.device_auth import bearer_token, verify_token
+
+        device = verify_token(bearer_token(ws.headers, ws.query_params))
+        if device is not None:
+            ws._alice_device = {
+                "id": device.get("id"),
+                "name": device.get("name"),
+                "scopes": device.get("scopes") or [],
+            }
+    except Exception:
+        pass
 
     from tui_gateway.ws import handle_ws
 

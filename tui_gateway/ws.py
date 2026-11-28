@@ -384,6 +384,17 @@ async def handle_ws(ws: Any) -> None:
             # response dict, which we write here from the loop.
             req_id = req.get("id") if isinstance(req, dict) else None
             req_method = req.get("method") if isinstance(req, dict) else None
+
+            # Actions coming from a paired phone are recorded for the desktop's
+            # Settings → Mobile audit view. Device-authenticated connections are
+            # tagged in web_server.gateway_ws; everything else is a no-op.
+            try:
+                from alice_cli.mobile_audit import record_request
+
+                record_request(getattr(ws, "_alice_device", None), req, peer=peer)
+            except Exception:
+                _log.debug("mobile audit hook failed", exc_info=True)
+
             try:
                 resp = await asyncio.to_thread(server.dispatch, req, transport)
             except Exception:

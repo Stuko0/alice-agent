@@ -204,3 +204,82 @@ class TestPairEndpoints:
 
         bad_type = client.post("/api/upload?name=x.exe", content=b"x", headers=headers)
         assert bad_type.status_code == 415
+
+
+class TestPairingTarget:
+    def test_loopback_bind_is_flagged_unreachable(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "127.0.0.1", "port": 9119})
+        )
+
+        target = dp.pairing_target()
+
+        assert target["reachable"] is False
+        assert target["port"] == 9119
+        assert target["host"] and target["host"] not in {"127.0.0.1", "localhost"}
+        assert target["reason"] == "loopback"
+        assert "0.0.0.0" in target["warning"]
+
+    def test_lan_bind_is_reachable(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "0.0.0.0", "port": 4321})
+        )
+
+        target = dp.pairing_target()
+
+        assert target["reachable"] is True
+        assert target["warning"] == ""
+        assert target["port"] == 4321
+
+    def test_explicit_host_wins_and_clears_the_warning(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "127.0.0.1", "port": 9119})
+        )
+
+        target = dp.pairing_target(host="alice.tailnet.ts.net", port=9443, tls=True)
+
+        assert target == {
+            "host": "alice.tailnet.ts.net",
+            "port": 9443,
+            "tls": True,
+            "reachable": True,
+            "warning": "",
+            "reason": "",
+        }
+
+    def test_no_running_dashboard_is_flagged(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+
+        target = dp.pairing_target(port=9119)
+
+        assert target["reachable"] is False
+        assert "No running dashboard" in target["warning"]
+        assert target["reason"] == "no_dashboard"
+
+
+class TestQrRendering:
+    def test_renders_an_svg_data_url(self):
+        qr = dp.render_qr_data_url("alice://pair?v=1&code=ABC123")
+
+        assert qr.startswith("data:image/svg+xml;base64,")
+        import base64
+
+        decoded = base64.b64decode(qr.split(",", 1)[1])
+        assert b"<svg" in decoded
+
+    def test_degrades_to_empty_without_qrcode(self, monkeypatch):
+        import builtins
+
+        real_import = builtins.__import__
+
+        def fake_import(name, *args, **kwargs):
+            if name == "qrcode" or name.startswith("qrcode."):
+                raise ImportError("no qrcode")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", fake_import)
+
+        assert dp.render_qr_data_url("alice://pair?v=1&code=ABC123") == ""
