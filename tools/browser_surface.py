@@ -130,8 +130,8 @@ def ensure_surface(viewport: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
 
         if viewport:
             try:
-                width = max(200, int(viewport.get("width") or 0))
-                height = max(200, int(viewport.get("height") or 0))
+                width = int(_clamp(viewport.get("width"), _MIN_VIEWPORT, _MAX_VIEWPORT))
+                height = int(_clamp(viewport.get("height"), _MIN_VIEWPORT, _MAX_VIEWPORT))
                 if width and height:
                     _run("set", ["viewport", f"{width}x{height}"], timeout=20)
                     _surface_state["viewport"] = {"width": width, "height": height}
@@ -171,6 +171,11 @@ def ensure_surface(viewport: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
                 },
             }
         )
+        logger.info(
+            "browser surface attached (session=%s stream_port=%s)",
+            SURFACE_SESSION,
+            port,
+        )
         return surface_status()
 
 
@@ -206,6 +211,7 @@ def close_surface() -> Dict[str, Any]:
         )
     with _cdp_lock:
         _close_cdp_locked()
+    logger.info("browser surface detached")
     return {"success": True, "active": False}
 
 
@@ -330,10 +336,25 @@ def _cdp_send(method: str, params: dict) -> None:
                     raise RuntimeError(f"CDP input failed: {exc}") from exc
 
 
+_MAX_COORD = 20_000
+_MAX_TEXT = 8_000
+_MAX_WHEEL = 5_000
+_MIN_VIEWPORT = 200
+_MAX_VIEWPORT = 4_096
+
+
+def _clamp(value: Any, low: float, high: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return low
+    return max(low, min(high, number))
+
+
 def _mouse(kind: str, x: float, y: float, button: str = "left", clicks: int = 1) -> None:
     base = {
-        "x": float(x),
-        "y": float(y),
+        "x": _clamp(x, 0, _MAX_COORD),
+        "y": _clamp(y, 0, _MAX_COORD),
         "button": button if kind != "mouseMoved" else "none",
         "clickCount": clicks,
     }
@@ -381,10 +402,10 @@ def surface_input(event: Dict[str, Any]) -> Dict[str, Any]:
                 "Input.dispatchMouseEvent",
                 {
                     "type": "mouseWheel",
-                    "x": float(event.get("x") or 0),
-                    "y": float(event.get("y") or 0),
-                    "deltaX": float(event.get("dx") or 0),
-                    "deltaY": float(event.get("dy") or 0),
+                    "x": _clamp(event.get("x"), 0, _MAX_COORD),
+                    "y": _clamp(event.get("y"), 0, _MAX_COORD),
+                    "deltaX": _clamp(event.get("dx"), -_MAX_WHEEL, _MAX_WHEEL),
+                    "deltaY": _clamp(event.get("dy"), -_MAX_WHEEL, _MAX_WHEEL),
                 },
             )
         elif kind == "key":
@@ -393,10 +414,15 @@ def surface_input(event: Dict[str, Any]) -> Dict[str, Any]:
             text = str(event.get("text") or "")
             if not text:
                 return {"success": True, "noop": True}
+            if len(text) > _MAX_TEXT:
+                return {
+                    "success": False,
+                    "error": f"text too long for a single input event ({len(text)} > {_MAX_TEXT})",
+                }
             _cdp_send("Input.insertText", {"text": text})
         elif kind == "resize":
-            width = max(200, int(event.get("width") or 0))
-            height = max(200, int(event.get("height") or 0))
+            width = int(_clamp(event.get("width"), _MIN_VIEWPORT, _MAX_VIEWPORT))
+            height = int(_clamp(event.get("height"), _MIN_VIEWPORT, _MAX_VIEWPORT))
             _run("set", ["viewport", f"{width}x{height}"], timeout=20)
             _surface_state["viewport"] = {"width": width, "height": height}
         else:
@@ -407,11 +433,40 @@ def surface_input(event: Dict[str, Any]) -> Dict[str, Any]:
     return {"success": True, "kind": kind}
 
 
+_ALLOWED_SCHEMES = ("http://", "https://", "about:", "file://")
+
+
+def _validate_surface_url(raw: str) -> tuple[bool, str]:
+    """Reject secrets-in-URL and non-navigable schemes from the panel bar."""
+    from urllib.parse import unquote
+
+    url = str(raw or "").strip()
+    if not url:
+        return False, "navigate requires a URL"
+    lowered = url.lower()
+    if not lowered.startswith(_ALLOWED_SCHEMES):
+        return False, f"unsupported URL scheme (allowed: {', '.join(_ALLOWED_SCHEMES)})"
+    try:
+        from agent.redact import _PREFIX_RE
+
+        if _PREFIX_RE.search(url) or _PREFIX_RE.search(unquote(url)):
+            return False, (
+                "Blocked: URL contains what appears to be an API key or token. "
+                "Secrets must not be sent in URLs."
+            )
+    except Exception:
+        pass
+    return True, ""
+
+
 def surface_act(action: str, **kwargs) -> Dict[str, Any]:
     """Panel chrome actions: navigate/back/forward/reload/stop/zoom/tab_*."""
     action = (action or "").strip().lower()
     if action == "navigate":
-        result = _run("open", [str(kwargs.get("url") or "")], timeout=90)
+        ok, error = _validate_surface_url(kwargs.get("url"))
+        if not ok:
+            return {"success": False, "error": error}
+        result = _run("open", [str(kwargs.get("url") or "").strip()], timeout=90)
         return {"success": bool(result.get("success")), "data": result.get("data"), "error": result.get("error")}
     if action in {"back", "forward", "reload", "stop"}:
         result = _run(action, [], timeout=30)

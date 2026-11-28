@@ -191,3 +191,62 @@ class TestCdpTargetSelection:
         assert session == "S1"
         assert attached == ["B"]
         bs._close_cdp_locked()
+
+
+class TestHardening:
+    def test_coordinates_and_wheel_are_clamped(self, monkeypatch):
+        sent = []
+        monkeypatch.setattr(bs, "_cdp_send", lambda method, params: sent.append((method, params)))
+
+        assert bs.surface_input({"kind": "click", "x": -500, "y": 10_000_000})["success"]
+        assert bs.surface_input({"kind": "wheel", "x": 5, "y": 5, "dx": 1e9, "dy": -1e9})["success"]
+
+        click = [p for m, p in sent if m == "Input.dispatchMouseEvent" and p.get("type") == "mousePressed"][0]
+        assert click["x"] == 0
+        assert click["y"] == bs._MAX_COORD
+        wheel = [p for m, p in sent if p.get("type") == "mouseWheel"][0]
+        assert wheel["deltaX"] == bs._MAX_WHEEL
+        assert wheel["deltaY"] == -bs._MAX_WHEEL
+
+    def test_oversized_text_is_rejected(self, monkeypatch):
+        called = []
+        monkeypatch.setattr(bs, "_cdp_send", lambda *a: called.append(a))
+
+        result = bs.surface_input({"kind": "text", "text": "x" * (bs._MAX_TEXT + 1)})
+
+        assert result["success"] is False
+        assert "too long" in result["error"]
+        assert called == []
+
+    def test_resize_is_clamped_to_sane_viewports(self, monkeypatch):
+        runs = []
+        monkeypatch.setattr(bs, "_run", lambda command, args=None, timeout=None: runs.append(args) or {"success": True})
+
+        bs.surface_input({"kind": "resize", "width": 10, "height": 99_999})
+
+        assert runs and runs[0] == ["viewport", "200x4096"]
+
+    @pytest.mark.parametrize("url", ["javascript:alert(1)", "data:text/html,<h1>x", "ftp://example.com", ""])
+    def test_navigate_rejects_dangerous_schemes(self, url):
+        result = bs.surface_act("navigate", url=url)
+
+        assert result["success"] is False
+        assert "URL" in result["error"] or "scheme" in result["error"]
+
+    def test_navigate_rejects_secrets_in_urls(self):
+        result = bs.surface_act(
+            "navigate", url="https://example.com/?key=sk-ant-api03-abcdefghijklmnopqrstuv"
+        )
+
+        assert result["success"] is False
+        assert "Secrets" in result["error"]
+
+    @pytest.mark.parametrize(
+        "url", ["https://example.com/x", "http://127.0.0.1:8000/", "about:blank", "file:///tmp/x.html"]
+    )
+    def test_navigate_allows_normal_urls(self, monkeypatch, url):
+        runs = []
+        monkeypatch.setattr(bs, "_run", lambda command, args=None, timeout=None: runs.append((command, args)) or {"success": True})
+
+        assert bs.surface_act("navigate", url=url)["success"] is True
+        assert runs[0][0] == "open"
