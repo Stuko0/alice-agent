@@ -42,6 +42,9 @@ source-data/*
 run_datagen_megascience_glm4-6.sh
 data/*
 node_modules/
+# Also match a `node_modules` SYMLINK (worktrees share the main checkout's
+# deps). The trailing slash above only matches real directories.
+node_modules
 browser-use/
 agent-browser/
 # Private keys
@@ -188,3 +191,8 @@ apps/desktop/preview-fixtures/large/
 # Local interaction captures. The README stays committed; captures are
 # per-machine JSON files dropped in by the perf harness.
 apps/desktop/perf-captures/*.json
+
+# Browser HAR captures (browser_network har_start/stop). They contain cookies,
+# Authorization headers and response bodies from the live session.
+*.har
+*.har.gz
