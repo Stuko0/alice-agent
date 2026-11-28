@@ -1909,7 +1909,7 @@ BROWSER_TOOL_SCHEMAS = [
     },
     {
         "name": "browser_vision",
-        "description": "Take a screenshot of the current page so you can inspect it visually. Use this when you need to understand what the page looks like - especially for CAPTCHAs, visual verification challenges, complex layouts, or cases where the text snapshot misses important visual information. When your active model has native vision, the screenshot is attached to your context directly and you inspect it on the next turn; otherwise Alice falls back to an auxiliary vision model and returns a text analysis. Includes a screenshot_path that you can share with the user by including MEDIA:<screenshot_path> in your response. Requires browser_navigate to be called first.",
+        "description": "Take a screenshot of the current page so you can inspect it visually. Use this when you need to understand what the page looks like - especially for CAPTCHAs, visual verification challenges, complex layouts, or cases where the text snapshot misses important visual information. When your active model has native vision, the screenshot is attached to your context directly and you inspect it on the next turn; otherwise Alice falls back to an auxiliary vision model and returns a text analysis. Includes a screenshot_path that you can share with the user by including MEDIA:<screenshot_path> in your response. Requires browser_navigate to be called first. If you only need the image file (to share it, or when no vision backend is configured), use browser_screenshot instead.",
         "parameters": {
             "type": "object",
             "properties": {
@@ -3234,10 +3234,23 @@ def browser_console(clear: bool = False, expression: Optional[str] = None, task_
     errors = []
     if errors_result.get("success"):
         for err in errors_result.get("data", {}).get("errors", []):
-            errors.append({
-                "message": err.get("message", ""),
-                "source": "exception",
-            })
+            # agent-browser reports page errors as {text, line, column, url};
+            # older builds used {message}. Keep both, plus the location, so the
+            # agent gets something actionable instead of an empty string.
+            message = (
+                err.get("message")
+                or err.get("text")
+                or err.get("error")
+                or ""
+            )
+            entry = {"message": message, "source": "exception"}
+            if err.get("line") is not None:
+                entry["line"] = err.get("line")
+            if err.get("column") is not None:
+                entry["column"] = err.get("column")
+            if err.get("url"):
+                entry["url"] = err.get("url")
+            errors.append(entry)
 
     response = {
         "success": True,

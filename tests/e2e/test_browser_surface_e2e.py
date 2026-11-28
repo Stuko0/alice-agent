@@ -100,7 +100,7 @@ def _js(expr: str):
     return json.loads(out).get("result")
 
 
-def test_surface_is_the_browser_the_agent_drives(site, surface):
+def test_surface_is_the_browser_the_agent_drives(site, surface, tmp_path):
     import model_tools
     from tools.browser_surface import surface_input
 
@@ -134,6 +134,48 @@ def test_surface_is_the_browser_the_agent_drives(site, surface):
     while time.time() < deadline and "/submitted" not in (_js("location.href") or ""):
         time.sleep(0.1)
     assert "/submitted?email=e2e%40example.com" in (_js("location.href") or "")
+
+    # Phase 2 tools, against the same live surface.
+    shot_path = tmp_path / "shot.png"
+    shot = json.loads(
+        model_tools.handle_function_call(
+            "browser_screenshot", {"path": str(shot_path)}, task_id="unrelated-task"
+        )
+    )
+    assert shot["success"] and Path(shot["path"]).exists(), shot
+    assert shot["bytes"] > 0
+
+    net = json.loads(
+        model_tools.handle_function_call(
+            "browser_network", {"action": "requests"}, task_id="unrelated-task"
+        )
+    )
+    assert net["success"] and net["count"] >= 1, net
+    assert any(r.get("status") == 200 for r in net["requests"]), net
+
+    tabs = json.loads(
+        model_tools.handle_function_call(
+            "browser_tabs", {"action": "list"}, task_id="unrelated-task"
+        )
+    )
+    assert tabs["success"] and tabs["tabs"], tabs
+    assert str(tabs["tabs"][0].get("url", "")).startswith("http://127.0.0.1"), tabs
+
+    batch = json.loads(
+        model_tools.handle_function_call(
+            "browser_batch", {"commands": ["get title", "get url"]}, task_id="unrelated-task"
+        )
+    )
+    assert batch["success"] and len(batch["results"]) == 2, batch
+
+    found = json.loads(
+        model_tools.handle_function_call(
+            "browser_act",
+            {"action": "find", "locator": "text", "value": "Send"},
+            task_id="unrelated-task",
+        )
+    )
+    assert found["success"], found
 
     # The screencast the desktop panel consumes is live.
     from alice_cli import web_server
