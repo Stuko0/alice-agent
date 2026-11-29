@@ -30,6 +30,7 @@ const PAIRING = {
   qr: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=',
   reachable: false,
   reason: 'loopback' as const,
+  suggest_port: 9119,
   tls: false,
   warning: 'The dashboard is bound to loopback.'
 }
@@ -143,7 +144,7 @@ describe('MobileSettings', () => {
 
   it('shows the no-dashboard warning and falls back when QR is unavailable', async () => {
     const gateway = fakeGateway({
-      'pair.create': { ...PAIRING, qr: '', reachable: false, reason: 'no_dashboard' }
+      'pair.create': { ...PAIRING, qr: '', reachable: false, reason: 'no_dashboard', suggest_port: 9119 }
     })
 
     render(<MobileSettings gateway={gateway} />)

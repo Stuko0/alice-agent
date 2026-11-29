@@ -407,11 +407,13 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
     advertise the LAN address in that case, which is exactly what the phone
     needs.
     """
+    default_port = 9119
     ready = running_dashboard()
     bound = str((ready or {}).get("host") or "")
     loopback_bound = bound in {"", "127.0.0.1", "localhost", "::1"}
     bind_all = bound in {"0.0.0.0", "::", "[::]"}
-    resolved_port = int(port or (ready or {}).get("port") or 0) or 9119
+    explicit_port = int(port or 0)
+    resolved_port = explicit_port or int((ready or {}).get("port") or 0) or default_port
     explicit = str(host or "").strip()
     advertised = "" if (loopback_bound or bind_all) else bound
     resolved_host = explicit or advertised or local_ip()
@@ -436,6 +438,11 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
             f"{resolved_port}` (it asks for a dashboard password the first "
             "time), or expose it through a Tailscale/Cloudflare tunnel."
         )
+    # The command we tell the user to run must not reuse the running (loopback)
+    # backend's ephemeral port: that port is already bound, so binding 0.0.0.0
+    # on it fails with EADDRINUSE. Suggest the stable default instead unless the
+    # caller pinned a port explicitly.
+    suggest_port = explicit_port or (resolved_port if reachable else default_port)
     return {
         "host": resolved_host,
         "port": resolved_port,
@@ -443,6 +450,7 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
         "reachable": reachable,
         "warning": warning,
         "reason": reason,
+        "suggest_port": suggest_port,
     }
 
 
@@ -511,7 +519,7 @@ def pair_mobile_command(args) -> int:
         print(f"    {target['warning']}")
         print()
         print("  Fix it, then run this command again:")
-        print(f"    alice serve --host 0.0.0.0 --port {port}")
+        print(f"    alice serve --host 0.0.0.0 --port {target['suggest_port']}")
         print("  The first LAN start asks for a dashboard password; the phone")
         print("  pairs with its own device token, so it never needs that one.")
         print("  Or point the app at a tunnel with:")

@@ -290,6 +290,8 @@ class TestPairingTarget:
         assert target["reason"] == "loopback"
         assert "0.0.0.0" in target["warning"]
         assert "--insecure" not in target["warning"]
+        # Never suggest rebinding the live backend's own loopback port.
+        assert target["suggest_port"] == 9119
 
     def test_lan_bind_is_reachable(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ALICE_HOME", str(tmp_path))
@@ -332,6 +334,7 @@ class TestPairingTarget:
             "reachable": True,
             "warning": "",
             "reason": "",
+            "suggest_port": 9443,
         }
 
     def test_no_running_dashboard_is_flagged(self, tmp_path, monkeypatch):
@@ -396,7 +399,10 @@ class TestPairMobileCommand:
 
         out = capsys.readouterr().out
         assert "not reachable" in out
-        assert "alice serve --host 0.0.0.0 --port 45017" in out
+        # 45017 is the running loopback backend's port: telling the user to bind
+        # 0.0.0.0 on it can only fail with EADDRINUSE, so suggest the default.
+        assert "alice serve --host 0.0.0.0 --port 9119" in out
+        assert "45017" not in out.split("Fix it")[1]
         assert "--insecure" not in out
         assert "alice://pair" not in out  # no link the phone cannot dial
         assert "Code (still valid" in out

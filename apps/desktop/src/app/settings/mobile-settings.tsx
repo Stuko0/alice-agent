@@ -26,6 +26,7 @@ interface PairingResult {
   qr: string
   reachable: boolean
   reason: PairingReason
+  suggest_port: number
   tls: boolean
   warning: string
 }
@@ -318,9 +319,9 @@ export function MobileSettings({ gateway, onOpenSession }: MobileSettingsProps) 
                   <div className="mt-2 text-(--ui-text-secondary)">{m.runThis}</div>
                   <div className="mt-1 flex items-center gap-1.5">
                     <code className="truncate rounded bg-black/30 px-2 py-1 font-mono text-[0.68rem]">
-                      {serveCommand(pairing.port)}
+                      {serveCommand(pairing.suggest_port)}
                     </code>
-                    <CopyButton appearance="icon" text={serveCommand(pairing.port)} />
+                    <CopyButton appearance="icon" text={serveCommand(pairing.suggest_port)} />
                   </div>
                   <div className="mt-1 leading-5">{m.loopbackAuthHint}</div>
                   <Button

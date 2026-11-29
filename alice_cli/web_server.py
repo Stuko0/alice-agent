@@ -14921,6 +14921,25 @@ def start_server(
         ws_ping_timeout=60.0 if _is_loopback else 20.0,
     )
     server = uvicorn.Server(config)
+    started = {"ok": False}
+
+    def _raise_if_not_started() -> None:
+        """Explain a startup failure instead of dying on uvicorn's raw error.
+
+        The common case is EADDRINUSE: the port already belongs to another
+        backend (typically the desktop's own loopback server), for which
+        uvicorn prints one cryptic line and exits. Say what to do instead.
+        """
+        if started["ok"]:
+            return
+        print(
+            f"\n  ✗ Could not start Alice on {host}:{port}.\n"
+            "    The port may already be in use (the desktop's backend, or "
+            "another `alice serve`).\n"
+            f"    Pick a free one: alice serve --host {host} --port 9119\n",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
 
     async def _serve():
         # Split startup from main_loop so we can read the bound port
@@ -14932,6 +14951,7 @@ def start_server(
             await server.startup()
             if server.should_exit:
                 return
+            started["ok"] = True
 
             actual_port = _read_bound_port(server, fallback=port)
             app.state.bound_port = actual_port
@@ -15052,6 +15072,7 @@ def start_server(
     # uvicorn's own machinery and run on the loop factory it picks.
     if sys.platform != "win32":
         asyncio.run(_serve())
+        _raise_if_not_started()
         return
 
     # Windows-only path. Resolve the runner + loop factory FIRST (and fall back
@@ -15077,3 +15098,4 @@ def start_server(
         _runner(_serve(), loop_factory=_loop_factory)
     else:
         asyncio.run(_serve())
+    _raise_if_not_started()
