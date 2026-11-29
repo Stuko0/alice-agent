@@ -123,6 +123,75 @@ class TestPairingStore:
         (tmp_path / "dashboard.port").write_text("not json")
         assert dp.running_dashboard() is None
 
+    def test_a_dead_pid_is_not_advertised(self, tmp_path, monkeypatch):
+        # The usual way a QR ends up pointing at a dead port: the dashboard
+        # exited but left its port file behind.
+        import subprocess
+
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        proc = subprocess.Popen([sys.executable, "-c", "pass"])
+        proc.wait()
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "0.0.0.0", "port": 4321, "pid": proc.pid})
+        )
+
+        assert dp.running_dashboard() is None
+        assert dp.pairing_target()["reachable"] is False
+        assert dp.pairing_target()["reason"] == "no_dashboard"
+
+    def test_a_stale_file_falls_back_to_this_process_bind(self, tmp_path, monkeypatch):
+        # The desktop's Mobile section calls pair.create inside the backend
+        # process: even with a stale file, its own bind is the truth.
+        import subprocess
+        import types
+
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        proc = subprocess.Popen([sys.executable, "-c", "pass"])
+        proc.wait()
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "0.0.0.0", "port": 9119, "pid": proc.pid})
+        )
+        fake = types.SimpleNamespace(
+            app=types.SimpleNamespace(
+                state=types.SimpleNamespace(bound_host="127.0.0.1", bound_port=45017)
+            )
+        )
+        monkeypatch.setitem(sys.modules, "alice_cli.web_server", fake)
+
+        target = dp.pairing_target()
+
+        assert target["port"] == 45017
+        assert target["reachable"] is False
+        assert target["reason"] == "loopback"
+
+    def test_a_live_file_wins_over_this_process(self, tmp_path, monkeypatch):
+        # A LAN server started for pairing must win while it is alive.
+        import os
+        import types
+
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "0.0.0.0", "port": 9119, "pid": os.getpid()})
+        )
+        fake = types.SimpleNamespace(
+            app=types.SimpleNamespace(
+                state=types.SimpleNamespace(bound_host="127.0.0.1", bound_port=45017)
+            )
+        )
+        monkeypatch.setitem(sys.modules, "alice_cli.web_server", fake)
+
+        assert dp.pairing_target()["port"] == 9119
+
+    def test_a_live_pid_is_trusted(self, tmp_path, monkeypatch):
+        import os
+
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "0.0.0.0", "port": 4321, "pid": os.getpid()})
+        )
+
+        assert dp.running_dashboard()["port"] == 4321
+
 
 class TestPairEndpoints:
     @pytest.fixture
@@ -220,6 +289,7 @@ class TestPairingTarget:
         assert target["host"] and target["host"] not in {"127.0.0.1", "localhost"}
         assert target["reason"] == "loopback"
         assert "0.0.0.0" in target["warning"]
+        assert "--insecure" not in target["warning"]
 
     def test_lan_bind_is_reachable(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ALICE_HOME", str(tmp_path))
@@ -232,6 +302,20 @@ class TestPairingTarget:
         assert target["reachable"] is True
         assert target["warning"] == ""
         assert target["port"] == 4321
+        # A wildcard bind is not dialable: advertise the LAN address instead.
+        assert target["host"] != "0.0.0.0"
+        assert target["host"] == dp.local_ip()
+
+    def test_specific_interface_is_advertised_as_is(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "10.0.0.7", "port": 9119})
+        )
+
+        target = dp.pairing_target()
+
+        assert target["host"] == "10.0.0.7"
+        assert target["reachable"] is True
 
     def test_explicit_host_wins_and_clears_the_warning(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ALICE_HOME", str(tmp_path))
@@ -283,3 +367,82 @@ class TestQrRendering:
         monkeypatch.setattr(builtins, "__import__", fake_import)
 
         assert dp.render_qr_data_url("alice://pair?v=1&code=ABC123") == ""
+
+
+class TestPairMobileCommand:
+    def _args(self, **overrides):
+        from types import SimpleNamespace
+
+        base = dict(
+            host="",
+            port=0,
+            tls=False,
+            ttl=300,
+            label="",
+            profile="",
+            json=False,
+            no_qr=False,
+        )
+        base.update(overrides)
+        return SimpleNamespace(**base)
+
+    def test_loopback_bind_refuses_to_hand_out_a_dead_qr(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "127.0.0.1", "port": 45017})
+        )
+
+        assert dp.pair_mobile_command(self._args()) == 0
+
+        out = capsys.readouterr().out
+        assert "not reachable" in out
+        assert "alice serve --host 0.0.0.0 --port 45017" in out
+        assert "--insecure" not in out
+        assert "alice://pair" not in out  # no link the phone cannot dial
+        assert "Code (still valid" in out
+
+    def test_explicit_host_pairs_even_on_a_loopback_bind(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "127.0.0.1", "port": 45017})
+        )
+
+        assert dp.pair_mobile_command(
+            self._args(host="alice.example.ts.net", port=443, tls=True, no_qr=True)
+        ) == 0
+
+        out = capsys.readouterr().out
+        assert "host=alice.example.ts.net" in out
+        assert "port=443" in out
+        assert "tls=1" in out
+        assert "not reachable" not in out
+
+    def test_json_mode_reports_reachability(self, tmp_path, monkeypatch, capsys):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "127.0.0.1", "port": 9119})
+        )
+
+        assert dp.pair_mobile_command(self._args(json=True)) == 0
+
+        payload = json.loads(capsys.readouterr().out)
+        assert payload["reachable"] is False
+        assert payload["reason"] == "loopback"
+        assert payload["code"]
+
+    def test_bind_all_prints_a_working_link(self, tmp_path, monkeypatch, capsys, monkeypatch_local_ip):
+        monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+        (tmp_path / "dashboard.port").write_text(
+            json.dumps({"host": "0.0.0.0", "port": 9119})
+        )
+
+        assert dp.pair_mobile_command(self._args(no_qr=True)) == 0
+
+        out = capsys.readouterr().out
+        assert "host=192.168.7.7" in out
+        assert "Server:   http://192.168.7.7:9119" in out
+
+
+@pytest.fixture
+def monkeypatch_local_ip(monkeypatch):
+    monkeypatch.setattr(dp, "local_ip", lambda: "192.168.7.7")

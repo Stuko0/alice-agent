@@ -14824,7 +14824,25 @@ def start_server(
         # escape hatch that serves the dashboard without authentication.
         from alice_cli.dashboard_auth import list_providers
         if not list_providers():
-            # No provider registered. Point at the two supported paths.
+            # Surface the *specific* reason a bundled provider declined to
+            # register (e.g. a username without a password hash) — "no
+            # providers" alone is misleading when the plugin is installed but
+            # misconfigured. Each bundled provider exposes LAST_SKIP_REASON.
+            skip_reasons: list[str] = []
+            for _plugin_name, _module_path in (
+                ("nous", "plugins.dashboard_auth.nous"),
+                ("basic", "plugins.dashboard_auth.basic"),
+            ):
+                try:
+                    import importlib
+
+                    _mod = importlib.import_module(_module_path)
+                    _reason = getattr(_mod, "LAST_SKIP_REASON", "")
+                    if _reason:
+                        skip_reasons.append(f"  • {_plugin_name}: {_reason}")
+                except Exception:
+                    continue
+
             _fix_hint = (
                 "Configure an auth provider before exposing the dashboard:\n"
                 "  • Password: set dashboard.basic_auth.username + "

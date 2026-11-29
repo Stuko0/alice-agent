@@ -286,17 +286,67 @@ def local_ip() -> str:
             return "127.0.0.1"
 
 
+def _pid_alive(pid: int) -> bool:
+    """True when *pid* looks alive; unknown answers count as alive.
+
+    A stale ``dashboard.port`` from a server that already exited is the usual
+    reason a QR points at a dead port, so the pid is worth checking. Anything
+    unexpected (Windows quirks, permissions) errs on the side of trusting it.
+    """
+    if pid <= 0:
+        return True
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return True
+
+
+def _in_process_bind() -> Optional[Dict[str, Any]]:
+    """The bind of the web server running *in this process*, if any.
+
+    ``pair.create`` is served by the dashboard's own process, which knows its
+    real bind. Using it as a fallback keeps the Mobile section honest when the
+    ``dashboard.port`` file is stale (a stopped LAN server) instead of
+    claiming there is no dashboard at all.
+    """
+    module = sys.modules.get("alice_cli.web_server")
+    state = getattr(getattr(module, "app", None), "state", None)
+    port = int(getattr(state, "bound_port", 0) or 0)
+    if port <= 0:
+        return None
+    return {
+        "host": str(getattr(state, "bound_host", "") or "127.0.0.1"),
+        "port": port,
+        "pid": os.getpid(),
+        "tls": False,
+    }
+
+
 def running_dashboard() -> Optional[Dict[str, Any]]:
-    """Read the port file written by ``alice serve`` / dashboard."""
+    """Where ``alice serve`` / the dashboard is listening, or None.
+
+    Order matters: the port file describes the most recently started server
+    (which may be the LAN one a user started just to pair a phone), so it wins
+    while its process is alive. A dead pid means the file is stale — fall back
+    to this process's own bind before giving up, and never advertise a port
+    nothing answers on.
+    """
     from alice_constants import get_alice_home
 
     try:
         data = json.loads((get_alice_home() / "dashboard.port").read_text(encoding="utf-8"))
         if isinstance(data, dict) and int(data.get("port") or 0) > 0:
-            return data
+            pid = int(data.get("pid") or 0)
+            if _pid_alive(pid):
+                return data
     except (FileNotFoundError, json.JSONDecodeError, OSError, TypeError, ValueError):
         pass
-    return None
+    return _in_process_bind()
 
 
 def build_pair_link(
@@ -353,14 +403,18 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
 
     The desktop backend binds loopback by default, so a QR pointing at the LAN
     IP would be unreachable. Detect that case instead of handing out a dead
-    link.
+    link. A bind-all address (``0.0.0.0`` / ``::``) is *not* dialable either:
+    advertise the LAN address in that case, which is exactly what the phone
+    needs.
     """
     ready = running_dashboard()
     bound = str((ready or {}).get("host") or "")
     loopback_bound = bound in {"", "127.0.0.1", "localhost", "::1"}
+    bind_all = bound in {"0.0.0.0", "::", "[::]"}
     resolved_port = int(port or (ready or {}).get("port") or 0) or 9119
     explicit = str(host or "").strip()
-    resolved_host = explicit or (bound if bound and not loopback_bound else local_ip())
+    advertised = "" if (loopback_bound or bind_all) else bound
+    resolved_host = explicit or advertised or local_ip()
     warning = ""
     reason = ""
     reachable = True
@@ -369,20 +423,23 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
         reason = "no_dashboard"
         warning = (
             "No running dashboard detected. Start one with "
-            f"`alice serve --host 0.0.0.0 --port {resolved_port}`."
+            f"`alice serve --host 0.0.0.0 --port {resolved_port}` (it asks for a "
+            "dashboard password the first time; the phone pairs with its own "
+            "device token)."
         )
     elif not explicit and loopback_bound:
         reachable = False
         reason = "loopback"
         warning = (
             "The dashboard is bound to loopback, so a phone on the LAN cannot "
-            "reach it. Restart with `alice serve --host 0.0.0.0 --insecure`, or "
-            "expose it through a Tailscale/Cloudflare tunnel."
+            f"reach it. Start one with `alice serve --host 0.0.0.0 --port "
+            f"{resolved_port}` (it asks for a dashboard password the first "
+            "time), or expose it through a Tailscale/Cloudflare tunnel."
         )
     return {
         "host": resolved_host,
         "port": resolved_port,
-        "tls": bool(tls),
+        "tls": bool(tls) or bool((ready or {}).get("tls")),
         "reachable": reachable,
         "warning": warning,
         "reason": reason,
@@ -411,28 +468,59 @@ def pair_mobile_command(args) -> int:
     ttl = int(getattr(args, "ttl", PAIR_TTL_SECONDS) or PAIR_TTL_SECONDS)
     profile = str(getattr(args, "profile", "") or "")
 
-    ready = running_dashboard()
-    port = int(getattr(args, "port", 0) or 0) or int((ready or {}).get("port") or 0) or 9119
-    bound_host = str((ready or {}).get("host") or "")
-
-    host = str(getattr(args, "host", "") or "").strip()
-    if not host:
-        if bound_host and bound_host not in {"127.0.0.1", "localhost", "::1", "0.0.0.0", "::"}:
-            host = bound_host
-        else:
-            host = local_ip()
-    tls = bool(getattr(args, "tls", False)) or bool((ready or {}).get("tls"))
+    target = pairing_target(
+        host=str(getattr(args, "host", "") or ""),
+        port=int(getattr(args, "port", 0) or 0),
+        tls=bool(getattr(args, "tls", False)),
+    )
+    host = target["host"]
+    port = target["port"]
+    tls = target["tls"]
 
     created = create_pairing(label=str(getattr(args, "label", "") or ""), ttl=ttl, profile=profile)
     link = build_pair_link(host, port, created["code"], label=created.get("label", ""), profile=profile, tls=tls)
 
     if getattr(args, "json", False):
-        print(json.dumps({**created, "link": link, "host": host, "port": port, "tls": tls, "path": str(_store_path())}, indent=2))
+        print(
+            json.dumps(
+                {
+                    **created,
+                    "link": link,
+                    "host": host,
+                    "port": port,
+                    "tls": tls,
+                    "reachable": target["reachable"],
+                    "warning": target["warning"],
+                    "reason": target["reason"],
+                    "path": str(_store_path()),
+                },
+                indent=2,
+            )
+        )
         return 0
 
     print()
     print("  Pair Alice Mobile")
     print("  ─────────────────")
+
+    # A QR pointing at loopback is a dead end: say why *before* showing
+    # anything, and don't hand out a code the phone cannot dial. `--host`
+    # (tunnel URL, specific interface) always wins and clears this branch.
+    if not target["reachable"]:
+        print("  ! This computer is not reachable from your phone yet.")
+        print(f"    {target['warning']}")
+        print()
+        print("  Fix it, then run this command again:")
+        print(f"    alice serve --host 0.0.0.0 --port {port}")
+        print("  The first LAN start asks for a dashboard password; the phone")
+        print("  pairs with its own device token, so it never needs that one.")
+        print("  Or point the app at a tunnel with:")
+        print(f"    alice pair --mobile --host <tunnel-host> --port <port> --tls")
+        print()
+        print(f"  Code (still valid if you fix the address): {created['code']}")
+        print()
+        return 0
+
     print(f"  Code:     {created['code']}   (expires in {ttl // 60 or 1} min, single use)")
     print(f"  Link:     {link}")
     print(f"  Server:   {'https' if tls else 'http'}://{host}:{port}")
@@ -441,16 +529,6 @@ def pair_mobile_command(args) -> int:
     if not getattr(args, "no_qr", False):
         if not _print_qr(link):
             print("  (QR unavailable: install the 'qrcode' package — pip install qrcode)")
-        print()
-    if not ready:
-        print("  Heads-up: no running dashboard detected. Start it with:")
-        print(f"    alice serve --host 0.0.0.0 --port {port}")
-        print("  (--host 0.0.0.0 needs --insecure, or use a Tailscale/Cloudflare tunnel.)")
-        print()
-    elif bound_host in {"127.0.0.1", "localhost", "::1"} and host != "127.0.0.1":
-        print("  Heads-up: the dashboard is bound to loopback, so a phone on the LAN")
-        print("  cannot reach it. Restart with: alice serve --host 0.0.0.0 --insecure")
-        print("  or use a tunnel (Tailscale recommended).")
         print()
     return 0
 
