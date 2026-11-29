@@ -15071,7 +15071,14 @@ def start_server(
     # no TCP handshake completing (#50641). So *only on Windows* we mirror
     # uvicorn's own machinery and run on the loop factory it picks.
     if sys.platform != "win32":
-        asyncio.run(_serve())
+        # uvicorn calls sys.exit(1) from startup() when the socket cannot be
+        # bound, so the SystemExit has to be translated here — otherwise the
+        # only trace of the failure stays as uvicorn's cryptic ERROR line.
+        try:
+            asyncio.run(_serve())
+        except SystemExit:
+            _raise_if_not_started()
+            raise
         _raise_if_not_started()
         return
 
@@ -15094,8 +15101,12 @@ def start_server(
         except Exception:
             pass
 
-    if _runner is not None:
-        _runner(_serve(), loop_factory=_loop_factory)
-    else:
-        asyncio.run(_serve())
+    try:
+        if _runner is not None:
+            _runner(_serve(), loop_factory=_loop_factory)
+        else:
+            asyncio.run(_serve())
+    except SystemExit:
+        _raise_if_not_started()
+        raise
     _raise_if_not_started()

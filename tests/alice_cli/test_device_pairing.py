@@ -292,6 +292,7 @@ class TestPairingTarget:
         assert "--insecure" not in target["warning"]
         # Never suggest rebinding the live backend's own loopback port.
         assert target["suggest_port"] == 9119
+        assert " --port 9119" in target["warning"]
 
     def test_lan_bind_is_reachable(self, tmp_path, monkeypatch):
         monkeypatch.setenv("ALICE_HOME", str(tmp_path))

@@ -423,26 +423,28 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
     if not explicit and not ready:
         reachable = False
         reason = "no_dashboard"
-        warning = (
-            "No running dashboard detected. Start one with "
-            f"`alice serve --host 0.0.0.0 --port {resolved_port}` (it asks for a "
-            "dashboard password the first time; the phone pairs with its own "
-            "device token)."
-        )
     elif not explicit and loopback_bound:
         reachable = False
         reason = "loopback"
+
+    # Never suggest rebinding the running (loopback) backend's own port: it is
+    # already bound, so `--host 0.0.0.0 --port <same>` can only fail with
+    # EADDRINUSE. Fall back to the stable default unless --port was explicit.
+    suggest_port = explicit_port or (resolved_port if reachable else default_port)
+    if reason == "no_dashboard":
+        warning = (
+            "No running dashboard detected. Start one with "
+            f"`alice serve --host 0.0.0.0 --port {suggest_port}` (it asks for a "
+            "dashboard password the first time; the phone pairs with its own "
+            "device token)."
+        )
+    elif reason == "loopback":
         warning = (
             "The dashboard is bound to loopback, so a phone on the LAN cannot "
             f"reach it. Start one with `alice serve --host 0.0.0.0 --port "
-            f"{resolved_port}` (it asks for a dashboard password the first "
-            "time), or expose it through a Tailscale/Cloudflare tunnel."
+            f"{suggest_port}` (it asks for a dashboard password the first time), "
+            "or expose it through a Tailscale/Cloudflare tunnel."
         )
-    # The command we tell the user to run must not reuse the running (loopback)
-    # backend's ephemeral port: that port is already bound, so binding 0.0.0.0
-    # on it fails with EADDRINUSE. Suggest the stable default instead unless the
-    # caller pinned a port explicitly.
-    suggest_port = explicit_port or (resolved_port if reachable else default_port)
     return {
         "host": resolved_host,
         "port": resolved_port,
