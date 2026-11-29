@@ -104,7 +104,7 @@ describe('MobileSettings', () => {
     expect(onOpenSession).toHaveBeenCalledWith('stored-9')
   })
 
-  it('generates a pairing code with its QR and loopback warning', async () => {
+  it('keeps a dead QR hidden and shows the command that fixes it', async () => {
     const gateway = fakeGateway()
 
     render(<MobileSettings gateway={gateway} />)
@@ -113,9 +113,32 @@ describe('MobileSettings', () => {
     fireEvent.click(screen.getByText('Generate code'))
 
     await waitFor(() => expect(screen.getByText('JQ23C-VR587')).toBeTruthy())
-    expect(screen.getByAltText('Open Alice Mobile → Connect and scan this code.')).toBeTruthy()
     expect(screen.getByText('This computer is only reachable from itself')).toBeTruthy()
+    expect(
+      screen.getByText('alice serve --host 0.0.0.0 --port 9119')
+    ).toBeTruthy()
     expect(gateway.request).toHaveBeenCalledWith('pair.create', { ttl: 300 })
+
+    // No QR until the user explicitly asks: nothing listens on that address.
+    expect(screen.queryByAltText('Open Alice Mobile → Connect and scan this code.')).toBeNull()
+
+    fireEvent.click(screen.getByText('Show the QR anyway'))
+    expect(screen.getByAltText('Open Alice Mobile → Connect and scan this code.')).toBeTruthy()
+  })
+
+  it('shows the QR directly when the target is reachable', async () => {
+    const gateway = fakeGateway({
+      'pair.create': { ...PAIRING, reachable: true, reason: '' }
+    })
+
+    render(<MobileSettings gateway={gateway} />)
+    await screen.findAllByText('Pixel 9')
+    fireEvent.click(screen.getByText('Generate code'))
+
+    await waitFor(() =>
+      expect(screen.getByAltText('Open Alice Mobile → Connect and scan this code.')).toBeTruthy()
+    )
+    expect(screen.queryByText('This computer is only reachable from itself')).toBeNull()
   })
 
   it('shows the no-dashboard warning and falls back when QR is unavailable', async () => {
@@ -129,6 +152,8 @@ describe('MobileSettings', () => {
     fireEvent.click(screen.getByText('Generate code'))
 
     await waitFor(() => expect(screen.getByText('No running dashboard detected')).toBeTruthy())
+
+    fireEvent.click(screen.getByText('Show the QR anyway'))
     expect(screen.getByText(/QR rendering is unavailable/)).toBeTruthy()
   })
 

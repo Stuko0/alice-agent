@@ -648,7 +648,12 @@ export const en: Translations = {
       expired: 'This code expired. Generate a new one.',
       loopbackTitle: 'This computer is only reachable from itself',
       loopbackDesc:
-        'The dashboard is bound to loopback, so a phone on your network cannot connect. Start it with `alice serve --host 0.0.0.0 --insecure` or expose it through a tunnel, then generate a new code.',
+        'The dashboard is only listening on this computer, so a phone cannot connect. Run the command below in a terminal, then generate a new code.',
+      loopbackAuthHint:
+        'The first LAN start asks for a dashboard password. The phone uses its own device token, so you do not type that password in the app.',
+      runThis: 'Run this on the computer',
+      showQrAnyway: 'Show the QR anyway',
+      hideQrAnyway: 'Hide the QR',
       noDashboardTitle: 'No running dashboard detected',
       noDashboardDesc: 'Start the gateway for this profile, then generate a new code.',
       qrUnavailable: 'QR rendering is unavailable (install the qrcode package). Use the code below.',

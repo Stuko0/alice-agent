@@ -833,8 +833,11 @@ export const zh: Translations = {
       expiresIn: seconds => `${seconds} 秒后失效`,
       expired: '此代码已失效，请生成新代码。',
       loopbackTitle: '这台电脑只能从本机访问',
-      loopbackDesc:
-        '仪表盘仅绑定在回环地址，局域网内的手机无法连接。请以 `alice serve --host 0.0.0.0 --insecure` 启动，或通过隧道暴露后再生成新代码。',
+      loopbackDesc: '仪表盘只在这台电脑上监听，手机无法连接。请在终端运行下面的命令，然后重新生成代码。',
+      loopbackAuthHint: '首次在局域网启动时会要求设置仪表盘密码。手机使用自己的设备令牌，因此无需在应用里输入该密码。',
+      runThis: '在这台电脑上运行',
+      showQrAnyway: '仍要显示二维码',
+      hideQrAnyway: '隐藏二维码',
       noDashboardTitle: '未检测到运行中的仪表盘',
       noDashboardDesc: '先启动此配置的网关，然后生成新代码。',
       qrUnavailable: '无法渲染二维码（请安装 qrcode 包）。请使用下方代码。',

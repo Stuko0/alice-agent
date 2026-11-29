@@ -98,6 +98,11 @@ function formatCode(code: string): string {
   return raw.length === 10 ? `${raw.slice(0, 5)}-${raw.slice(5)}` : raw
 }
 
+/// The command that makes this computer dialable from the phone.
+function serveCommand(port: number): string {
+  return `alice serve --host 0.0.0.0 --port ${port || 9119}`
+}
+
 function formatTime(ts: number): string {
   if (!ts) {
     return ''
@@ -126,6 +131,7 @@ export function MobileSettings({ gateway, onOpenSession }: MobileSettingsProps) 
   const [pairingBusy, setPairingBusy] = useState(false)
   const [auditBusy, setAuditBusy] = useState(false)
   const [revoking, setRevoking] = useState<string | null>(null)
+  const [showQrAnyway, setShowQrAnyway] = useState(false)
   const [now, setNow] = useState(() => Date.now())
 
   const loadDevices = useCallback(async () => {
@@ -216,6 +222,7 @@ export function MobileSettings({ gateway, onOpenSession }: MobileSettingsProps) 
     try {
       const result = await gateway.request<PairingResult>('pair.create', { ttl: PAIRING_TTL_SECONDS })
       setPairing(result)
+      setShowQrAnyway(false)
       setNow(Date.now())
     } catch (err) {
       notifyError(err, m.createFailed)
@@ -301,48 +308,75 @@ export function MobileSettings({ gateway, onOpenSession }: MobileSettingsProps) 
         </Button>
 
         {pairing ? (
-          <div className="mt-4 grid gap-4 rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) p-4 sm:grid-cols-[auto_minmax(0,1fr)]">
-            <div className="mx-auto sm:mx-0">
-              {pairing.qr ? (
-                <img
-                  alt={m.scanHint}
-                  className="size-44 rounded-md bg-white p-2"
-                  draggable={false}
-                  src={pairing.qr}
-                />
-              ) : (
-                <div className="grid size-44 place-items-center rounded-md border border-dashed border-(--ui-stroke-tertiary) p-3 text-center text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-                  {m.qrUnavailable}
-                </div>
-              )}
-            </div>
-
-            <div className="min-w-0">
-              <div className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">{m.manualCode}</div>
-              <div className="mt-1 flex flex-wrap items-center gap-2">
-                <span className="font-mono text-lg tracking-[0.25em] text-foreground">{formatCode(pairing.code)}</span>
-                <CopyButton appearance="icon" text={formatCode(pairing.code)} />
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-                <Clock className="size-3.5" />
-                {remaining > 0 ? m.expiresIn(remaining) : m.expired}
-              </div>
-
-              <div className="mt-3 flex items-center gap-1.5 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-                <Link2 className="size-3.5 shrink-0" />
-                <span className="truncate font-mono text-[0.68rem]">{pairing.link}</span>
-                <CopyButton appearance="icon" text={pairing.link} />
-              </div>
-
-              {warning ? (
-                <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-2 text-[length:var(--conversation-caption-font-size)] text-amber-600 dark:text-amber-400">
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                  <div>
-                    <div className="font-medium">{warning.title}</div>
-                    <div className="mt-0.5 leading-5">{warning.body}</div>
+          <div className="mt-4 grid gap-4 rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) p-4">
+            {warning ? (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[length:var(--conversation-caption-font-size)] text-amber-600 dark:text-amber-400">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                <div className="min-w-0">
+                  <div className="font-medium">{warning.title}</div>
+                  <div className="mt-0.5 leading-5">{warning.body}</div>
+                  <div className="mt-2 text-(--ui-text-secondary)">{m.runThis}</div>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <code className="truncate rounded bg-black/30 px-2 py-1 font-mono text-[0.68rem]">
+                      {serveCommand(pairing.port)}
+                    </code>
+                    <CopyButton appearance="icon" text={serveCommand(pairing.port)} />
                   </div>
+                  <div className="mt-1 leading-5">{m.loopbackAuthHint}</div>
+                  <Button
+                    className="mt-2"
+                    onClick={() => setShowQrAnyway(current => !current)}
+                    size="xs"
+                    variant="text"
+                  >
+                    {showQrAnyway ? m.hideQrAnyway : m.showQrAnyway}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+
+            <div
+              className={cn(
+                'grid gap-4',
+                (pairing.reachable || showQrAnyway) && 'sm:grid-cols-[auto_minmax(0,1fr)]'
+              )}
+            >
+              {pairing.reachable || showQrAnyway ? (
+                <div className="mx-auto sm:mx-0">
+                  {pairing.qr ? (
+                    <img
+                      alt={m.scanHint}
+                      className="size-44 rounded-md bg-white p-2"
+                      draggable={false}
+                      src={pairing.qr}
+                    />
+                  ) : (
+                    <div className="grid size-44 place-items-center rounded-md border border-dashed border-(--ui-stroke-tertiary) p-3 text-center text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+                      {m.qrUnavailable}
+                    </div>
+                  )}
                 </div>
               ) : null}
+
+              <div className="min-w-0">
+                <div className="text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">{m.manualCode}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-lg tracking-[0.25em] text-foreground">{formatCode(pairing.code)}</span>
+                  <CopyButton appearance="icon" text={formatCode(pairing.code)} />
+                </div>
+                <div className="mt-1 flex items-center gap-1.5 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+                  <Clock className="size-3.5" />
+                  {remaining > 0 ? m.expiresIn(remaining) : m.expired}
+                </div>
+
+                {pairing.reachable || showQrAnyway ? (
+                  <div className="mt-3 flex items-center gap-1.5 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
+                    <Link2 className="size-3.5 shrink-0" />
+                    <span className="truncate font-mono text-[0.68rem]">{pairing.link}</span>
+                    <CopyButton appearance="icon" text={pairing.link} />
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         ) : null}

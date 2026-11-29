@@ -555,6 +555,10 @@ export interface Translations {
       expired: string
       loopbackTitle: string
       loopbackDesc: string
+      loopbackAuthHint: string
+      runThis: string
+      showQrAnyway: string
+      hideQrAnyway: string
       noDashboardTitle: string
       noDashboardDesc: string
       qrUnavailable: string
