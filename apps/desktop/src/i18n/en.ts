@@ -2010,6 +2010,7 @@ export const en: Translations = {
     priceTitle: 'Input / Output price per million tokens',
     refresh: 'Refresh',
     noModelsDiscovered: 'No models discovered at this provider — declare one below.',
+    declaredOnly: 'The endpoint listed no models — showing the ids declared in your config.',
     notConfigured: count => `${count} provider(s) not configured — use “Add provider”.`
   },
 

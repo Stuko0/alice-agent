@@ -2171,6 +2171,7 @@ export const zh: Translations = {
     priceTitle: '每百万 token 的输入/输出价格',
     refresh: '刷新',
     noModelsDiscovered: '该提供方未发现模型 — 可在下方声明一个。',
+    declaredOnly: '端点没有列出模型 — 显示配置中声明的 id。',
     notConfigured: count => `还有 ${count} 个提供方未配置 — 使用“添加提供方”。`
   },
 

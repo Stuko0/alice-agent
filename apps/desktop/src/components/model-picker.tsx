@@ -236,6 +236,9 @@ function ModelResults({
                 </InlineNotice>
               </div>
             )}
+            {provider.discovery?.empty && (
+              <div className="px-6 pb-1 text-[0.68rem] text-(--ui-text-tertiary)">{copy.declaredOnly}</div>
+            )}
             {models.map(model => {
               const isCurrent = model === currentModel && provider.slug === currentProvider
               const price = provider.pricing?.[model]

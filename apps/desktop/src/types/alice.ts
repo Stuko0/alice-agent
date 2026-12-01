@@ -269,6 +269,10 @@ export interface ModelOptionProvider {
   key_env?: string
   /** True for providers defined via the user's `providers:` config block. */
   is_user_defined?: boolean
+  /** Result of the live `/models` probe for user-defined providers. `empty`
+   *  means the endpoint answered but listed nothing (app-only plans, partial
+   *  catalogs) — the declared ids are what the picker shows. */
+  discovery?: { attempted: boolean; empty: boolean; error: string; live_count: number }
   /** Per-model pricing keyed by model id (present when the picker requested
    *  pricing and the provider supports live pricing). */
   pricing?: Record<string, ModelPricing>

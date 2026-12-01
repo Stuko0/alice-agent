@@ -1662,6 +1662,7 @@ export interface Translations {
     priceTitle: string
     refresh: string
     noModelsDiscovered: string
+    declaredOnly: string
     notConfigured: (count: number) => string
   }
 
