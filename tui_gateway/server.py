@@ -12351,6 +12351,30 @@ def _(rid, params: dict) -> dict:
         return _err(rid, 5033, str(e))
 
 
+@method("model.add")
+def _(rid, params: dict) -> dict:
+    """Declare a model id on a configured provider (persists to config.yaml).
+
+    Used by the pickers when a provider's /models endpoint is empty or partial
+    (e.g. a plan that only exposes models through its own app). The declared
+    ids are merged with whatever live discovery returns.
+    """
+    try:
+        from alice_cli.inventory import add_provider_model
+
+        return _ok(
+            rid,
+            add_provider_model(
+                str(params.get("provider") or ""),
+                str(params.get("model") or ""),
+            ),
+        )
+    except ValueError as exc:
+        return _err(rid, 4012, str(exc))
+    except Exception as exc:  # noqa: BLE001
+        return _err(rid, 5034, f"model.add failed: {exc}")
+
+
 @method("model.save_key")
 def _(rid, params: dict) -> dict:
     """Save an API key for a provider, then return its refreshed model list.

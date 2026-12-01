@@ -2073,6 +2073,29 @@ def cached_provider_model_ids(
     return list(live or [])
 
 
+def clear_model_caches() -> None:
+    """Drop every model-catalog cache: disk (built-ins) + in-process probes.
+
+    This is what an explicit "refresh models" action must call. Clearing only
+    the disk cache leaves custom providers serving their memoised ``/models``
+    result for up to an hour.
+    """
+    clear_provider_models_cache()
+    clear_models_endpoint_cache()
+
+
+def clear_models_endpoint_cache() -> None:
+    """Drop the in-memory ``/models`` probe cache used by ``fetch_api_models``.
+
+    ``clear_provider_models_cache`` only removes the *disk* catalog cache for
+    built-in providers. Custom providers go through ``fetch_api_models``,
+    which memoises each endpoint for an hour (5 minutes for an empty result),
+    so an explicit "Refresh Models" must clear this too or custom rows never
+    re-probe.
+    """
+    _MODELS_ENDPOINT_CACHE.clear()
+
+
 def clear_provider_models_cache(provider: Optional[str] = None) -> None:
     """Drop a single provider's cache entry, or wipe the whole cache.
 

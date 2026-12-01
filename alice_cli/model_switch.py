@@ -1473,7 +1473,9 @@ def list_authenticated_providers(
     # Zen's free tier) the user had seen before.
     if refresh:
         try:
-            clear_provider_models_cache()
+            from alice_cli.models import clear_model_caches
+
+            clear_model_caches()
         except Exception:
             pass
 
@@ -1954,16 +1956,40 @@ def list_authenticated_providers(
             should_probe = bool(api_url) and discover and (
                 bool(api_key) or not has_explicit_models
             )
+            discovery = None
             if should_probe:
                 try:
                     from alice_cli.models import fetch_api_models
-                    live_models = fetch_api_models(api_key, api_url)
-                    if live_models:
-                        models_list = live_models
-                except Exception:
-                    pass
+                    live_models = fetch_api_models(api_key, api_url, refresh=refresh)
+                    discovered = list(live_models or [])
+                    discovery = {
+                        "attempted": True,
+                        "empty": not discovered,
+                        "error": "",
+                        "live_count": len(discovered),
+                    }
+                    if discovered:
+                        # Declared models are always selectable; live ones are
+                        # appended. A provider whose /models endpoint advertises
+                        # only part of its catalog (or nothing at all, like
+                        # CCode's free plan) must not lose the ids the user
+                        # configured.
+                        merged = list(models_list)
+                        seen_models = {m.lower() for m in merged}
+                        for m in discovered:
+                            if m and m.lower() not in seen_models:
+                                merged.append(m)
+                                seen_models.add(m.lower())
+                        models_list = merged
+                except Exception as exc:
+                    discovery = {
+                        "attempted": True,
+                        "empty": False,
+                        "error": str(exc)[:200],
+                        "live_count": 0,
+                    }
 
-            results.append({
+            row = {
                 "slug": ep_name,
                 "name": display_name,
                 "is_current": ep_name == current_provider,
@@ -1972,7 +1998,10 @@ def list_authenticated_providers(
                 "total_models": len(models_list) if models_list else 0,
                 "source": "user-config",
                 "api_url": api_url,
-            })
+            }
+            if discovery is not None:
+                row["discovery"] = discovery
+            results.append(row)
             seen_slugs.add(ep_name.lower())
             seen_slugs.add(custom_provider_slug(display_name).lower())
             _pair = (
@@ -2200,17 +2229,36 @@ def list_authenticated_providers(
                 and (bool(api_key) or not grp["models"])
                 and grp.get("discover_models", True)
             )
+            discovery = None
             if should_probe:
                 try:
                     from alice_cli.models import fetch_api_models
 
-                    live_models = fetch_api_models(api_key, api_url)
-                    if live_models:
-                        grp["models"] = live_models
-                        grp["total_models"] = len(live_models)
-                except Exception:
-                    pass
-            results.append({
+                    live_models = fetch_api_models(api_key, api_url, refresh=refresh)
+                    discovered = list(live_models or [])
+                    discovery = {
+                        "attempted": True,
+                        "empty": not discovered,
+                        "error": "",
+                        "live_count": len(discovered),
+                    }
+                    if discovered:
+                        merged = list(grp["models"])
+                        seen_models = {m.lower() for m in merged}
+                        for m in discovered:
+                            if m and m.lower() not in seen_models:
+                                merged.append(m)
+                                seen_models.add(m.lower())
+                        grp["models"] = merged
+                        grp["total_models"] = len(merged)
+                except Exception as exc:
+                    discovery = {
+                        "attempted": True,
+                        "empty": False,
+                        "error": str(exc)[:200],
+                        "live_count": 0,
+                    }
+            row = {
                 "slug": slug,
                 "name": grp["name"],
                 "is_current": slug == current_provider or (
@@ -2224,7 +2272,10 @@ def list_authenticated_providers(
                 "total_models": len(grp["models"]),
                 "source": "user-config",
                 "api_url": grp["api_url"],
-            })
+            }
+            if discovery is not None:
+                row["discovery"] = discovery
+            results.append(row)
             seen_slugs.add(slug.lower())
             _section4_emitted_slugs.add(slug.lower())
 

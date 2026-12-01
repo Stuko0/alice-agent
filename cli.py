@@ -8285,9 +8285,10 @@ class AliceCLI(CLIAgentSetupMixin, CLICommandsMixin):
         # /v1/models endpoint on this open.
         if force_refresh:
             try:
-                from alice_cli.models import clear_provider_models_cache
+                from alice_cli.models import clear_model_caches
 
-                clear_provider_models_cache()
+                # Disk catalog (built-ins) + in-process /models probes (custom).
+                clear_model_caches()
                 _cprint("  Cleared model picker cache. Refreshing...")
             except Exception:
                 pass

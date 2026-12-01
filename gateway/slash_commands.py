@@ -1139,8 +1139,8 @@ class GatewaySlashCommandsMixin:
         # --refresh: bust the disk cache so the picker shows live data.
         if force_refresh:
             try:
-                from alice_cli.models import clear_provider_models_cache
-                clear_provider_models_cache()
+                from alice_cli.models import clear_model_caches
+                clear_model_caches()
             except Exception:
                 pass
 

@@ -2729,11 +2729,27 @@ def cmd_postinstall(args):
 
 def cmd_model(args):
     """Select default model — starts with provider selection, then model picker."""
+    add_model = getattr(args, "add_model", None)
+    if add_model:
+        provider, model = add_model
+        from alice_cli.inventory import add_provider_model
+
+        try:
+            result = add_provider_model(provider, model)
+        except ValueError as exc:
+            print(f"  ✗ {exc}", file=sys.stderr)
+            raise SystemExit(2)
+        verb = "declared" if result["added"] else "already declared"
+        print(f"  ✓ {result['provider']}: {result['model']} {verb}.")
+        return
     _require_tty("model")
     if getattr(args, "refresh", False):
         try:
-            from alice_cli.models import clear_provider_models_cache
-            clear_provider_models_cache()
+            from alice_cli.models import clear_model_caches
+
+            # Clears both the disk catalog cache (built-ins) and the in-process
+            # /models probes (custom providers).
+            clear_model_caches()
             print("  Cleared model picker cache.")
         except Exception:
             pass

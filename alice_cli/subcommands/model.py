@@ -25,6 +25,16 @@ def build_model_parser(subparsers, *, cmd_model: Callable) -> None:
         help="Wipe the model picker disk cache and re-fetch every provider's live /v1/models list.",
     )
     model_parser.add_argument(
+        "--add-model",
+        nargs=2,
+        metavar=("PROVIDER", "MODEL"),
+        default=None,
+        help=(
+            "Declare a model id on a configured provider and exit (no picker). "
+            "Useful when the provider's /models endpoint is empty or partial."
+        ),
+    )
+    model_parser.add_argument(
         "--portal-url",
         help="Portal base URL for Nous login (default: production portal)",
     )

@@ -260,6 +260,86 @@ def _apply_capabilities(rows: list[dict]) -> None:
         row["capabilities"] = caps
 
 
+# ─── Public: declare a model on a user-defined provider ─────────────────
+
+
+def add_provider_model(provider_slug: str, model: str) -> dict:
+    """Persist ``model`` under a user-defined provider and return the result.
+
+    Providers whose ``/models`` endpoint is empty (or only advertises part of
+    their catalog) still need their models selectable. This writes the
+    canonical ``providers.<slug>.models`` dict — or the matching legacy
+    ``custom_providers`` entry — and busts both model caches so the next
+    ``model.options`` read sees it.
+
+    Raises ``ValueError`` for a blank argument or an unknown provider: creating
+    a provider from just a model id would produce a row with no endpoint.
+    """
+    slug = str(provider_slug or "").strip()
+    model_id = str(model or "").strip()
+    if not slug:
+        raise ValueError("provider is required")
+    if not model_id:
+        raise ValueError("model is required")
+
+    from alice_cli.config import load_config, save_config
+    from alice_cli.providers import custom_provider_slug
+
+    cfg = load_config()
+    added = False
+    found = False
+
+    providers = cfg.get("providers")
+    if isinstance(providers, dict) and isinstance(providers.get(slug), dict):
+        entry = providers[slug]
+        models_cfg = entry.get("models")
+        if not isinstance(models_cfg, dict):
+            legacy = models_cfg if isinstance(models_cfg, list) else []
+            models_cfg = {str(m): {} for m in legacy if m}
+        if model_id not in models_cfg:
+            models_cfg[model_id] = {}
+            added = True
+        entry["models"] = models_cfg
+        found = True
+
+    if not found:
+        entries = cfg.get("custom_providers")
+        if isinstance(entries, list):
+            wanted = slug.lower()
+            for entry in entries:
+                if not isinstance(entry, dict):
+                    continue
+                name = str(entry.get("name") or "").strip()
+                entry_key = str(entry.get("provider_key") or "").strip().lower()
+                entry_slug = entry_key or (custom_provider_slug(name).lower() if name else "")
+                if entry_slug != wanted and name.lower() != wanted:
+                    continue
+                models_cfg = entry.get("models")
+                if not isinstance(models_cfg, dict):
+                    legacy = models_cfg if isinstance(models_cfg, list) else []
+                    models_cfg = {str(m): {} for m in legacy if m}
+                if model_id not in models_cfg:
+                    models_cfg[model_id] = {}
+                    added = True
+                entry["models"] = models_cfg
+                found = True
+                break
+
+    if not found:
+        raise ValueError(f"unknown provider: {slug}")
+
+    if added:
+        save_config(cfg)
+        try:
+            from alice_cli.models import clear_model_caches
+
+            clear_model_caches()
+        except Exception:
+            pass
+
+    return {"provider": slug, "model": model_id, "added": added}
+
+
 # ─── Internal: row post-processing ──────────────────────────────────────
 
 

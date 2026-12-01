@@ -4685,6 +4685,36 @@ _AUX_TASK_SLOTS: Tuple[str, ...] = (
 )
 
 
+class ModelAddPayload(BaseModel):
+    """Payload for POST /api/model/add — declare a model on a provider."""
+
+    provider: str
+    model: str
+    profile: Optional[str] = None
+
+
+@app.post("/api/model/add")
+def add_model_to_provider(body: ModelAddPayload):
+    """Persist a model id under a user-defined provider.
+
+    Mirrors the ``model.add`` JSON-RPC. Lets the GUI keep a provider usable
+    when its ``/models`` endpoint advertises nothing (free plans that are
+    app-only, partial catalogs, private deployments).
+    """
+    from alice_cli.inventory import add_provider_model
+
+    try:
+        with _profile_scope(body.profile):
+            return {"ok": True, **add_provider_model(body.provider, body.model)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except HTTPException:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        _log.exception("POST /api/model/add failed")
+        raise HTTPException(status_code=500, detail=f"model.add failed: {exc}")
+
+
 @app.get("/api/model/options")
 def get_model_options(profile: Optional[str] = None, refresh: bool = False):
     """Return authenticated providers + their curated model lists.

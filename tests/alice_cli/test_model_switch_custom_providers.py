@@ -18,6 +18,14 @@ _MOCK_VALIDATION = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _no_live_model_discovery(monkeypatch):
+    """Hermetic default: never probe a real (possibly local) /models endpoint.
+
+    These tests are about grouping/order/slug rules. Tests that care about live
+    discovery patch ``fetch_api_models`` themselves and win over this default.
+    """
+    monkeypatch.setattr("alice_cli.models.fetch_api_models", lambda *a, **k: [])
 def test_list_authenticated_providers_includes_custom_providers(monkeypatch):
     """No-args /model menus should include saved custom_providers entries."""
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
@@ -643,7 +651,7 @@ def test_custom_providers_uses_live_models_for_multi_model_endpoint(monkeypatch)
 
     calls = []
 
-    def fake_fetch_api_models(api_key, base_url):
+    def fake_fetch_api_models(api_key, base_url, refresh=False):
         calls.append((api_key, base_url))
         return ["gateway-model-a", "gateway-model-b", "gateway-model-c"]
 
@@ -704,7 +712,7 @@ def test_custom_providers_discover_models_false_keeps_explicit_subset(monkeypatc
 
     calls = []
 
-    def fake_fetch_api_models(api_key, base_url):
+    def fake_fetch_api_models(api_key, base_url, refresh=False):
         calls.append((api_key, base_url))
         return ["gateway-model-a", "gateway-model-b", "gateway-model-c"]
 
@@ -760,7 +768,7 @@ def test_custom_providers_discover_models_false_string_is_normalised(monkeypatch
 
     calls = []
 
-    def fake_fetch_api_models(api_key, base_url):
+    def fake_fetch_api_models(api_key, base_url, refresh=False):
         calls.append((api_key, base_url))
         return ["live-a", "live-b"]
 

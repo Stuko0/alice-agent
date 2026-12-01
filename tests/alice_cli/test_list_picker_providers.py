@@ -83,6 +83,10 @@ def test_openrouter_empty_live_catalog_drops_row(monkeypatch):
                         lambda **kw: list(base))
     monkeypatch.setattr("alice_cli.models.fetch_openrouter_models",
                         lambda *a, **kw: [])
+    # Hermetic live probe: the real one would hit whatever Ollama happens to be
+    # listening on localhost:11434 (and differ per machine).
+    monkeypatch.setattr("alice_cli.models.fetch_api_models",
+                        lambda *a, **kw: ["qwen3", "live-only"])
 
     result = model_switch.list_picker_providers(max_models=50)
 
@@ -176,6 +180,10 @@ def test_custom_endpoint_with_api_url_kept_when_models_empty(monkeypatch):
                         lambda **kw: list(base))
     monkeypatch.setattr("alice_cli.models.fetch_openrouter_models",
                         lambda *a, **kw: [])
+    # Hermetic live probe: the real one would hit whatever Ollama happens to be
+    # listening on localhost:11434 (and differ per machine).
+    monkeypatch.setattr("alice_cli.models.fetch_api_models",
+                        lambda *a, **kw: ["qwen3", "live-only"])
 
     result = model_switch.list_picker_providers(max_models=50)
 
@@ -198,6 +206,10 @@ def test_user_defined_without_api_url_and_empty_models_dropped(monkeypatch):
                         lambda **kw: list(base))
     monkeypatch.setattr("alice_cli.models.fetch_openrouter_models",
                         lambda *a, **kw: [])
+    # Hermetic live probe: the real one would hit whatever Ollama happens to be
+    # listening on localhost:11434 (and differ per machine).
+    monkeypatch.setattr("alice_cli.models.fetch_api_models",
+                        lambda *a, **kw: ["qwen3", "live-only"])
 
     result = model_switch.list_picker_providers(max_models=50)
 
@@ -264,6 +276,10 @@ def test_current_custom_endpoint_passthrough_marks_current_row(monkeypatch):
     monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
     monkeypatch.setattr("alice_cli.models.fetch_openrouter_models",
                         lambda *a, **kw: [])
+    # Hermetic live probe: the real one would hit whatever Ollama happens to be
+    # listening on localhost:11434 (and differ per machine).
+    monkeypatch.setattr("alice_cli.models.fetch_api_models",
+                        lambda *a, **kw: ["qwen3", "live-only"])
 
     result = model_switch.list_picker_providers(
         current_provider="custom:ollama",
@@ -292,4 +308,6 @@ def test_current_custom_endpoint_passthrough_marks_current_row(monkeypatch):
     row = custom_rows[0]
     assert row["slug"] == "custom:ollama"
     assert row["is_current"] is True
-    assert row["models"] == ["glm-5.1", "qwen3"]
+    # Declared models survive a live probe (a plan/app-only endpoint may list
+    # nothing); live-only ids are appended without duplicating the declared ones.
+    assert row["models"] == ["glm-5.1", "qwen3", "live-only"]

@@ -298,6 +298,7 @@ the registry disagree, so the list below is authoritative.
 
 | Method | Description |
 |---|---|
+| `model.add` | Declare a model id on a configured provider (persists to config) → `{provider, model, added}`. |
 | `model.disconnect` | Remove credentials for a provider. |
 | `model.options` | — |
 | `model.save_key` | Save an API key for a provider, then return its refreshed model list. |

@@ -14,6 +14,14 @@ from alice_cli import runtime_provider as rp
 # Tests for list_authenticated_providers including full models list
 # =============================================================================
 
+@pytest.fixture(autouse=True)
+def _no_live_model_discovery(monkeypatch):
+    """Hermetic default: never probe a real (possibly local) /models endpoint.
+
+    These tests are about grouping/order/slug rules. Tests that care about live
+    discovery patch ``fetch_api_models`` themselves and win over this default.
+    """
+    monkeypatch.setattr("alice_cli.models.fetch_api_models", lambda *a, **k: [])
 def test_list_authenticated_providers_includes_full_models_list_from_user_providers(monkeypatch):
     """User-defined providers should expose both default_model and full models list.
     
@@ -144,7 +152,7 @@ def test_list_authenticated_providers_uses_live_models_for_user_provider(monkeyp
 
     calls = []
 
-    def fake_fetch_api_models(api_key, base_url):
+    def fake_fetch_api_models(api_key, base_url, refresh=False):
         calls.append((api_key, base_url))
         return ["old-configured-model", "new-live-model"]
 
@@ -1063,7 +1071,7 @@ def test_section3_probes_no_key_endpoint_without_explicit_models(monkeypatch):
 
     probed = {}
 
-    def _fake_fetch(api_key, api_url):
+    def _fake_fetch(api_key, api_url, refresh=False):
         probed["called"] = True
         probed["api_key"] = api_key
         probed["api_url"] = api_url
@@ -1099,7 +1107,7 @@ def test_section3_skips_probe_when_no_key_but_explicit_models(monkeypatch):
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
     monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
 
-    def _fail_fetch(api_key, api_url):
+    def _fail_fetch(api_key, api_url, refresh=False):
         raise AssertionError("should not probe when explicit models are set")
 
     monkeypatch.setattr("alice_cli.models.fetch_api_models", _fail_fetch)
