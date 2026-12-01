@@ -3,13 +3,16 @@ import { describe, expect, it } from 'vitest'
 import type { ModelOptionProvider } from '@/types/alice'
 
 import {
+  $visibleModels,
   collapseModelFamilies,
   defaultVisibleKeys,
   effectiveVisibleKeys,
   emptyProviderSentinelKey,
   isProviderSentinel,
   modelVisibilityKey,
+  resetVisibleModels,
   resolveVisibleKeys,
+  setProviderVisibility,
   toggleModelVisibility
 } from './model-visibility'
 
@@ -222,5 +225,43 @@ describe('resolveVisibleKeys', () => {
 
   it('returns an empty set for an empty (non-null) stored set', () => {
     expect([...resolveVisibleKeys(new Set(), providers)]).toEqual([])
+  })
+})
+
+describe('model visibility defaults and bulk edits', () => {
+  const big = provider(
+    'opencode-zen',
+    Array.from({ length: 105 }, (_, index) => `model-${index}`)
+  )
+
+  it('shows every model by default (no per-provider cap)', () => {
+    const visible = defaultVisibleKeys([big])
+
+    expect(visible.size).toBe(105)
+    expect(visible.has(modelVisibilityKey('opencode-zen', 'model-104'))).toBe(true)
+  })
+
+  it('shows and hides a whole provider in one step', () => {
+    const providers = [big, provider('ccode', ['glm-5.4'])]
+
+    const hidden = setProviderVisibility(null, providers, 'opencode-zen', false)
+
+    expect([...hidden].some(key => key.startsWith('opencode-zen::model-'))).toBe(false)
+    expect(hidden.has(emptyProviderSentinelKey('opencode-zen'))).toBe(true)
+    expect(hidden.has(modelVisibilityKey('ccode', 'glm-5.4'))).toBe(true)
+
+    const shown = setProviderVisibility(hidden, providers, 'opencode-zen', true)
+
+    expect(shown.has(emptyProviderSentinelKey('opencode-zen'))).toBe(false)
+    expect(shown.has(modelVisibilityKey('opencode-zen', 'model-104'))).toBe(true)
+  })
+
+  it('reset drops the customization and falls back to all models', () => {
+    $visibleModels.set(new Set([modelVisibilityKey('ccode', 'glm-5.4')]))
+
+    resetVisibleModels()
+
+    expect($visibleModels.get()).toBeNull()
+    expect(effectiveVisibleKeys($visibleModels.get(), [big]).size).toBe(105)
   })
 })

@@ -750,6 +750,7 @@ export const en: Translations = {
       change: 'Change',
       autoUseMain: 'auto · use main model',
       providerDefault: '(provider default)',
+      refreshCatalog: 'Refresh model catalog',
       tasks: {
         vision: { label: 'Vision', hint: 'Image analysis' },
         web_extract: { label: 'Web extract', hint: 'Page summarization' },
@@ -806,6 +807,13 @@ export const en: Translations = {
       customAdded: name => `Custom provider "${name}" added.`,
       customRemoved: name => `Custom provider "${name}" removed.`,
       customEmpty: 'No custom providers yet. Add one with the button above.',
+      customModels: 'Models (one per line)',
+      customModelsPlaceholder: 'glm-5.4\nglm-5.3',
+      customModelsDesc:
+        'Optional. Declared ids stay selectable even when the endpoint does not list them — useful for app-only plans or partial catalogs.',
+      customDiscover: 'Discover models automatically',
+      customDiscoverDesc: "Probe the endpoint's /models list on every refresh.",
+      customModelsCount: count => `${count} model(s)`,
       helpTitle: 'Help',
       helpIntro: 'How do I…? Pick a topic.',
       helpOpen: 'Help',
@@ -1999,14 +2007,32 @@ export const en: Translations = {
     loadFailed: 'Could not load models',
     noAuthenticatedProviders: 'No authenticated providers.',
     free: 'Free',
-    priceTitle: 'Input / Output price per million tokens'
+    priceTitle: 'Input / Output price per million tokens',
+    refresh: 'Refresh',
+    noModelsDiscovered: 'No models discovered at this provider — declare one below.',
+    notConfigured: count => `${count} provider(s) not configured — use “Add provider”.`
   },
 
   modelVisibility: {
     title: 'Models',
     search: 'Search models',
     noAuthenticatedProviders: 'No authenticated providers.',
-    addProvider: 'Add provider…'
+    addProvider: 'Add provider…',
+    allProviders: 'All providers',
+    visibleOfTotal: (visible, total) => `${visible}/${total}`,
+    showAll: 'All',
+    showNone: 'None',
+    hiddenOnly: 'Hidden only',
+    reset: 'Reset',
+    refresh: 'Refresh',
+    noMatches: 'No models match this filter.',
+    noModelsDiscovered: 'The endpoint returned no models. Declare an id to use it.',
+    addModel: 'Add model',
+    addModelSubmit: 'Add',
+    addModelPlaceholder: provider => `Model id for ${provider}`,
+    modelAdded: (provider, model) => `${model} added to ${provider}.`,
+    addModelFailed: 'Could not add that model',
+    done: 'Done'
   },
 
   shell: {
@@ -2018,6 +2044,11 @@ export const en: Translations = {
       noModels: 'No models found',
       editModels: 'Edit Models…',
       refreshModels: 'Refresh Models',
+      addModelTo: provider => `Add a model to ${provider}…`,
+      refreshed: count => `Model catalog refreshed — ${count} provider(s) with models.`,
+      refreshedSome: (ok, empty) =>
+        `Model catalog refreshed — ${ok} provider(s) with models, ${empty} without.`,
+      refreshFailed: 'Could not refresh the model catalog',
       fast: 'Fast',
       medium: 'Med'
     },

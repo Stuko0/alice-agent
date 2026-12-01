@@ -656,6 +656,7 @@ export interface Translations {
       change: string
       autoUseMain: string
       providerDefault: string
+      refreshCatalog: string
       tasks: Record<string, AuxTaskCopy>
     }
     providers: {
@@ -700,6 +701,12 @@ export interface Translations {
       customAdded: (name: string) => string
       customRemoved: (name: string) => string
       customEmpty: string
+      customModels: string
+      customModelsPlaceholder: string
+      customModelsDesc: string
+      customDiscover: string
+      customDiscoverDesc: string
+      customModelsCount: (count: number) => string
       helpTitle: string
       helpIntro: string
       helpOpen: string
@@ -1653,6 +1660,9 @@ export interface Translations {
     noAuthenticatedProviders: string
     free: string
     priceTitle: string
+    refresh: string
+    noModelsDiscovered: string
+    notConfigured: (count: number) => string
   }
 
   modelVisibility: {
@@ -1660,6 +1670,21 @@ export interface Translations {
     search: string
     noAuthenticatedProviders: string
     addProvider: string
+    allProviders: string
+    visibleOfTotal: (visible: number, total: number) => string
+    showAll: string
+    showNone: string
+    hiddenOnly: string
+    reset: string
+    refresh: string
+    noMatches: string
+    noModelsDiscovered: string
+    addModel: string
+    addModelSubmit: string
+    addModelPlaceholder: (provider: string) => string
+    modelAdded: (provider: string, model: string) => string
+    addModelFailed: string
+    done: string
   }
 
   shell: {
@@ -1671,6 +1696,10 @@ export interface Translations {
       noModels: string
       editModels: string
       refreshModels: string
+      addModelTo: (provider: string) => string
+      refreshed: (count: number) => string
+      refreshedSome: (ok: number, empty: number) => string
+      refreshFailed: string
       fast: string
       medium: string
     }

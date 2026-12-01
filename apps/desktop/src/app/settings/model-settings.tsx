@@ -19,12 +19,13 @@ import type {
   ModelOptionProvider,
   StaleAuxAssignment
 } from '@/alice'
+import { AddModelRow } from '@/components/model-add-row'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
-import { AlertTriangle, Cpu, Loader2 } from '@/lib/icons'
+import { AlertTriangle, Cpu, Loader2, RefreshCw } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { notifyError } from '@/store/notifications'
 import { startManualLocalEndpoint, startManualProviderOAuth } from '@/store/onboarding'
@@ -185,6 +186,23 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  // Explicit catalog refresh: `refresh: true` busts both the disk cache for
+  // built-in providers and the in-process `/models` cache for custom ones.
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false)
+
+  const refreshCatalog = useCallback(async () => {
+    setRefreshingCatalog(true)
+
+    try {
+      const next = await getGlobalModelOptions({ refresh: true })
+      setProviders(next.providers || [])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setRefreshingCatalog(false)
+    }
+  }, [])
 
   const providerOptions = providers.length ? providers : NO_PROVIDERS
 
@@ -524,6 +542,17 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
               ))}
             </SelectContent>
           </Select>
+          <Button
+            aria-label={m.refreshCatalog}
+            disabled={refreshingCatalog}
+            onClick={() => void refreshCatalog()}
+            size="icon-sm"
+            title={m.refreshCatalog}
+            type="button"
+            variant="ghost"
+          >
+            {refreshingCatalog ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+          </Button>
           {needsSetup ? (
             setupIsApiKey ? (
               <>
@@ -579,6 +608,14 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
             </>
           )}
         </div>
+        {!needsSetup && selectedProviderRow && selectedProviderModels.length === 0 ? (
+          <div className="mt-2 rounded-md border border-(--ui-border) bg-(--ui-bg-quinary)">
+            <p className="px-3 pt-2 text-xs text-muted-foreground">
+              {t.modelPicker.noModelsDiscovered}
+            </p>
+            <AddModelRow onAdded={() => refreshCatalog()} provider={selectedProviderRow} />
+          </div>
+        ) : null}
         {needsSetup && !setupIsApiKey && (
           <p className="mt-2 text-xs text-muted-foreground">
             {selectedProviderRow?.auth_type === 'api_key'

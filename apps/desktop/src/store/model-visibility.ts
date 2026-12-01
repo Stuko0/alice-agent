@@ -1,13 +1,9 @@
 import { atom } from 'nanostores'
 
-import { persistString, storedString } from '@/lib/storage'
+import { persistString, storedString, writeKey } from '@/lib/storage'
 import type { ModelOptionProvider } from '@/types/alice'
 
 const STORAGE_KEY = 'alice.desktop.visible-models'
-
-/** Models shown per provider in the status-bar dropdown before the user has
- *  customized the list. Backend `models` are already relevance-ordered. */
-export const DEFAULT_VISIBLE_PER_PROVIDER = 50
 
 /** Stable key for a provider/model pair (`::` avoids colliding with model ids
  *  that contain a single colon, e.g. `model:tag`). */
@@ -99,8 +95,11 @@ export function setModelVisibilityOpen(open: boolean): void {
   $modelVisibilityOpen.set(open)
 }
 
-/** The default-visible key set: the curated top-N per provider. Used both as
- *  the dropdown fallback and to seed the Edit Models dialog. */
+/** The default-visible key set: every model of every provider. Used both as
+ *  the dropdown fallback and to seed the Edit Models dialog. Backend `models`
+ *  are already relevance-ordered, so there is no reason to truncate: search in
+ *  the picker spans everything anyway, and hiding models the user cannot see
+ *  was indistinguishable from a bug. */
 export function defaultVisibleKeys(providers: readonly ModelOptionProvider[]): Set<string> {
   const keys = new Set<string>()
 
@@ -115,9 +114,7 @@ export function defaultVisibleKeys(providers: readonly ModelOptionProvider[]): S
  *  `target`. Shared by `defaultVisibleKeys` and `resolveVisibleKeys` so the
  *  expansion rule lives in exactly one place. */
 function expandProviderDefaults(provider: ModelOptionProvider, target: Set<string>): void {
-  const families = collapseModelFamilies(provider.models ?? [])
-
-  for (const family of families.slice(0, DEFAULT_VISIBLE_PER_PROVIDER)) {
+  for (const family of collapseModelFamilies(provider.models ?? [])) {
     target.add(modelVisibilityKey(provider.slug, family.id))
   }
 }
@@ -215,6 +212,46 @@ export function toggleModelVisibility(
     // re-enable." (Locked in by the sentinel-clear-on-re-enable test.)
     next.delete(sentinel)
     next.add(key)
+  }
+
+  return next
+}
+
+/** Forget every customization: the next read falls back to the defaults (all
+ *  models visible) and the persisted key is removed instead of left empty. */
+export function resetVisibleModels(): void {
+  $visibleModels.set(null)
+  writeKey(STORAGE_KEY, null)
+}
+
+/** Show or hide a provider's whole model set in one step.
+ *
+ *  Mirrors `toggleModelVisibility`'s sentinel bookkeeping: hiding everything
+ *  records the explicit hide-all sentinel (so a later `resolveVisibleKeys`
+ *  does not re-add the defaults), and showing anything clears it. */
+export function setProviderVisibility(
+  stored: Set<string> | null,
+  providers: readonly ModelOptionProvider[],
+  providerSlug: string,
+  visible: boolean
+): Set<string> {
+  const next = resolveVisibleKeys(stored, providers)
+  const sentinel = emptyProviderSentinelKey(providerSlug)
+  const provider = providers.find(entry => entry.slug === providerSlug)
+  const families = collapseModelFamilies(provider?.models ?? [])
+
+  if (visible) {
+    next.delete(sentinel)
+
+    for (const family of families) {
+      next.add(modelVisibilityKey(providerSlug, family.id))
+    }
+  } else {
+    for (const family of families) {
+      next.delete(modelVisibilityKey(providerSlug, family.id))
+    }
+
+    next.add(sentinel)
   }
 
   return next

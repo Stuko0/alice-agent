@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createContext, useContext, useMemo, useState } from 'react'
 
 import type { AliceGateway } from '@/alice'
@@ -29,7 +29,6 @@ import { $modelPresets, applyModelPreset, modelPresetKey } from '@/store/model-p
 import {
   $visibleModels,
   collapseModelFamilies,
-  DEFAULT_VISIBLE_PER_PROVIDER,
   effectiveVisibleKeys,
   type ModelFamily,
   modelVisibilityKey,
@@ -40,9 +39,12 @@ import {
   $currentFastMode,
   $currentModel,
   $currentProvider,
-  $currentReasoningEffort
+  $currentReasoningEffort,
+  setModelPickerOpen
 } from '@/store/session'
 import type { MoaConfigResponse, ModelOptionProvider, ModelOptionsResponse } from '@/types/alice'
+
+import { useRefreshModelOptions } from '../hooks/use-refresh-model-options'
 
 import { ModelEditSubmenu, resolveFastControl } from './model-edit-submenu'
 
@@ -67,8 +69,6 @@ export function ModelMenuPanel({ gateway, onSelectModel, requestGateway }: Model
   const copy = t.shell.modelMenu
   const closeMenu = useContext(ModelMenuCloseContext)
   const [search, setSearch] = useState('')
-  const [refreshing, setRefreshing] = useState(false)
-  const queryClient = useQueryClient()
   const [activeMoaPreset, setActiveMoaPreset] = useState('')
   // Reactive session state is read from the stores here (not drilled in), so
   // toggling effort/fast/model re-renders this panel in place without forcing
@@ -123,37 +123,12 @@ export function ModelMenuPanel({ gateway, onSelectModel, requestGateway }: Model
   // next session.create (see selectModel). The default lives in Settings → Model.
   const switchTo = (model: string, provider: string) => onSelectModel({ model, provider })
 
-  // Explicit "Refresh Models": re-fetch the catalog with refresh:true so the
-  // backend busts its 1h provider-model disk cache and re-pulls each provider's
-  // live list. Fixes live-only models (e.g. OpenCode Zen free tier) vanishing
-  // when the cache expires and falls back to the curated static list.
-  const refreshModels = async () => {
-    if (refreshing) {
-      return
-    }
-
-    setRefreshing(true)
-
-    try {
-      const queryKey = ['model-options', activeSessionId || 'global']
-
-      const next =
-        gateway && activeSessionId
-          ? await gateway.request<ModelOptionsResponse>('model.options', {
-              session_id: activeSessionId,
-              refresh: true
-            })
-          : await getGlobalModelOptions({ refresh: true })
-
-      queryClient.setQueryData<ModelOptionsResponse>(queryKey, next)
-    } catch {
-      // Network/backend hiccup — fall back to a plain invalidate so the next
-      // open re-fetches (still cached, but no worse than before).
-      void queryClient.invalidateQueries({ queryKey: ['model-options'] })
-    } finally {
-      setRefreshing(false)
-    }
-  }
+  // Explicit "Refresh Models": shared with the picker dialog so every surface
+  // busts the same caches and reports the same result.
+  const { refresh: refreshModels, refreshing } = useRefreshModelOptions({
+    gateway,
+    sessionId: activeSessionId
+  })
 
   // Selecting a model row restores that model's remembered preset onto the
   // session (effort/fast), gated by capability. Unset → Alice defaults.
@@ -194,6 +169,19 @@ export function ModelMenuPanel({ gateway, onSelectModel, requestGateway }: Model
       groupModels(providers ?? [], search, { model: optionsModel, provider: optionsProvider }, effectiveVisibleModels),
     [providers, search, optionsModel, optionsProvider, effectiveVisibleModels]
   )
+
+  // Configured providers whose catalog came back empty are still shown: one
+  // row opens the full picker, which has the inline "declare a model" form.
+  const emptyProviders = useMemo(() => {
+    const q = search.trim().toLowerCase()
+
+    return (providers ?? []).filter(
+      provider =>
+        provider.authenticated !== false &&
+        (provider.models ?? []).length === 0 &&
+        (!q || provider.name.toLowerCase().includes(q) || provider.slug.toLowerCase().includes(q))
+    )
+  }, [providers, search])
 
   return (
     <>
@@ -316,6 +304,23 @@ export function ModelMenuPanel({ gateway, onSelectModel, requestGateway }: Model
         </div>
       )}
 
+      {emptyProviders.length > 0 && (
+        <>
+          <DropdownMenuSeparator className="mx-0" />
+          <DropdownMenuGroup className="py-0.5">
+            {emptyProviders.map(provider => (
+              <DropdownMenuItem
+                className={dropdownMenuRow}
+                key={`empty:${provider.slug}`}
+                onSelect={() => setModelPickerOpen(true)}
+              >
+                <span className="min-w-0 flex-1 truncate">{copy.addModelTo(provider.name)}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuGroup>
+        </>
+      )}
+
       <DropdownMenuSeparator className="mx-0" />
 
       {moaOptions.data && Object.keys(moaOptions.data.presets ?? {}).length > 0 ? (
@@ -403,8 +408,9 @@ function groupModels(
         allFamilies.filter(family => visible.has(modelVisibilityKey(provider.slug, family.id))).map(family => family.id)
       )
     } else {
-      // Default: curated top-N families per provider.
-      shown = new Set(allFamilies.slice(0, DEFAULT_VISIBLE_PER_PROVIDER).map(family => family.id))
+      // Default: every family. The backend order is already curated; truncating
+      // silently looked like missing models.
+      shown = new Set(allFamilies.map(family => family.id))
     }
 
     // Always include the active model — but keep every row in the provider's

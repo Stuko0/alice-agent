@@ -2,14 +2,17 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 
 import { useI18n } from '@/i18n'
+import { Loader2, RefreshCw } from '@/lib/icons'
 import { currentPickerSelection } from '@/lib/model-status-label'
 import type { ModelOptionProvider, ModelOptionsResponse, ModelPricing } from '@/types/alice'
 
 import type { AliceGateway } from '../alice'
 import { getGlobalModelOptions } from '../alice'
+import { useRefreshModelOptions } from '../app/hooks/use-refresh-model-options'
 import { cn } from '../lib/utils'
 import { startManualOnboarding } from '../store/onboarding'
 
+import { AddModelRow } from './model-add-row'
 import { InlineNotice } from './notifications'
 import { Button } from './ui/button'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from './ui/command'
@@ -66,6 +69,8 @@ export function ModelPickerDialog({
     enabled: open
   })
 
+  const { refresh, refreshing } = useRefreshModelOptions({ gateway: gw, sessionId })
+
   const providers = modelOptions.data?.providers ?? []
 
   const { model: optionsModel, provider: optionsProvider } = currentPickerSelection(
@@ -115,7 +120,9 @@ export function ModelPickerDialog({
               currentModel={optionsModel || currentModel}
               currentProvider={optionsProvider || currentProvider}
               error={error}
+              gateway={gw}
               loading={loading}
+              onAdded={() => modelOptions.refetch()}
               onSelectModel={selectModel}
               providers={providers}
               search={search}
@@ -124,6 +131,10 @@ export function ModelPickerDialog({
         </Command>
 
         <DialogFooter className="flex-row items-center justify-end gap-2 bg-card p-3">
+          <Button disabled={refreshing} onClick={() => void refresh()} variant="ghost">
+            {refreshing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+            {copy.refresh}
+          </Button>
           <Button onClick={addProvider} variant="ghost">
             {copy.addProvider}
           </Button>
@@ -142,6 +153,8 @@ function ModelResults({
   providers,
   currentModel,
   currentProvider,
+  gateway,
+  onAdded,
   onSelectModel,
   search
 }: {
@@ -150,6 +163,8 @@ function ModelResults({
   providers: ModelOptionProvider[]
   currentModel: string
   currentProvider: string
+  gateway?: AliceGateway
+  onAdded?: () => Promise<unknown> | unknown
   onSelectModel: (provider: ModelOptionProvider, model: string) => void
   search: string
 }) {
@@ -170,10 +185,6 @@ function ModelResults({
     )
   }
 
-  if (providers.length === 0) {
-    return <div className="px-4 py-6 text-sm text-muted-foreground">{copy.noAuthenticatedProviders}</div>
-  }
-
   const q = search.trim().toLowerCase()
 
   const matches = (provider: ModelOptionProvider, model: string) =>
@@ -182,14 +193,33 @@ function ModelResults({
     provider.name.toLowerCase().includes(q) ||
     provider.slug.toLowerCase().includes(q)
 
-  // Only configured providers (those with curated models) are selectable
-  // here. Switching to a NOT-yet-configured provider goes through the
-  // "Add provider" footer button, which opens the full onboarding selector.
-  const configured = providers.filter(p => (p.models ?? []).length > 0)
+  const providerMatches = (provider: ModelOptionProvider) =>
+    !q || provider.name.toLowerCase().includes(q) || provider.slug.toLowerCase().includes(q)
+
+  // A configured provider is never hidden just because its catalog came back
+  // empty: app-only plans (CCode free) and partial /models endpoints are the
+  // common case, and the user can name a model inline.
+  const configured = providers.filter(provider => provider.authenticated !== false)
+  const unconfigured = providers.filter(provider => provider.authenticated === false)
+  const withModels = configured.filter(provider => (provider.models ?? []).length > 0)
+
+  const withoutModels = configured.filter(
+    provider => (provider.models ?? []).length === 0 && providerMatches(provider)
+  )
+
+  const anyVisible = withModels.some(provider => (provider.models ?? []).some(model => matches(provider, model)))
+
+  if (!anyVisible && withoutModels.length === 0) {
+    return (
+      <div className="px-4 py-6 text-sm text-muted-foreground">
+        {configured.length === 0 ? copy.noAuthenticatedProviders : copy.noModels}
+      </div>
+    )
+  }
 
   return (
     <>
-      {configured.map(provider => {
+      {withModels.map(provider => {
         // Preserve the backend's curated order — filter in place, no re-sort.
         const models = (provider.models ?? []).filter(m => matches(provider, m))
 
@@ -229,6 +259,19 @@ function ModelResults({
           </CommandGroup>
         )
       })}
+
+      {withoutModels.map(provider => (
+        <CommandGroup heading={<ProviderHeading provider={provider} />} key={`empty:${provider.slug}`}>
+          <div className="px-6 pb-1 text-xs text-(--ui-text-tertiary)">{copy.noModelsDiscovered}</div>
+          <AddModelRow gateway={gateway} onAdded={onAdded} provider={provider} />
+        </CommandGroup>
+      ))}
+
+      {unconfigured.length > 0 && (
+        <div className="px-4 pb-2 pt-3 text-[0.7rem] leading-5 text-muted-foreground/70">
+          {copy.notConfigured(unconfigured.length)}
+        </div>
+      )}
     </>
   )
 }

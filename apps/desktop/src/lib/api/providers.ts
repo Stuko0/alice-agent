@@ -48,7 +48,8 @@ export interface CustomProviderSpec {
   api_key_env?: string
   key_env?: string
   api_mode?: 'openai' | 'anthropic'
-  models?: string[]
+  models?: Record<string, unknown> | string[]
+  discover_models?: boolean
   provider_key?: string
 }
 
@@ -148,5 +149,29 @@ export function getMemoryProviderOAuthStatus(provider: string): Promise<MemoryPr
   return window.aliceDesktop.api<MemoryProviderOAuthStatus>({
     ...profileScoped(),
     path: `/api/memory/providers/${encodeURIComponent(provider)}/oauth/status`
+  })
+}
+
+export interface AddProviderModelResult {
+  ok: boolean
+  provider: string
+  model: string
+  added: boolean
+}
+
+/**
+ * Declare a model id on a configured provider.
+ *
+ * The endpoint (`POST /api/model/add`) persists it under
+ * `providers.<slug>.models`, so the model stays selectable even when the
+ * provider's `/models` endpoint advertises nothing (app-only free plans,
+ * partial catalogs, private deployments).
+ */
+export function addProviderModel(provider: string, model: string): Promise<AddProviderModelResult> {
+  return window.aliceDesktop.api<AddProviderModelResult>({
+    ...profileScoped(),
+    path: '/api/model/add',
+    method: 'POST',
+    body: { model, provider }
   })
 }
