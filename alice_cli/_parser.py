@@ -187,10 +187,12 @@ def build_top_level_parser():
     )
     _inherited_flag(
         parser,
+        "--hysteria",
         "--yolo",
         action="store_true",
         default=False,
-        help="Bypass all dangerous command approval prompts (use at your own risk)",
+        dest="yolo",
+        help="Hysteria mode: bypass all dangerous command approval prompts (use at your own risk)",
     )
     _inherited_flag(
         parser,
@@ -359,10 +361,12 @@ def build_top_level_parser():
     )
     _inherited_flag(
         chat_parser,
+        "--hysteria",
         "--yolo",
         action="store_true",
         default=argparse.SUPPRESS,
-        help="Bypass all dangerous command approval prompts (use at your own risk)",
+        dest="yolo",
+        help="Hysteria mode: bypass all dangerous command approval prompts (use at your own risk)",
     )
     _inherited_flag(
         chat_parser,

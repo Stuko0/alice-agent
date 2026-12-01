@@ -20,7 +20,6 @@ import { CommandPalette } from '../command-palette'
 import { CronView } from '../cron'
 import { ModelPickerOverlay } from '../model-picker-overlay'
 import { ModelVisibilityOverlay } from '../model-visibility-overlay'
-import { PetGenerateOverlay } from '../pet-generate/pet-generate-overlay'
 import { ProfilesView } from '../profiles'
 import { FileActionDialogs } from '../right-sidebar/file-actions'
 import { RemoteFolderPicker } from '../right-sidebar/files/remote-picker'
@@ -133,7 +132,6 @@ export function OverlaysHost(props: OverlaysHostProps) {
       />
       <MigrationWizard onClose={() => setMigrationOpen(false)} open={migrationOpen} />
       <CommandPalette />
-      <PetGenerateOverlay />
       <SessionSwitcher />
       <FileActionDialogs />
       <RemoteFolderPicker />

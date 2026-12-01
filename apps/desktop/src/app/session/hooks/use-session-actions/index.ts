@@ -244,7 +244,7 @@ export function useSessionActions({
           updateSessionState(created.session_id, state => ({ ...state, ...runtimeInfo }), stored)
         }
 
-        // User may have armed YOLO on the new-chat draft before the runtime
+        // User may have armed Hysteria on the new-chat draft before the runtime
         // session existed — apply it to the freshly created session.
         if (yoloArmed) {
           await setSessionYolo(requestGateway, created.session_id, true).catch(() => undefined)

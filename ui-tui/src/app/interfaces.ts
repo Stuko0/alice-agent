@@ -137,7 +137,6 @@ export interface OverlayState {
   journey: boolean
   modelPicker: boolean
   pager: null | PagerState
-  petPicker: boolean
   pluginsHub: boolean
   secret: null | SecretReq
   sessions: boolean

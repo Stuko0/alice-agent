@@ -24,7 +24,6 @@ export function isWailsEnvironment(): boolean {
 // Everything false is stubbed in this bridge and MUST be hidden in the UI.
 export const wailsCapabilities = {
   multiWindow: false,      // v2 has no multi-window: session pop-out windows
-  petOverlay: false,       // no transparent always-on-top overlay window
   vscodeThemes: false,     // no marketplace install (VSIX download+extract)
   selfUpdate: true,        // implemented in Go (git + alice update + relaunch)
   remoteGateway: true,     // implemented via persisted connection.json
@@ -214,17 +213,6 @@ export function initWailsBridge(): void {
     },
     openSessionWindow: async () => ({ ok: true }),
     openNewSessionWindow: async () => ({ ok: true }),
-    petOverlay: {
-      open: async () => ({ ok: true }),
-      close: async () => ({ ok: true }),
-      setBounds: () => {},
-      setIgnoreMouse: () => {},
-      setFocusable: () => {},
-      pushState: () => {},
-      control: () => {},
-      onState: () => () => {},
-      onControl: () => () => {},
-    },
     getBootProgress: async () => {
       try {
         const snapshot = await PythonManager.GetBootProgress();

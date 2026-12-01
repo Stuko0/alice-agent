@@ -38,7 +38,7 @@ const MUTATING_COMMANDS = [
   'undo',
   'verbose',
   'voice',
-  'yolo'
+  'hysteria'
 ] as const
 
 const loadCommandRegistryNames = (): CommandRegistryLoad => {

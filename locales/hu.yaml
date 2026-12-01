@@ -378,8 +378,8 @@ Future messages in this room will use that transcript until `/reset` or another 
     help_channels:         "\n\n**Élő hangcsatornák (Discord)**\n• Először lépj be egy hangcsatornába, majd `/voice channel` — csatlakozom, hallgatok és hangosan válaszolok\n• `/voice leave` — lecsatlakozás a hangcsatornáról"
 
   yolo:
-    disabled:                   "⚠️ YOLO mód **KI** ebben a munkamenetben — a veszélyes parancsok jóváhagyást igényelnek."
-    enabled:                    "⚡ YOLO mód **BE** ebben a munkamenetben — minden parancs automatikusan jóváhagyva. Óvatosan használd."
+    disabled:                   "⚠️ Hysteria mód **KI** ebben a munkamenetben — a veszélyes parancsok jóváhagyást igényelnek."
+    enabled:                    "⚡ Hysteria mód **BE** ebben a munkamenetben — minden parancs automatikusan jóváhagyva. Óvatosan használd."
 
   shared:
     session_db_unavailable:      "A munkamenet-adatbázis nem érhető el."

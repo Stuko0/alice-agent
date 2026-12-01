@@ -575,7 +575,7 @@ To find a Room ID: in Element, go to the room → **Settings** → **Advanced** 
 Alice supports the same gateway commands in Matrix that it supports on other
 messaging platforms, including `/commands`, `/model`, `/stop`, `/queue`,
 `/steer`, `/goal`, `/subgoal`, `/background`, `/bg`, `/btw`, `/tasks`, and
-`/yolo`.
+`/hysteria` (`/yolo` still works).
 
 Some Matrix clients reserve leading `/` for local client commands and may not
 send unknown slash commands to the room. In that case, use `!` as a Matrix-safe

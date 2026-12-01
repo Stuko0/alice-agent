@@ -7,32 +7,6 @@ contextBridge.exposeInMainWorld('aliceDesktop', {
   getGatewayWsUrl: profile => ipcRenderer.invoke('alice:gateway:ws-url', profile),
   openSessionWindow: (sessionId, opts) => ipcRenderer.invoke('alice:window:openSession', sessionId, opts),
   openNewSessionWindow: () => ipcRenderer.invoke('alice:window:openNewSession'),
-  petOverlay: {
-    // Main renderer → main process: window lifecycle + drag. `request` is
-    // `{ bounds, screen }`; resolves with the screen bounds it actually used.
-    open: request => ipcRenderer.invoke('alice:pet-overlay:open', request),
-    close: () => ipcRenderer.invoke('alice:pet-overlay:close'),
-    setBounds: bounds => ipcRenderer.send('alice:pet-overlay:set-bounds', bounds),
-    setIgnoreMouse: ignore => ipcRenderer.send('alice:pet-overlay:ignore-mouse', ignore),
-    // Flip the overlay focusable (and focus it) while the composer needs keys.
-    setFocusable: focusable => ipcRenderer.send('alice:pet-overlay:set-focusable', focusable),
-    // Main renderer → overlay (forwarded by main): push the latest pet state.
-    pushState: payload => ipcRenderer.send('alice:pet-overlay:state', payload),
-    // Overlay → main renderer (forwarded by main): pop back in / composer submit.
-    control: payload => ipcRenderer.send('alice:pet-overlay:control', payload),
-    // Overlay subscribes to state pushes.
-    onState: callback => {
-      const listener = (_event, payload) => callback(payload)
-      ipcRenderer.on('alice:pet-overlay:state', listener)
-      return () => ipcRenderer.removeListener('alice:pet-overlay:state', listener)
-    },
-    // Main renderer subscribes to overlay control messages.
-    onControl: callback => {
-      const listener = (_event, payload) => callback(payload)
-      ipcRenderer.on('alice:pet-overlay:control', listener)
-      return () => ipcRenderer.removeListener('alice:pet-overlay:control', listener)
-    }
-  },
   getBootProgress: () => ipcRenderer.invoke('alice:boot-progress:get'),
   getConnectionConfig: profile => ipcRenderer.invoke('alice:connection-config:get', profile),
   saveConnectionConfig: payload => ipcRenderer.invoke('alice:connection-config:save', payload),

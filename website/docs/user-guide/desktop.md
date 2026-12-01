@@ -50,7 +50,7 @@ The center of the app. You get:
 
 The bar along the bottom of the chat shows live session state and exposes quick controls without opening Settings:
 
-- **Per-session YOLO toggle** — flip YOLO on or off for just this session (matching the TUI). YOLO bypasses the dangerous-command approval prompts, so know what you're turning off — see [Security → YOLO Mode](./security.md#yolo-mode).
+- **Per-session Hysteria toggle** — the ⚡ in the status bar flips Hysteria on or off for just this session (Shift+click makes it global; matching the TUI). Hysteria bypasses the dangerous-command approval prompts, so know what you're turning off — see [Security → Hysteria Mode](./security.md#hysteria-mode).
 
 Chatting against a Alice instance on another machine instead of the bundled local backend? See [Connecting to a remote backend](#connecting-to-a-remote-backend) below — and for the full picture of how the remote-hosted dashboard connection works (the auth gate, the `/api/ws` chat socket, and WebSocket close-code triage), see [Web Dashboard → Connecting Alice Desktop to a remote backend](./features/web-dashboard.md#connecting-alice-desktop-to-a-remote-backend).
 

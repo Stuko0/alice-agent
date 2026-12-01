@@ -321,26 +321,6 @@ the registry disagree, so the list below is authoritative.
 |---|---|
 | `pdf.attach` | Attach a PDF by rendering each page to PNG and queuing the pages. |
 
-### `pet.*`
-
-| Method | Description |
-|---|---|
-| `pet.cancel` | Signal an in-flight ``pet.generate``/``pet.hatch`` (by token) to stop. |
-| `pet.cells` | — |
-| `pet.disable` | — |
-| `pet.export` | — |
-| `pet.gallery` | — |
-| `pet.generate` | Generate candidate base looks for a new pet (the draft/variant step). |
-| `pet.generate.status` | Whether pet generation is possible right now. |
-| `pet.hatch` | Turn a chosen base draft into a full pet — installed but NOT yet active. |
-| `pet.info` | — |
-| `pet.info.meta` | — |
-| `pet.remove` | — |
-| `pet.rename` | — |
-| `pet.scale` | — |
-| `pet.select` | — |
-| `pet.thumb` | — |
-
 ### `plugins.*`
 
 | Method | Description |

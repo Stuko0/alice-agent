@@ -25,7 +25,7 @@ alice [global-options] <command> [subcommand/options]
 | `--resume <session>`, `-r <session>` | Resume a previous session by ID or title. |
 | `--continue [name]`, `-c [name]` | Resume the most recent session, or the most recent session matching a title. |
 | `--worktree`, `-w` | Start in an isolated git worktree for parallel-agent workflows. |
-| `--yolo` | Bypass dangerous-command approval prompts. |
+| `--hysteria` | Hysteria mode: bypass dangerous-command approval prompts (legacy alias: `--yolo`). |
 | `--pass-session-id` | Include the session ID in the agent's system prompt. |
 | `--ignore-user-config` | Ignore `~/.alice/config.yaml` and fall back to built-in defaults. Credentials in `.env` are still loaded. |
 | `--ignore-rules` | Skip auto-injection of `AGENTS.md`, `SOUL.md`, `.cursorrules`, memory, and preloaded skills. |
@@ -80,7 +80,6 @@ alice [global-options] <command> [subcommand/options]
 | `alice portal` | Nous Portal status, subscription link, and Tool Gateway routing. See [Tool Gateway](../user-guide/features/tool-gateway.md). |
 | `alice native` | Configure enabled tools per platform. |
 | `alice computer-use` | Install or check the cua-driver backend (macOS Computer Use). |
-| `alice pets` | Browse, install, and select [petdex](../user-guide/features/pets.md) animated pets shown across the CLI, TUI, and desktop app. Subcommands: `list`, `install`, `select`, `show`, `off`, `scale`, `remove`, `doctor`. |
 | `alice sessions` | Browse, export, prune, rename, and delete sessions. |
 | `alice insights` | Show token/cost/activity analytics. |
 | `alice claw` | OpenClaw migration helpers. |
@@ -113,7 +112,7 @@ Common options:
 | `--resume <session>` / `--continue [name]` | Resume a session directly from `chat`. |
 | `--worktree` | Create an isolated git worktree for this run. |
 | `--checkpoints` | Enable filesystem checkpoints before destructive file changes. |
-| `--yolo` | Skip approval prompts. |
+| `--hysteria` | Skip approval prompts (legacy alias: `--yolo`). |
 | `--pass-session-id` | Pass the session ID into the system prompt. |
 | `--ignore-user-config` | Ignore `~/.alice/config.yaml` and use built-in defaults. Credentials in `.env` are still loaded. Useful for isolated CI runs, reproducible bug reports, and third-party integrations. |
 | `--ignore-rules` | Skip auto-injection of `AGENTS.md`, `SOUL.md`, `.cursorrules`, persistent memory, and preloaded skills. Combine with `--ignore-user-config` for a fully isolated run. |
@@ -1325,27 +1324,6 @@ it (for example, on returning-user setups).
 of the update if cua-driver is on PATH, so most users will not need to
 call `--upgrade` manually. Use it when upstream ships a fix you want
 right now without waiting for the next Alice update.
-
-## `alice pets`
-
-```bash
-alice pets <list|install|select|show|off|scale|remove|doctor>
-```
-
-[Petdex](https://github.com/crafter-station/petdex) is a public gallery of animated sprite pets for coding agents. Install one and Alice shows it reacting to agent activity across the CLI, TUI, and desktop app.
-
-| Subcommand | Description |
-|------------|-------------|
-| `list` | Browse the petdex gallery. |
-| `install` | Install a pet from the gallery. |
-| `select` | Set the active pet (writes `display.pet.*`). |
-| `show` | Animate the active pet in the terminal. |
-| `off` | Disable the pet display. |
-| `scale` | Resize the pet everywhere (`display.pet.scale`). |
-| `remove` | Delete an installed pet. |
-| `doctor` | Check pet setup + terminal graphics support. |
-
-You can also generate a brand-new pet from a text description with the `/hatch` slash command. See [Pets](../user-guide/features/pets.md).
 
 ## `alice sessions`
 

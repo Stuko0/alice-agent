@@ -7,7 +7,6 @@ export function isWailsShell(): boolean {
 
 export type DesktopCapability =
   | 'multiWindow'
-  | 'petOverlay'
   | 'vscodeThemes'
   | 'selfUpdate'
   | 'remoteGateway'

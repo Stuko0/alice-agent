@@ -378,8 +378,8 @@ Future messages in this room will use that transcript until `/reset` or another 
     help_channels:         "\n\n**Canali vocali dal vivo (Discord)**\n• Entra prima in un canale vocale, poi `/voice channel` — mi unisco, ascolto e parlo le mie risposte\n• `/voice leave` — disconnetti dal canale vocale"
 
   yolo:
-    disabled:                   "⚠️ Modalità YOLO **OFF** per questa sessione — i comandi pericolosi richiederanno approvazione."
-    enabled:                    "⚡ Modalità YOLO **ON** per questa sessione — tutti i comandi auto-approvati. Usa con cautela."
+    disabled:                   "⚠️ Modalità Hysteria **OFF** per questa sessione — i comandi pericolosi richiederanno approvazione."
+    enabled:                    "⚡ Modalità Hysteria **ON** per questa sessione — tutti i comandi auto-approvati. Usa con cautela."
 
   shared:
     session_db_unavailable:      "Database delle sessioni non disponibile."

@@ -3,7 +3,7 @@ import { setYoloActive } from '@/store/session'
 export type GatewayRequester = <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>
 
 /**
- * Toggle per-session YOLO (approval bypass) via gateway `config.set` — the same
+ * Toggle per-session Hysteria (approval bypass) via gateway `config.set` — the same
  * session-scoped flag as the TUI's Shift+Tab. It does NOT touch the global
  * `approvals.mode` config, so CLI / TUI / cron behavior is unaffected.
  */
@@ -26,7 +26,7 @@ export async function setSessionYolo(
 }
 
 /**
- * Toggle GLOBAL YOLO (approval bypass) via gateway `config.set` with
+ * Toggle GLOBAL Hysteria (approval bypass) via gateway `config.set` with
  * `scope: 'global'`. This flips the persistent `approvals.mode` in config.yaml
  * between `off` (bypass on) and `manual` (bypass off), affecting every session,
  * the CLI, the TUI, and cron — and it survives restarts. Triggered by

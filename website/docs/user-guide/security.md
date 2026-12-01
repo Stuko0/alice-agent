@@ -57,33 +57,33 @@ The full set of keys:
 Setting `approvals.mode: off` disables all safety prompts. Use only in trusted environments (CI/CD, containers, etc.).
 :::
 
-### YOLO Mode
+### Hysteria Mode
 
-YOLO mode bypasses **all** dangerous command approval prompts for the current session. It can be activated three ways:
+Hysteria mode (formerly "YOLO mode", a nod to *Alice: Madness Returns*) bypasses **all** dangerous command approval prompts for the current session. It can be activated three ways:
 
-1. **CLI flag**: Start a session with `alice --yolo` or `alice chat --yolo`
-2. **Slash command**: Type `/yolo` during a session to toggle it on/off
-3. **Environment variable**: Set `ALICE_YOLO_MODE=1`
+1. **CLI flag**: Start a session with `alice --hysteria` or `alice chat --hysteria` (`--yolo` still works)
+2. **Slash command**: Type `/hysteria` during a session to toggle it on/off (`/yolo` still works)
+3. **Environment variable**: Set `ALICE_YOLO_MODE=1` (the variable keeps its legacy name)
 
-The `/yolo` command is a **toggle** — each use flips the mode on or off:
+The `/hysteria` command is a **toggle** — each use flips the mode on or off:
 
 ```
-> /yolo
-  ⚡ YOLO mode ON — all commands auto-approved. Use with caution.
+> /hysteria
+  ⚡ Hysteria mode ON — all commands auto-approved. Use with caution.
 
-> /yolo
-  ⚠ YOLO mode OFF — dangerous commands will require approval.
+> /hysteria
+  ⚠ Hysteria mode OFF — dangerous commands will require approval.
 ```
 
-YOLO mode is available in both CLI and gateway sessions. Internally, it sets the `ALICE_YOLO_MODE` environment variable which is checked before every command execution.
+Hysteria mode is available in both CLI and gateway sessions. Internally, it sets the `ALICE_YOLO_MODE` environment variable which is checked before every command execution.
 
-When YOLO is active, Alice shows two persistent visual reminders so it's hard to forget that approval prompts are bypassed:
+When Hysteria is active, Alice shows two persistent visual reminders so it's hard to forget that approval prompts are bypassed:
 
-- A red banner line at session start when YOLO is already active: `⚠ YOLO mode — all approval prompts bypassed`. Hidden when YOLO is off so the default banner stays uncluttered.
-- A `⚠ YOLO` fragment in the status bar across all width tiers, updated live as you toggle YOLO on or off (rich-text renderer and plain-text fallback).
+- A red banner line at session start when Hysteria is already active: `⚠ Hysteria mode — all approval prompts bypassed`. Hidden when Hysteria is off so the default banner stays uncluttered.
+- A `⚠ HYSTERIA` fragment in the status bar across all width tiers, updated live as you toggle Hysteria on or off (rich-text renderer and plain-text fallback).
 
 :::danger
-YOLO mode disables **all** dangerous command safety checks for the session — **except** the hardline blocklist (see below). Use only when you fully trust the commands being generated (e.g., well-tested automation scripts in disposable environments).
+Hysteria mode disables **all** dangerous command safety checks for the session — **except** the hardline blocklist (see below). Use only when you fully trust the commands being generated (e.g., well-tested automation scripts in disposable environments).
 :::
 
 For destructive session slash commands (`/clear`, `/new` / `/reset`, `/undo`, `/quit --delete` — `/exit --delete` is an alias), the CLI also prompts for confirmation before running them. See [Slash Commands — Confirmation prompts for destructive commands](../reference/slash-commands.md#confirmation-prompts-for-destructive-commands).
@@ -92,12 +92,12 @@ For destructive session slash commands (`/clear`, `/new` / `/reset`, `/undo`, `/
 
 Some commands are so catastrophic — irreversible filesystem wipes, fork bombs, direct block-device writes — that Alice refuses to run them **regardless** of:
 
-- `--yolo` / `/yolo` toggled on
+- `--hysteria` / `/hysteria` toggled on (legacy aliases `--yolo` / `/yolo`)
 - `approvals.mode: off`
 - Cron jobs running in headless `approve` mode
 - User explicitly clicking "allow always"
 
-The blocklist is the floor below `--yolo`. It trips **before** the approval layer even sees the command, and there's no override flag. Patterns currently covered (not exhaustive; kept in sync with `tools/approval.py::UNRECOVERABLE_BLOCKLIST`):
+The blocklist is the floor below `--hysteria`. It trips **before** the approval layer even sees the command, and there's no override flag. Patterns currently covered (not exhaustive; kept in sync with `tools/approval.py::UNRECOVERABLE_BLOCKLIST`):
 
 | Pattern | Why it's hardline |
 |---|---|

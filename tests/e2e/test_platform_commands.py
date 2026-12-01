@@ -123,12 +123,12 @@ class TestSlashCommands:
         assert "personalit" in response_text.lower()  # matches "personality" or "personalities"
 
     @pytest.mark.asyncio
-    async def test_yolo_toggles_mode(self, adapter, platform):
-        send = await send_and_capture(adapter, "/yolo", platform)
+    async def test_hysteria_toggles_mode(self, adapter, platform):
+        send = await send_and_capture(adapter, "/hysteria", platform)
 
         send.assert_called_once()
         response_text = send.call_args[1].get("content") or send.call_args[0][1]
-        assert "yolo" in response_text.lower()
+        assert "hysteria" in response_text.lower()
 
     @pytest.mark.asyncio
     async def test_compress_command(self, adapter, platform):

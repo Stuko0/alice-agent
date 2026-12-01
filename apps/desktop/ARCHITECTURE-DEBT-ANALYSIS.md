@@ -123,7 +123,7 @@ y, si el runtime no está bindeado, un `resumeSession`.
 | `store/profile.ts:165` | `$activeGatewayProfile` | `setApiRequestProfile` + `queryClient.invalidateQueries()` global + `resetStarmapGraph()` |
 | `store/coding-status.ts:140,144,148,154` | cwd / worktree / tick / busy | 1 `git status` (debounced 100 ms) por edge |
 | `store/review.ts:511,520,532` | tick / busy / cwd | `git review list` + `gh` shipInfo |
-| `store/panes.ts:82`, `store/preview.ts:104`, `store/keybinds.ts:55`, `store/pet-overlay.ts:68`, `store/haptics.ts:9`, `store/tool-view.ts:19-20`, `store/completion-sound.ts:28`, `store/profile.ts:49,81,278` | varios | escritura síncrona de `localStorage` |
+| `store/panes.ts:82`, `store/preview.ts:104`, `store/keybinds.ts:55`, `store/haptics.ts:9`, `store/tool-view.ts:19-20`, `store/completion-sound.ts:28`, `store/profile.ts:49,81,278` | varios | escritura síncrona de `localStorage` |
 
 **Impacto.**
 - Importar un store puede ejecutar IPC/red (efecto no obvio para tests y para el arranque).

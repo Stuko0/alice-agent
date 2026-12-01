@@ -564,9 +564,9 @@ alice config set approvals.mode off         # bypass everything (not recommended
 
 Per-invocation bypass without changing config:
 - `alice --yolo …`
-- `export ALICE_YOLO_MODE=1`
+- `export ALICE_YOLO_MODE=1` (Hysteria mode; the variable keeps its legacy name)
 
-Note: YOLO / `approvals.mode: off` does NOT turn off secret redaction. They are independent.
+Note: Hysteria mode / `approvals.mode: off` does NOT turn off secret redaction. They are independent.
 
 ### Shell hooks allowlist
 

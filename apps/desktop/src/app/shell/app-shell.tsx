@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react'
-import { type CSSProperties, lazy, type ReactNode, Suspense } from 'react'
+import { type CSSProperties, type ReactNode } from 'react'
 import { useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 
@@ -7,7 +7,6 @@ import { NotificationStack } from '@/components/notifications'
 import { PaneShell } from '@/components/pane-shell'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import { desktopSupports } from '@/lib/desktop-capabilities'
 import {
   $fileBrowserOpen,
   $panesFlipped,
@@ -26,14 +25,6 @@ import { appViewForPath } from '../routes'
 import { useWindowControlsOverlayWidth } from './hooks/use-window-controls-overlay-width'
 import { KeybindPanel } from './keybind-panel'
 import { TITLEBAR_HEIGHT, titlebarControlsPosition } from './titlebar'
-
-// FloatingPet is only mounted in shells with overlay support (Electron). Load
-// it lazily so the Wails bundle never even downloads the pet chunk — a static
-// import would pull the pet zoom-gesture + spritesheet modules into every boot
-// and surface spurious React concurrent-render errors in the error log.
-const FloatingPet = desktopSupports('petOverlay')
-  ? lazy(() => import('@/components/pet/floating-pet').then(m => ({ default: m.FloatingPet })))
-  : null
 
 interface AppShellProps {
   children: ReactNode
@@ -177,15 +168,6 @@ export function AppShell({
       {/* Mounted at the shell root (after overlays) so success/error toasts
           surface above every route and overlay — not just the chat view. */}
       <NotificationStack />
-
-      {/* Petdex floating mascot — in-window, always-on-top, reactive to agent
-          activity. Renders nothing unless a pet is installed + enabled.
-          Lazily loaded and only mounted in shells with overlay support. */}
-      {FloatingPet && (
-        <Suspense fallback={null}>
-          <FloatingPet />
-        </Suspense>
-      )}
     </SidebarProvider>
   )
 }
