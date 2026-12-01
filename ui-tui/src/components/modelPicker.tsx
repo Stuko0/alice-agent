@@ -15,7 +15,7 @@ const VISIBLE = 12
 const MIN_WIDTH = 40
 const MAX_WIDTH = 90
 
-type Stage = 'provider' | 'key' | 'model' | 'disconnect'
+type Stage = 'provider' | 'key' | 'model' | 'add-model' | 'disconnect'
 
 type ProviderRow = { name: string; provider: ModelOptionProvider }
 
@@ -39,6 +39,10 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
   const [keyInput, setKeyInput] = useState('')
   const [keySaving, setKeySaving] = useState(false)
   const [keyError, setKeyError] = useState('')
+  // Declaring a model id for a provider whose /models endpoint is empty.
+  const [modelInput, setModelInput] = useState('')
+  const [modelSaving, setModelSaving] = useState(false)
+  const [modelError, setModelError] = useState('')
   // Type-to-filter query, scoped per stage (cleared on stage change).
   const [filter, setFilter] = useState('')
 
@@ -150,6 +154,14 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
       return
     }
 
+    if (stage === 'add-model') {
+      setStage('model')
+      setModelInput('')
+      setModelError('')
+
+      return
+    }
+
     if (stage === 'model' || stage === 'key' || stage === 'disconnect') {
       setStage('provider')
       setModelIdx(0)
@@ -228,6 +240,65 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
 
       if (ch && !key.ctrl && !key.meta) {
         setKeyInput(v => v + ch)
+      }
+
+      return
+    }
+
+    // Declare-a-model stage (provider with an empty/partial catalog).
+    if (stage === 'add-model') {
+      if (modelSaving) {
+        return
+      }
+
+      if (key.return) {
+        const value = modelInput.trim()
+
+        if (!value || !provider) {
+          return
+        }
+
+        setModelSaving(true)
+        setModelError('')
+        gw.request('model.add', { model: value, provider: provider.slug })
+          .then(() => {
+            const nextModels = (provider.models ?? []).includes(value)
+              ? (provider.models ?? [])
+              : [...(provider.models ?? []), value]
+
+            setProviders(prev =>
+              prev.map(p =>
+                p.slug === provider.slug ? { ...p, models: nextModels, total_models: nextModels.length } : p
+              )
+            )
+            setFilter('')
+            setModelIdx(Math.max(0, nextModels.indexOf(value)))
+            setModelInput('')
+            setModelSaving(false)
+            setStage('model')
+          })
+          .catch((e: unknown) => {
+            setModelError(rpcErrorMessage(e))
+            setModelSaving(false)
+          })
+
+        return
+      }
+
+      if (key.backspace || key.delete) {
+        setModelInput(v => v.slice(0, -1))
+
+        return
+      }
+
+      if (ch === '\u0015') {
+        setModelInput('')
+
+        return
+      }
+
+      if (ch && !key.ctrl && !key.meta) {
+        setModelInput(v => v + ch)
       }
 
       return
@@ -348,6 +419,15 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
           setProviderIdx(fullProviderIdx)
         }
 
+        if (!(provider.models ?? []).length && provider.is_user_defined) {
+          setStage('add-model')
+          setModelInput('')
+          setModelError('')
+          setFilter('')
+
+          return
+        }
+
         setStage('model')
         setModelIdx(0)
         setFilter('')
@@ -390,6 +470,16 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
     // not the raw control byte (see input-event.ts: input = ctrl ? name : seq).
     if (allowPersistGlobal && key.ctrl && ch === 'g') {
       setPersistGlobal(v => !v)
+
+      return
+    }
+
+    // Declare a model id (Ctrl+A) in the model stage.
+    if (key.ctrl && ch === 'a' && stage === 'model' && provider?.is_user_defined) {
+      setStage('add-model')
+      setModelInput('')
+      setModelError('')
+      setFilter('')
 
       return
     }
@@ -484,6 +574,51 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
         )}
 
         <OverlayHint t={t}>Enter save · Ctrl+U clear · Esc back</OverlayHint>
+      </Box>
+    )
+  }
+
+  // ── Declare-a-model stage ────────────────────────────────────────────
+  if (stage === 'add-model' && provider) {
+    return (
+      <Box flexDirection="column" width={width}>
+        <Text bold color={t.color.accent} wrap="truncate-end">
+          Add a model to {provider.name}
+        </Text>
+
+        <Text color={t.color.muted} wrap="truncate-end">
+          Its /models endpoint listed nothing, so name the model id to use.
+        </Text>
+
+        <Text color={t.color.muted} wrap="truncate-end">
+          {' '}
+        </Text>
+
+        <Text color={t.color.accent} wrap="truncate-end">
+          {'  '}
+          {modelInput || '(empty)'}
+          {modelSaving ? '' : '▎'}
+        </Text>
+
+        <Text color={t.color.muted} wrap="truncate-end">
+          {' '}
+        </Text>
+
+        {modelError ? (
+          <Text color={t.color.label} wrap="truncate-end">
+            error: {modelError}
+          </Text>
+        ) : modelSaving ? (
+          <Text color={t.color.muted} wrap="truncate-end">
+            adding…
+          </Text>
+        ) : (
+          <Text color={t.color.muted} wrap="truncate-end">
+            {' '}
+          </Text>
+        )}
+
+        <OverlayHint t={t}>Enter add · Ctrl+U clear · Esc back</OverlayHint>
       </Box>
     )
   }
@@ -599,7 +734,9 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
           persist: {allowPersistGlobal ? (persistGlobal ? 'global' : 'session') : 'session'}
           {allowPersistGlobal ? ' · ^g toggle' : ' only'}
         </Text>
-        <OverlayHint t={t}>↑/↓ select · Enter choose · ^d disconnect · Esc clear/back · q close</OverlayHint>
+        <OverlayHint t={t}>
+          ↑/↓ select · Enter choose · ^a add model · ^d disconnect · Esc clear/back · q close
+        </OverlayHint>
       </Box>
     )
   }
@@ -634,7 +771,9 @@ export function ModelPicker({ allowPersistGlobal = true, gw, onCancel, onSelect,
         if (!row) {
           return (!allModels.length || noModelMatches) && i === 0 ? (
             <Text color={t.color.muted} key="empty" wrap="truncate-end">
-              {noModelMatches ? 'no models match filter' : 'no models listed for this provider'}
+              {noModelMatches
+                ? 'no models match filter'
+                : 'no models listed — press ^a to declare one'}
             </Text>
           ) : (
             <Text color={t.color.muted} key={`pad-${i}`} wrap="truncate-end">

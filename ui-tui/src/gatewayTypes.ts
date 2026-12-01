@@ -473,8 +473,10 @@ export interface ModelOptionProvider {
   auth_type?: string
   authenticated?: boolean
   is_current?: boolean
+  is_user_defined?: boolean
   key_env?: string
   models?: string[]
+  discovery?: { attempted: boolean; empty: boolean; error: string; live_count: number }
   name: string
   slug: string
   total_models?: number
