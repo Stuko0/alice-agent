@@ -4510,6 +4510,9 @@ registry.register(
     handler=lambda args, **kw: browser_navigate(url=args.get("url", ""), task_id=kw.get("task_id")),
     check_fn=check_browser_requirements,
     emoji="🌐",
+    # Never deferred by tool_search: this is the one tool the model must be able
+    # to see when the user says "open / show / visit this page".
+    always_visible=True,
 )
 registry.register(
     name="browser_snapshot",

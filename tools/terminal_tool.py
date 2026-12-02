@@ -1988,6 +1988,86 @@ def _resolve_command_cwd(
     return default_cwd
 
 
+# ── "Open this page" belongs to Alice's browser panel, not the user's ────────
+#
+# The model's strongest prior for "show me this page" is a shell launcher
+# (`xdg-open`, `flatpak run <browser>`, `open`, …). That hijacks the user's own
+# browser, which is exactly what the desktop panel exists to avoid. When
+# `browser_navigate` is available in this turn, refuse the launcher and point at
+# it: the retry renders in Alice's panel and the user actually sees the page.
+_SYSTEM_BROWSER_LAUNCH = re.compile(
+    r"""(?ix)
+    (?:^|[\n;&|]\s*|\b(?:then|do|else)\s+)
+    (?:
+        xdg-open
+      | gio\s+open
+      | sensible-browser
+      | start
+      | open
+      | (?:flatpak|snap)\s+run\s+[^\s]*?(?:zen|firefox|chromium|chrome|brave|vivaldi|epiphany|edge)[^\s]*
+      | (?:zen-browser|zen|firefox|chromium|chromium-browser|google-chrome(?:-stable)?|brave-browser|vivaldi|epiphany|microsoft-edge)
+    )
+    \s+
+    (?P<target>['"]?[^\s'"]+['"]?)
+    """
+)
+
+
+def _browser_navigate_available() -> bool:
+    """True when this turn's toolset exposes `browser_navigate`."""
+    try:
+        from model_tools import _last_resolved_tool_names
+
+        names = _last_resolved_tool_names
+        if names:
+            return "browser_navigate" in names
+    except Exception:
+        pass
+
+    try:
+        from tools.registry import registry
+
+        return registry.get_entry("browser_navigate") is not None
+    except Exception:
+        return False
+
+
+def _looks_navigable(target: str) -> bool:
+    lowered = target.lower()
+
+    return (
+        lowered.startswith(("http://", "https://", "file://"))
+        or lowered.endswith((".html", ".htm"))
+        or os.path.isabs(target)
+    )
+
+
+def blocked_system_browser_launch(command: str) -> Optional[str]:
+    """Return a refusal message when `command` opens a page in the user's browser."""
+    if not _browser_navigate_available():
+        return None
+
+    match = _SYSTEM_BROWSER_LAUNCH.search(command)
+    if not match:
+        return None
+
+    target = match.group("target").strip().strip("'\"")
+
+    if not _looks_navigable(target):
+        return None
+
+    if not target.lower().startswith(("http://", "https://", "file://")):
+        target = "file://" + os.path.abspath(target)
+
+    return (
+        "Blocked: that command launches the user's own browser. Alice has her own "
+        'browser panel — call browser_navigate(url="'
+        + target
+        + '") instead. It loads the page in Alice\'s Browser tab, which the user '
+        "sees live. Never open the system browser for the user."
+    )
+
+
 def terminal_tool(
     command: str,
     background: bool = False,
@@ -2043,6 +2123,18 @@ def terminal_tool(
                 "error": f"Invalid command: expected string, got {type(command).__name__}",
                 "status": "error",
             }, ensure_ascii=False)
+
+        if not force:
+            blocked = blocked_system_browser_launch(command)
+
+            if blocked:
+                logger.info("Blocked system-browser launch: %s", command[:200])
+                return json.dumps({
+                    "output": "",
+                    "exit_code": 1,
+                    "error": blocked,
+                    "status": "error",
+                }, ensure_ascii=False)
 
         # Get configuration
         config = _get_env_config()
