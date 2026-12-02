@@ -278,6 +278,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
   // Last URL the engine itself reported. Everything else (tab activation, an
   // agent tool call) is a URL we still have to load into it.
   const lastReportedUrlRef = useRef('')
+  const navRetryRef = useRef(0)
   useEffect(() => {
     if (!useSurface || !surfaceReady || !active || active.kind !== 'web') {
       return
@@ -291,6 +292,38 @@ export function BrowserPane({ visible }: { visible: boolean }) {
 
     lastSurfaceNavigationRef.current = target
     void surfaceRef.current?.act('navigate', { url: target })
+  }, [active?.kind, active?.url, surfaceReady, useSurface])
+
+  // Watchdog: a navigate that the engine never acknowledges (it stayed on
+  // about:blank while the tab says example.com) leaves a blank canvas with no
+  // error. Re-issue it a few times before giving up.
+  useEffect(() => {
+    if (!useSurface || !surfaceReady) {
+      return
+    }
+
+    const retry = () => {
+      const target = active?.kind === 'web' && active.url ? normalizeDraft(active.url) : ''
+
+      if (!target || target === 'about:blank' || navRetryRef.current >= 3) {
+        return
+      }
+
+      if (lastReportedUrlRef.current === target) {
+        navRetryRef.current = 0
+
+        return
+      }
+
+      navRetryRef.current += 1
+      lastSurfaceNavigationRef.current = target
+      void surfaceRef.current?.act('navigate', { url: target })
+    }
+
+    const timer = window.setInterval(retry, 2_500)
+    retry()
+
+    return () => window.clearInterval(timer)
   }, [active?.kind, active?.url, surfaceReady, useSurface])
 
   // A web tab with a URL owns the engine: navigating between tabs is a plain
@@ -588,6 +621,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
               }
 
               lastReportedUrlRef.current = clean
+              navRetryRef.current = 0
 
               // The engine moved on its own (agent tool call, a link inside the
               // page, a redirect). Mirror it: focus the tab that already has

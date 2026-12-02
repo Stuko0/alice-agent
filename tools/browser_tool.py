@@ -1059,8 +1059,11 @@ def _run_chrome_fallback_command(
         full = base_args + [cmd] + cmd_args
         # Use temp-file stdout/stderr pattern (same as _run_browser_command)
         # to avoid pipe hang from agent-browser daemon inheriting fds.
-        stdout_path = os.path.join(task_socket_dir, f"_stdout_{cmd}")
-        stderr_path = os.path.join(task_socket_dir, f"_stderr_{cmd}")
+        # One file per invocation: concurrent commands of the same name (the
+        # panel attaching + the agent navigating) must not interleave output.
+        unique = f"{os.getpid()}_{threading.get_ident()}_{time.time_ns()}"
+        stdout_path = os.path.join(task_socket_dir, f"_stdout_{cmd}_{unique}")
+        stderr_path = os.path.join(task_socket_dir, f"_stderr_{cmd}_{unique}")
         # The dir can disappear between makedirs() and here (session cleanup,
         # orphan reaper). Recreate it rather than raising FileNotFoundError.
         os.makedirs(task_socket_dir, mode=0o700, exist_ok=True)
@@ -2447,8 +2450,10 @@ def _run_browser_command(
         # descriptors.  With capture_output=True (pipes), the daemon keeps
         # the pipe fds open after the CLI exits, so communicate() never
         # sees EOF and blocks until the timeout fires.
-        stdout_path = os.path.join(task_socket_dir, f"_stdout_{command}")
-        stderr_path = os.path.join(task_socket_dir, f"_stderr_{command}")
+        # Unique per invocation — see _run_tmp.
+        unique = f"{os.getpid()}_{threading.get_ident()}_{time.time_ns()}"
+        stdout_path = os.path.join(task_socket_dir, f"_stdout_{command}_{unique}")
+        stderr_path = os.path.join(task_socket_dir, f"_stderr_{command}_{unique}")
         # See _run_tmp: the session dir may have been reaped underneath us.
         os.makedirs(task_socket_dir, mode=0o700, exist_ok=True)
         stdout_fd = os.open(stdout_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

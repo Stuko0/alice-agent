@@ -53,6 +53,11 @@ export function SurfaceBrowserView({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  // The first frame is the only proof the surface is actually painting; the
+  // tab metadata can arrive while the screencast is still blank. Tracked as a
+  // boolean so 60fps frames never re-render the pane.
+  const [painted, setPainted] = useState(false)
+  const [engineUrl, setEngineUrl] = useState('')
   const viewportRef = useRef({ height: 800, width: 1280 })
   const callbacksRef = useRef({ onTitle, onUrl, onUnavailable })
 
@@ -64,6 +69,8 @@ export function SurfaceBrowserView({
     const controller = createSurfaceController({
       onError: message => setError(message),
       onFrame: base64 => {
+        setPainted(true)
+
         const canvas = canvasRef.current
 
         if (!canvas) {
@@ -91,6 +98,8 @@ export function SurfaceBrowserView({
       },
       onTabs: tabs => {
         const active = tabs.find(tab => tab.active)
+
+        setEngineUrl(active?.url || '')
 
         if (active?.url && active.url !== 'about:blank') {
           callbacksRef.current.onUrl?.(active.url, active.title || '')
@@ -251,6 +260,13 @@ export function SurfaceBrowserView({
       {error ? (
         <p className="absolute inset-x-0 bottom-2 mx-auto max-w-sm rounded-sm bg-(--ui-bg-tertiary) px-2 py-1 text-center text-[0.7rem] text-(--ui-text-tertiary)">
           {error}
+        </p>
+      ) : null}
+      {ready && !painted && !error ? (
+        // Connected but painting nothing: say which address the engine is on
+        // instead of leaving a white rectangle with no explanation.
+        <p className="pointer-events-none absolute inset-x-0 bottom-2 mx-auto max-w-sm rounded-sm bg-(--ui-bg-tertiary) px-2 py-1 text-center text-[0.7rem] text-(--ui-text-tertiary)">
+          Connected, waiting for the first frame — engine: {engineUrl || 'about:blank'}
         </p>
       ) : null}
     </div>
