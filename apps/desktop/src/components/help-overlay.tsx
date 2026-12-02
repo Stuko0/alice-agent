@@ -343,11 +343,38 @@ type DocBlock =
   | { kind: 'h2'; text: string }
   | { kind: 'h3'; text: string }
   | { kind: 'p'; text: string }
+  | { kind: 'quote'; text: string }
   | { kind: 'ul'; items: string[] }
   | { kind: 'ol'; items: string[] }
   | { kind: 'code'; text: string }
+  | { kind: 'table'; header: string[]; rows: string[][] }
+  | { kind: 'admonition'; tone: string; title: string; blocks: DocBlock[] }
 
-function splitBlocks(md: string): DocBlock[] {
+const FENCE = /^(```|~~~)/
+const HEADING = /^(#{1,6})\s+(.*)$/
+const BULLET = /^[-*+]\s+/
+const ORDERED = /^\d+[.)]\s+/
+const ADMONITION = /^:::([a-z]*)\s*(.*)$/
+
+function tableCells(line: string): string[] {
+  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+
+  return trimmed.split('|').map(cell => cell.trim())
+}
+
+function isTableSeparator(line: string): boolean {
+  return /^\|?[\s:|-]+\|?$/.test(line.trim()) && line.includes('-')
+}
+
+/**
+ * Parse a doc page into renderable blocks.
+ *
+ * The loop is written so **every** iteration consumes at least one line: a
+ * line that matches no specific rule still becomes the first line of a
+ * paragraph. That guarantee is what keeps `####` headings (or a stray `#`)
+ * from spinning forever inside the paragraph scan and freezing the UI.
+ */
+export function splitBlocks(md: string): DocBlock[] {
   // Strip YAML frontmatter (the docs are Docusaurus pages).
   const body = md.startsWith('---') ? md.replace(/^---[\s\S]*?\n---\n?/, '') : md
   const lines = body.split('\n')
@@ -363,11 +390,14 @@ function splitBlocks(md: string): DocBlock[] {
       continue
     }
 
-    if (line.startsWith('```')) {
+    const fence = FENCE.exec(line)
+
+    if (fence) {
+      const marker = fence[1]
       const buf: string[] = []
       i += 1
 
-      while (i < lines.length && !lines[i].startsWith('```')) {
+      while (i < lines.length && !lines[i].trimStart().startsWith(marker)) {
         buf.push(lines[i])
         i += 1
       }
@@ -378,38 +408,69 @@ function splitBlocks(md: string): DocBlock[] {
       continue
     }
 
-    const h1 = /^#\s+(.*)$/.exec(line)
+    const admonition = ADMONITION.exec(line)
 
-    if (h1) {
-      // The topic title already renders as the page header.
+    if (admonition) {
+      const tone = (admonition[1] || 'note').toLowerCase()
+      const title = admonition[2].trim()
+      const buf: string[] = []
+      i += 1
+
+      while (i < lines.length && !/^:::\s*$/.test(lines[i])) {
+        buf.push(lines[i])
+        i += 1
+      }
+
+      i += 1
+      blocks.push({ kind: 'admonition', tone, title, blocks: splitBlocks(buf.join('\n')) })
+
+      continue
+    }
+
+    const heading = HEADING.exec(line)
+
+    if (heading) {
+      const level = heading[1].length
+      const text = heading[2].trim()
+
+      // H1 is the page title: the panel header already shows it.
+      if (level > 1) {
+        blocks.push({ kind: level === 2 ? 'h2' : 'h3', text })
+      }
+
       i += 1
 
       continue
     }
 
-    const h2 = /^##\s+(.*)$/.exec(line)
-
-    if (h2) {
-      blocks.push({ kind: 'h2', text: h2[1] })
+    if (line.trim() === '---' || line.trim() === '***') {
       i += 1
 
       continue
     }
 
-    const h3 = /^###\s+(.*)$/.exec(line)
+    if (line.trimStart().startsWith('|')) {
+      const rows: string[][] = []
 
-    if (h3) {
-      blocks.push({ kind: 'h3', text: h3[1] })
-      i += 1
+      while (i < lines.length && lines[i].trimStart().startsWith('|')) {
+        rows.push(tableCells(lines[i]))
+        i += 1
+      }
+
+      if (rows.length > 1 && isTableSeparator(lines[i - rows.length + 1])) {
+        blocks.push({ kind: 'table', header: rows[0], rows: rows.slice(2) })
+      } else {
+        blocks.push({ kind: 'p', text: rows.map(row => row.join(' | ')).join(' — ') })
+      }
 
       continue
     }
 
-    if (/^[-*]\s+/.test(line)) {
+    if (BULLET.test(line)) {
       const items: string[] = []
 
-      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^[-*]\s+/, ''))
+      while (i < lines.length && BULLET.test(lines[i])) {
+        items.push(lines[i].replace(BULLET, ''))
         i += 1
       }
 
@@ -418,11 +479,11 @@ function splitBlocks(md: string): DocBlock[] {
       continue
     }
 
-    if (/^\d+\.\s+/.test(line)) {
+    if (ORDERED.test(line)) {
       const items: string[] = []
 
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\d+\.\s+/, ''))
+      while (i < lines.length && ORDERED.test(lines[i])) {
+        items.push(lines[i].replace(ORDERED, ''))
         i += 1
       }
 
@@ -431,18 +492,41 @@ function splitBlocks(md: string): DocBlock[] {
       continue
     }
 
-    // Paragraph: consume until a blank line or a new block marker.
-    const buf: string[] = []
+    if (line.trimStart().startsWith('>')) {
+      const buf: string[] = []
 
-    while (
-      i < lines.length &&
-      lines[i].trim() !== '' &&
-      !lines[i].startsWith('#') &&
-      !lines[i].startsWith('```') &&
-      !/^[-*]\s+/.test(lines[i]) &&
-      !/^\d+\.\s+/.test(lines[i])
-    ) {
-      buf.push(lines[i])
+      while (i < lines.length && lines[i].trimStart().startsWith('>')) {
+        buf.push(lines[i].trimStart().replace(/^>\s?/, ''))
+        i += 1
+      }
+
+      blocks.push({ kind: 'quote', text: buf.join(' ') })
+
+      continue
+    }
+
+    // Paragraph: always starts with the current line (progress guaranteed),
+    // then absorbs following plain lines.
+    const buf: string[] = [line]
+    i += 1
+
+    while (i < lines.length) {
+      const next = lines[i]
+
+      if (
+        next.trim() === '' ||
+        FENCE.test(next) ||
+        HEADING.test(next) ||
+        ADMONITION.test(next) ||
+        BULLET.test(next) ||
+        ORDERED.test(next) ||
+        next.trimStart().startsWith('>') ||
+        next.trimStart().startsWith('|')
+      ) {
+        break
+      }
+
+      buf.push(next)
       i += 1
     }
 
@@ -506,6 +590,15 @@ function Inline({ text }: { text: string }) {
   )
 }
 
+const ADMONITION_STYLES: Record<string, string> = {
+  caution: 'border-rose-500/35',
+  danger: 'border-rose-500/35',
+  info: 'border-sky-500/35',
+  note: 'border-sky-500/35',
+  tip: 'border-emerald-500/35',
+  warning: 'border-amber-500/35'
+}
+
 function Block({ block }: { block: DocBlock }) {
   switch (block.kind) {
     case 'h2':
@@ -523,6 +616,13 @@ function Block({ block }: { block: DocBlock }) {
         <p>
           <Inline text={block.text} />
         </p>
+      )
+
+    case 'quote':
+      return (
+        <blockquote className="border-l-2 border-(--ui-stroke-tertiary) pl-3 text-(--ui-text-tertiary)">
+          <Inline text={block.text} />
+        </blockquote>
       )
 
     case 'ul':
@@ -553,6 +653,61 @@ function Block({ block }: { block: DocBlock }) {
           {block.text}
         </pre>
       )
+
+    case 'table':
+      return (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-[0.78rem]">
+            <thead>
+              <tr>
+                {block.header.map((cell, i) => (
+                  <th
+                    className="border-b border-(--ui-stroke-tertiary) px-2 py-1.5 text-left font-medium text-foreground"
+                    key={i}
+                  >
+                    <Inline text={cell} />
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {block.rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {row.map((cell, cellIndex) => (
+                    <td
+                      className="border-b border-(--ui-stroke-quaternary) px-2 py-1.5 align-top"
+                      key={cellIndex}
+                    >
+                      <Inline text={cell} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )
+    case 'admonition': {
+      const border = ADMONITION_STYLES[block.tone] ?? ADMONITION_STYLES.note
+
+      return (
+        <aside
+          className={cn(
+            'space-y-2 rounded-md border border-l-2 bg-(--ui-bg-quinary) px-3 py-2.5',
+            border
+          )}
+        >
+          {block.title ? (
+            <div className="font-[family-name:var(--font-display)] text-[0.7rem] uppercase tracking-[0.16em] text-(--ui-text-tertiary)">
+              {block.title}
+            </div>
+          ) : null}
+          {block.blocks.map((inner, i) => (
+            <Block block={inner} key={i} />
+          ))}
+        </aside>
+      )
+    }
 
     default:
       return null
