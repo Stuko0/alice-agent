@@ -4,7 +4,7 @@ import * as desktopFs from '@/lib/desktop-fs'
 import { flushCoalescedPersistence } from '@/lib/storage'
 
 import { $browserOpen, setBrowserOpen } from './browser'
-import { $browserTabs, $browserUnread, clearBrowserTabs, closeBrowserTab, openWebTab } from './browser-tabs'
+import { $activeBrowserTabId, $browserTabs, $browserUnread, clearBrowserTabs, closeBrowserTab, openWebTab } from './browser-tabs'
 import {
   $previewTabOpen,
   $previewTabUrl,
@@ -165,14 +165,14 @@ describe('preview store', () => {
     expect(getSessionPreviewRecord('session-1')?.normalized.url).toBe('file:///work/second.html')
   })
 
-  it('keeps an agent-generated preview silent: tab + badge, no takeover', async () => {
-    // The agent's tool results must never open the panel or steal the tab the
-    // user is reading — they only add a tab and bump the suit's counter.
+  it('opens the panel for a preview the agent produced', async () => {
+    // If Alice is showing you something, the panel comes forward on it instead
+    // of leaving a tab you never notice.
     await setSessionPreviewTarget('session-1', codeTarget('/work/agent-notes.md'), 'tool-result')
     await vi.waitFor(() => expect($browserTabs.get()).toHaveLength(1))
 
-    expect($browserOpen.get()).toBe(false)
-    expect($browserUnread.get()).toBe(1)
+    expect($browserOpen.get()).toBe(true)
+    expect($activeBrowserTabId.get()).toBe($browserTabs.get()[0]?.id)
   })
 
   it('opens the panel for a preview the user asked for', async () => {

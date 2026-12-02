@@ -38,6 +38,7 @@ import {
 } from '@/store/session'
 import { clearSessionSubagents, pruneDelegateFallbackSubagents, upsertSubagent } from '@/store/subagents'
 import { recordToolDiff } from '@/store/tool-diffs'
+import { openWorkbench } from '@/store/workbench'
 import { notifyWorkspaceChanged, toolMayMutateFiles } from '@/store/workspace-events'
 import type { RpcEvent } from '@/types/alice'
 
@@ -346,14 +347,15 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         flushQueuedDeltas(sessionId)
         upsertToolCall(sessionId, toTodoPayload(payload) ?? payload, 'running', event.type)
 
-        // The agent navigated: record the tab and badge the spine. Opening the
-        // pane is always the user's call.
+        // The agent navigated: show the page where the user is looking. The
+        // panel opens on the Browser tab, on the page being visited.
         if (event.type === 'tool.start' && payload?.name === 'browser_navigate') {
           const args = (payload.args ?? payload.input) as Record<string, string> | undefined
           const url = String(args?.url ?? '')
 
           if (url) {
-            upsertBrowserTab(url)
+            upsertBrowserTab(url, undefined, { activate: true })
+            openWorkbench('browser')
           }
         }
 

@@ -144,10 +144,18 @@ export function openFileTab(
 }
 
 /**
- * Background arrival (agent navigation, preview target): never steals focus and
- * never opens the pane — it only badges. Opening is the user's call.
+ * Arrival from outside the pane (agent navigation, preview target).
+ *
+ * Activates the tab by default: when Alice is showing a page, the panel should
+ * be showing that page. `activate: false` keeps it in the background (badge
+ * only) for callers that must not take the surface over.
  */
-export function upsertBrowserTab(url: string, title?: string): string {
+export function upsertBrowserTab(
+  url: string,
+  title?: string,
+  options: { activate?: boolean } = {}
+): string {
+  const { activate = true } = options
   const existing = $browserTabs.get().find(tab => tab.kind === 'web' && tab.url === url)
 
   if (existing) {
@@ -156,7 +164,12 @@ export function upsertBrowserTab(url: string, title?: string): string {
         tab.id === existing.id ? { ...tab, lastActiveAt: now(), title: title || tab.title } : tab
       )
     )
-    badge()
+
+    if (activate) {
+      $activeBrowserTabId.set(existing.id)
+    } else {
+      badge()
+    }
 
     return existing.id
   }
@@ -171,7 +184,12 @@ export function upsertBrowserTab(url: string, title?: string): string {
   }
 
   setTabs([...$browserTabs.get(), tab])
-  badge()
+
+  if (activate) {
+    $activeBrowserTabId.set(tab.id)
+  } else {
+    badge()
+  }
 
   return tab.id
 }

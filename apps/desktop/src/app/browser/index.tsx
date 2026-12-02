@@ -24,8 +24,8 @@ import {
   updateBrowserTabTitle,
   updateBrowserTabUrl
 } from '@/store/browser-tabs'
-
 import { $gatewayState } from '@/store/session'
+
 import { FileTabView } from './file-tab'
 import { type SurfaceController } from './surface-controller'
 import { SurfaceBrowserView } from './surface-view'
@@ -267,6 +267,26 @@ export function BrowserPane({ visible }: { visible: boolean }) {
       cancelled = true
     }
   }, [browser, nativeVisible])
+
+  // The CDP surface is one Chromium shared by every tab. The controller opens
+  // it once, so a tab activated later (agent navigation, a new preview, clicking
+  // a tab) must load its URL explicitly — otherwise the address bar shows the
+  // page while the canvas still paints the previous one.
+  const lastSurfaceNavigationRef = useRef('')
+  useEffect(() => {
+    if (!useSurface || !surfaceReady || !active || active.kind !== 'web') {
+      return
+    }
+
+    const target = active.url ? normalizeDraft(active.url) : ''
+
+    if (!target || target === 'about:blank' || lastSurfaceNavigationRef.current === target) {
+      return
+    }
+
+    lastSurfaceNavigationRef.current = target
+    void surfaceRef.current?.act('navigate', { url: target })
+  }, [active?.kind, active?.url, surfaceReady, useSurface])
 
   // A web tab with a URL owns the engine: navigating between tabs is a plain
   // load (history is not preserved per tab by design).
@@ -546,7 +566,15 @@ export function BrowserPane({ visible }: { visible: boolean }) {
           <SurfaceBrowserView
             controllerRef={surfaceRef}
             initialUrl={active?.url || ''}
-            onReady={setSurfaceReady}
+            onReady={ready => {
+              setSurfaceReady(ready)
+
+              // The view navigates to `initialUrl` itself on open; remember it
+              // so the tab-change effect below doesn't reload the same page.
+              if (ready && active?.url) {
+                lastSurfaceNavigationRef.current = normalizeDraft(active.url)
+              }
+            }}
             onTitle={title => active && updateBrowserTabTitle(active.id, title)}
             onUnavailable={() => {
               setSurfaceEnabled(false)
@@ -579,7 +607,10 @@ export function BrowserPane({ visible }: { visible: boolean }) {
                 </div>
                 <iframe
                   className="size-full flex-1 border-0 bg-white"
-                  src={iframeSrc || 'about:blank'}
+                  // The fallback must show the active tab's page; leaving it to
+                  // the manual address bar left a blank white frame for tabs the
+                  // agent opened.
+                  src={iframeSrc || webUrl || 'about:blank'}
                   title="Browser (iframe fallback)"
                 />
               </div>

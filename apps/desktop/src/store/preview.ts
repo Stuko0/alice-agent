@@ -350,10 +350,10 @@ export function setSessionPreviewTarget(
   const record = registerSessionPreview(sessionId, target, source, rawTarget)
 
   // Fire-and-forget: HTML artifacts resolve their loopback URL asynchronously.
-  // Tool results are the agent's doing: they add a tab in the background, never
-  // opening the panel or switching the tab the user is reading.
+  // Every preview — the agent's tool results included — brings the panel
+  // forward on its Browser tab: if Alice is showing you something, show it.
   void openPreviewTarget(record?.normalized ?? previewTargetForSource(target, source), {
-    activate: source !== 'tool-result'
+    activate: true
   })
 
   return record

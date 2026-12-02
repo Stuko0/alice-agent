@@ -7,8 +7,8 @@ import type { RpcEvent } from '@/types/alice'
 
 import { useGatewayEventHandler } from './gateway-event'
 
-// Contract: a page the AGENT opens must never take over the window. It lands
-// as a tab plus a badge on the browser suit; the user decides when to open it.
+// Contract: when the agent navigates, the workbench comes forward on its
+// Browser tab, already focused on the page being visited.
 function Harness({ onReady }: { onReady: (handler: (event: RpcEvent) => void) => void }) {
   const handler = useGatewayEventHandler({
     activeSessionIdRef: { current: 's1' },
@@ -39,7 +39,7 @@ describe('gateway browser_navigate event', () => {
     setBrowserOpen(false)
   })
 
-  it('badges the suit instead of opening the pane', () => {
+  it('opens the panel on the Browser tab, focused on the page', () => {
     let handler: ((event: RpcEvent) => void) | null = null
 
     render(<Harness onReady={next => (handler = next)} />)
@@ -53,12 +53,12 @@ describe('gateway browser_navigate event', () => {
     })
 
     expect($browserTabs.get().map(tab => tab.url)).toEqual(['https://agent.example/page'])
-    expect($browserUnread.get()).toBe(1)
-    expect($browserOpen.get()).toBe(false)
-    expect($activeBrowserTabId.get()).toBeNull()
+    expect($browserOpen.get()).toBe(true)
+    expect($activeBrowserTabId.get()).toBe($browserTabs.get()[0]?.id)
+    expect($browserUnread.get()).toBe(0)
   })
 
-  it('does not badge while the pane is already open', () => {
+  it('does not badge when the panel is already showing the browser', () => {
     let handler: ((event: RpcEvent) => void) | null = null
 
     setBrowserOpen(true)

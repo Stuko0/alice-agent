@@ -47,19 +47,26 @@ describe('browser tabs', () => {
     expect($browserTabs.get().find(tab => tab.id === file)?.kind).toBe('file')
   })
 
-  it('badges background arrivals without stealing focus or opening the pane', () => {
+  it('focuses an arriving tab by default: the panel shows what Alice shows', () => {
     setBrowserOpen(false)
     const first = upsertBrowserTab('https://agent.example/one')
 
+    expect($activeBrowserTabId.get()).toBe(first)
+    expect($browserUnread.get()).toBe(0)
+  })
+
+  it('can keep an arrival in the background (badge, no focus)', () => {
+    setBrowserOpen(false)
+    upsertBrowserTab('https://agent.example/one', undefined, { activate: false })
+
     expect($browserUnread.get()).toBe(1)
     expect($activeBrowserTabId.get()).toBeNull()
-    expect($browserTabs.get()[0]?.id).toBe(first)
   })
 
   it('clears the badge when the pane opens', () => {
     setBrowserOpen(false)
-    upsertBrowserTab('https://agent.example/one')
-    upsertBrowserTab('https://agent.example/two')
+    upsertBrowserTab('https://agent.example/one', undefined, { activate: false })
+    upsertBrowserTab('https://agent.example/two', undefined, { activate: false })
 
     expect($browserUnread.get()).toBe(2)
 
