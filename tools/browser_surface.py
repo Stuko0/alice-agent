@@ -297,13 +297,46 @@ def _active_page_url() -> str:
     return ""
 
 
+def _refresh_cdp_url() -> str:
+    """Re-read the live CDP endpoint and forget any cached connection.
+
+    The endpoint dies with the browser process: after a surface rebuild, an
+    agent-browser reconnect or an idle daemon restart the recorded port is
+    closed, and every input event fails with ECONNREFUSED while the stream
+    (which re-attaches on its own) still paints.
+    """
+    url = ""
+    try:
+        data = _parse_stream_status(_run("get", ["cdp-url"], timeout=20))
+        url = str(data.get("cdpUrl") or data.get("cdp_url") or "").strip()
+    except Exception:
+        url = ""
+
+    if url:
+        # Callers hold `_cdp_lock` (or are about to); only the cached URL moves
+        # here. The stale connection is dropped by `_cdp_connect_locked` when it
+        # sees a different endpoint.
+        _surface_state["cdp_url"] = url
+
+    return url
+
+
 def _cdp_send(method: str, params: dict) -> None:
     cdp_url = _surface_state.get("cdp_url") or os.environ.get("BROWSER_CDP_URL", "")
+
+    if not cdp_url:
+        cdp_url = _refresh_cdp_url()
+
     if not cdp_url:
         raise RuntimeError("browser surface is not attached (no CDP URL)")
+
     with _cdp_lock:
         for attempt in range(2):
             try:
+                if attempt:
+                    # Second try: the endpoint may have moved under us.
+                    cdp_url = _refresh_cdp_url() or cdp_url
+
                 ws, session_id = _cdp_connect_locked(cdp_url)
                 _cdp_conn["next_id"] += 1
                 msg_id = _cdp_conn["next_id"]

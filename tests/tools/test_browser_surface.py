@@ -279,3 +279,57 @@ class TestSurfaceSessionIsNeverReaped:
 
         # The panel's browser stays; the stale agent task is still reaped.
         assert called == ["task-1"]
+
+
+class TestCdpEndpointRefresh:
+    def test_stale_endpoint_is_refreshed_and_the_event_retried(self, monkeypatch):
+        """ECONNREFUSED on the recorded port must not be the final answer.
+
+        The browser's devtools port changes when the surface is rebuilt; the
+        stream reconnects on its own, so the panel kept painting while every
+        click died on a closed socket.
+        """
+        attempts = []
+        refreshed = []
+
+        class FakeWs:
+            def __init__(self):
+                self.sent = []
+
+            def send(self, payload):
+                msg = json.loads(payload)
+                self.sent.append(msg)
+
+            def recv(self, timeout=None):
+                last = self.sent[-1]
+
+                return json.dumps({"id": last["id"], "result": {}})
+
+        fake_ws = FakeWs()
+
+        def fake_connect(cdp_url):
+            attempts.append(cdp_url)
+
+            if len(attempts) == 1:
+                raise ConnectionRefusedError(111, "Connection refused")
+
+            return (fake_ws, "S1")
+
+        monkeypatch.setattr(bs, "_cdp_connect_locked", fake_connect)
+        monkeypatch.setattr(bs, "_cdp_conn", {"url": "ws://old", "ws": fake_ws, "next_id": 0, "session_id": "S1"})
+
+        def fake_refresh():
+            refreshed.append(True)
+
+            return "ws://new/devtools/browser/y"
+
+        monkeypatch.setattr(bs, "_refresh_cdp_url", fake_refresh)
+        bs._surface_state["cdp_url"] = "ws://old/devtools/browser/x"
+
+        try:
+            bs._cdp_send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": 1, "y": 1})
+        finally:
+            bs._surface_state["cdp_url"] = ""
+
+        assert refreshed, "the endpoint should be re-read after a refused connection"
+        assert attempts == ["ws://old/devtools/browser/x", "ws://new/devtools/browser/y"]
