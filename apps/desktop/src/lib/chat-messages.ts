@@ -31,6 +31,8 @@ export type GatewayEventPayload = {
   tool_call_id?: string
   args?: unknown
   arguments?: unknown
+  /** Verbose JSON copy of the tool args (gateway `tool.start`/`tool.complete`). */
+  args_text?: string
   context?: string
   input?: unknown
   preview?: string

@@ -30,6 +30,9 @@ export type SurfaceRequest = <T>(method: string, params?: Record<string, unknown
 
 export interface SurfaceCallbacks {
   onError?: (message: string) => void
+  /** Stream socket opened / closed (diagnostics; the panel logs these). */
+  onStreamOpen?: () => void
+  onStreamClosed?: () => void
   onFrame?: (jpegBase64: string) => void
   onStatus?: (status: SurfaceStatus) => void
   onTabs?: (tabs: SurfaceTab[]) => void
@@ -146,6 +149,21 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
     socket = ws
   }
 
+  const reconnect = () => {
+    if (!status.streamUrl) {
+      return
+    }
+
+    try {
+      socket?.close()
+    } catch {
+      // already closed
+    }
+
+    socket = null
+    attachSocket(status.streamUrl)
+  }
+
   const start = async (viewport?: { height: number; width: number }): Promise<SurfaceStatus> => {
     const result = await request<{
       active?: boolean
@@ -219,6 +237,30 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
       return status
     },
 
+    /**
+     * Re-subscribe to the screencast.
+     *
+     * agent-browser's stream emits a frame when a subscriber attaches (and on
+     * visual changes afterwards). A navigation done through `browser.act` goes
+     * to the browser but not through the subscription, so the pane kept the
+     * previous page until the socket happened to reconnect. Re-attaching right
+     * after a navigate is what paints the new page.
+     */
+    reconnectStream(): void {
+      if (!status.streamUrl) {
+        return
+      }
+
+      try {
+        socket?.close()
+      } catch {
+        // already closed
+      }
+
+      socket = null
+      attachSocket(status.streamUrl)
+    },
+
     async input(event: SurfaceInputEvent): Promise<void> {
       try {
         await request('browser.input', { event })
@@ -234,6 +276,12 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
         }
 
         await request('browser.act', { action, ...params })
+
+        if (action === 'navigate') {
+          // The browser moved; the screencast needs a fresh subscriber to emit
+          // the new page.
+          reconnect()
+        }
       } catch (error) {
         emitError(error instanceof Error ? error.message : String(error))
       }

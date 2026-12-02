@@ -348,16 +348,9 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         upsertToolCall(sessionId, toTodoPayload(payload) ?? payload, 'running', event.type)
 
         // Any browser tool means the agent is driving the visible browser:
-        // bring the panel forward. `browser_navigate` additionally pins the
-        // URL as a tab so the page has somewhere to live.
+        // bring the panel forward. `tool.start` carries no args (only a human
+        // `context` label), so the URL arrives with `tool.complete` below.
         if (event.type === 'tool.start' && typeof payload?.name === 'string' && payload.name.startsWith('browser_')) {
-          const args = (payload.args ?? payload.input) as Record<string, string> | undefined
-          const url = String(args?.url ?? '')
-
-          if (url) {
-            upsertBrowserTab(url, undefined, { activate: true })
-          }
-
           openWorkbench('browser')
         }
 
@@ -365,6 +358,34 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         if (sessionId) {
           flushQueuedDeltas(sessionId)
           upsertToolCall(sessionId, toTodoPayload(payload) ?? payload, 'complete', event.type)
+
+          // The page the agent opened becomes a tab (and the panel is already
+          // in front from tool.start). `args` is the real request payload here;
+          // `args_text` is the verbose JSON copy for the trail line.
+          if (typeof payload?.name === 'string' && payload.name.startsWith('browser_')) {
+            const rawArgs = payload.args
+            let args: Record<string, unknown> = {}
+
+            if (rawArgs && typeof rawArgs === 'object') {
+              args = rawArgs as Record<string, unknown>
+            } else if (typeof payload.args_text === 'string') {
+              try {
+                const parsed = JSON.parse(payload.args_text)
+
+                if (parsed && typeof parsed === 'object') {
+                  args = parsed as Record<string, unknown>
+                }
+              } catch {
+                args = {}
+              }
+            }
+
+            const url = typeof args.url === 'string' ? args.url : ''
+
+            if (url) {
+              upsertBrowserTab(url, undefined, { activate: true })
+            }
+          }
 
 
           // A pending clarify blocks the turn, so the first tool.complete after

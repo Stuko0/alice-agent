@@ -13498,6 +13498,15 @@ async def browser_stream_ws(ws: WebSocket) -> None:
                     else:
                         await ws.send_text(str(message))
 
+                # The upstream screencast ends on its own (agent-browser restarts
+                # it after some navigations). Closing the downstream is what tells
+                # the panel to reconnect; leaving it open left a socket that never
+                # spoke again and a pane stuck on the last frame.
+                try:
+                    await ws.close(code=1000)
+                except Exception:
+                    pass
+
             pump = asyncio.create_task(_pump_upstream())
             try:
                 while True:

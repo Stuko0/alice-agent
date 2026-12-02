@@ -153,15 +153,16 @@ describe('BrowserPane', () => {
     expect(screen.getByTestId('file-preview').getAttribute('data-data-url')).toBe('data:image/png;base64,AAAA')
   })
 
-  it('shows an empty address bar for a blank tab, not the previous page url', async () => {
+  it('shows the active tab url and an empty bar for a blank tab', async () => {
     installBridge({ mount: vi.fn().mockResolvedValue({ ...EMPTY_BROWSER_STATE, ready: true }) })
-    setBrowserState({ ready: true, url: 'https://example.com/' })
+    // A stale native-engine URL must not leak into the bar (the tab is truth).
+    setBrowserState({ ready: true, url: 'https://stale.example/' })
     openWebTab('https://example.com')
     render(<BrowserPane visible />)
 
     const address = screen.getByLabelText('Address') as HTMLInputElement
 
-    expect(address.value).toBe('https://example.com/')
+    expect(address.value).toBe('https://example.com')
 
     await act(async () => {
       openWebTab('')

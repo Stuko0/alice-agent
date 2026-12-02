@@ -43,6 +43,16 @@ export interface SurfaceBrowserViewProps {
  * agent's real page (cookies, clicks and all). Input is forwarded through CDP
  * by the controller; the screencast itself is output-only.
  */
+/** Renderer-side diagnostics: appended to the shell's debug log. */
+function debugLog(message: string): void {
+  try {
+    ;(window as unknown as { go?: { main?: { App?: { WriteFrontendLog?: (msg: string) => void } } } })
+      .go?.main?.App?.WriteFrontendLog?.(`[browser] ${message}`)
+  } catch {
+    // Diagnostics only.
+  }
+}
+
 export function SurfaceBrowserView({
   controllerRef,
   onError,
@@ -60,6 +70,7 @@ export function SurfaceBrowserView({
   // tab metadata can arrive while the screencast is still blank. Tracked as a
   // boolean so 60fps frames never re-render the pane.
   const [painted, setPainted] = useState(false)
+  const paintedRef = useRef(false)
   const [engineUrl, setEngineUrl] = useState('')
   const viewportRef = useRef({ height: 800, width: 1280 })
   const callbacksRef = useRef({ onError, onTitle, onUrl, onUnavailable })
@@ -71,10 +82,18 @@ export function SurfaceBrowserView({
 
     const controller = createSurfaceController({
       onError: message => {
+        debugLog(`error ${message}`)
         setError(message)
         callbacksRef.current.onError?.(message)
       },
       onFrame: base64 => {
+        // Log the first frame only: at 60fps a per-frame write would hammer the
+        // debug log (and the disk) for no information.
+        if (!paintedRef.current) {
+          paintedRef.current = true
+          debugLog(`first frame ${base64.length}`)
+        }
+
         setPainted(true)
 
         const canvas = canvasRef.current
@@ -101,11 +120,15 @@ export function SurfaceBrowserView({
       },
       onStatus: status => {
         viewportRef.current = status.viewport
+        debugLog(`status ${status.streamUrl} ${status.viewport.width}x${status.viewport.height}`)
       },
+      onStreamClosed: () => debugLog('stream closed'),
+      onStreamOpen: () => debugLog('stream open'),
       onTabs: tabs => {
         const active = tabs.find(tab => tab.active)
 
         setEngineUrl(active?.url || '')
+        debugLog(`tabs ${tabs.map(tab => `${tab.active ? '*' : ''}${tab.url || 'blank'}`).join(' ')}`)
 
         if (active?.url && active.url !== 'about:blank') {
           callbacksRef.current.onUrl?.(active.url, active.title || '')

@@ -45,6 +45,15 @@ function normalizeDraft(raw: string): string {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
 }
 
+function debugBrowser(message: string): void {
+  try {
+    ;(window as unknown as { go?: { main?: { App?: { WriteFrontendLog?: (msg: string) => void } } } })
+      .go?.main?.App?.WriteFrontendLog?.(`[browser] ${message}`)
+  } catch {
+    // Diagnostics only.
+  }
+}
+
 export function BrowserPane({ visible }: { visible: boolean }) {
   const tabs = useStore($browserTabs)
   const activeId = useStore($activeBrowserTabId)
@@ -137,8 +146,11 @@ export function BrowserPane({ visible }: { visible: boolean }) {
       return
     }
 
-    setDraft(state.url && state.url !== 'about:blank' ? state.url : active.url)
-  }, [active?.url, isWeb, state.url])
+    // The tab is the truth. `state` belongs to the retired native view and can
+    // hold a stale URL from an earlier run, which made the bar disagree with
+    // the page the surface was actually showing.
+    setDraft(active?.url ?? '')
+  }, [active?.url, isWeb])
 
   // State from the native view (url/title/loading) + one bootstrap read.
   useEffect(() => {
@@ -290,11 +302,16 @@ export function BrowserPane({ visible }: { visible: boolean }) {
 
     const target = active.url ? normalizeDraft(active.url) : ''
 
+    debugBrowser(
+      `effect url=${active.url || '-'} target=${target || '-'} last=${lastSurfaceNavigationRef.current || '-'} reported=${lastReportedUrlRef.current || '-'}`
+    )
+
     if (!target || target === 'about:blank' || lastSurfaceNavigationRef.current === target) {
       return
     }
 
     lastSurfaceNavigationRef.current = target
+    debugBrowser(`navigate ${target} (ready=${String(surfaceReady)})`)
     void surfaceRef.current?.act('navigate', { url: target })
   }, [active?.kind, active?.url, surfaceReady, useSurface])
 
@@ -312,6 +329,8 @@ export function BrowserPane({ visible }: { visible: boolean }) {
       if (!target || target === 'about:blank' || navRetryRef.current >= 3) {
         return
       }
+
+      debugBrowser(`retry target=${target} tries=${navRetryRef.current}`)
 
       if (lastReportedUrlRef.current === target) {
         navRetryRef.current = 0
@@ -584,6 +603,9 @@ export function BrowserPane({ visible }: { visible: boolean }) {
             aria-label="Address"
             className="h-6 w-full rounded-sm border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) px-2 text-[0.72rem] text-foreground outline-none placeholder:text-(--ui-text-tertiary) focus:border-(--ui-stroke-secondary)"
             onChange={event => setDraft(event.target.value)}
+            // Browser behaviour: focusing the address bar selects the URL, so
+            // typing replaces it instead of appending to the current page.
+            onFocus={event => event.currentTarget.select()}
             placeholder="https://example.com"
             spellCheck={false}
             value={draft}

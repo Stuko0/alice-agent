@@ -48,6 +48,11 @@ describe('gateway browser_navigate event', () => {
       handler?.({
         session_id: 's1',
         type: 'tool.start',
+        payload: { name: 'browser_navigate' }
+      } as RpcEvent)
+      handler?.({
+        session_id: 's1',
+        type: 'tool.complete',
         payload: { args: { url: 'https://agent.example/page' }, name: 'browser_navigate' }
       } as RpcEvent)
     })
@@ -68,7 +73,7 @@ describe('gateway browser_navigate event', () => {
       handler?.({
         session_id: 's1',
         type: 'tool.start',
-        payload: { args: { ref: '@e3' }, name: 'browser_click' }
+        payload: { name: 'browser_click' }
       } as RpcEvent)
     })
 
@@ -87,6 +92,11 @@ describe('gateway browser_navigate event', () => {
       handler?.({
         session_id: 's1',
         type: 'tool.start',
+        payload: { name: 'browser_navigate' }
+      } as RpcEvent)
+      handler?.({
+        session_id: 's1',
+        type: 'tool.complete',
         payload: { args: { url: 'https://agent.example/page' }, name: 'browser_navigate' }
       } as RpcEvent)
     })
