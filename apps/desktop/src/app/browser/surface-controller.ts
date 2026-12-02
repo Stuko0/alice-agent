@@ -69,6 +69,14 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
   const { request, createWebSocket } = options
   let socket: WebSocketLike | null = null
   let openedByUs = false
+  let closedByUs = false
+  let recovering = false
+  // Last page the panel asked the engine to load, replayed after a reconnect
+  // (a recreated surface starts on about:blank).
+  let lastUrl = ''
+
+  let recover: () => Promise<void> = async () => {}
+
   let status: SurfaceStatus = {
     active: false,
     cdpUrl: '',
@@ -125,49 +133,86 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
       : (new WebSocket(url) as unknown as WebSocketLike)
 
     ws.onmessage = event => handleMessage(event.data)
-    ws.onerror = () => emitError('browser stream disconnected')
+    ws.onerror = () => emitError('browser stream disconnected — reconnecting…')
+
     ws.onclose = () => {
       if (socket === ws) {
         socket = null
       }
+
+      void recover()
     }
+
     socket = ws
+  }
+
+  const start = async (viewport?: { height: number; width: number }): Promise<SurfaceStatus> => {
+    const result = await request<{
+      active?: boolean
+      available?: boolean
+      cdp_url?: string
+      stream_url?: string
+      viewport?: { height?: number; width?: number }
+    }>('browser.surface', viewport ? { viewport } : {})
+
+    const streamUrl = String(result?.stream_url || '')
+
+    if (!result?.available || !streamUrl) {
+      throw new Error('browser surface is unavailable in this shell')
+    }
+
+    openedByUs = true
+    status = {
+      active: Boolean(result.active),
+      cdpUrl: String(result.cdp_url || ''),
+      streamUrl,
+      viewport: {
+        width: Number(result.viewport?.width || DEFAULT_VIEWPORT.width),
+        height: Number(result.viewport?.height || DEFAULT_VIEWPORT.height)
+      }
+    }
+    options.onStatus?.(status)
+    attachSocket(streamUrl)
+
+    return status
+  }
+
+  // The stream can die on its own (the backend reaped the surface, the browser
+  // crashed). Rebuild it instead of leaving a canvas that never paints again.
+  recover = async () => {
+    if (closedByUs || recovering) {
+      return
+    }
+
+    recovering = true
+
+    try {
+      await new Promise(resolve => setTimeout(resolve, 1200))
+      openedByUs = false
+      await start(status.viewport)
+
+      if (lastUrl) {
+        await request('browser.act', { action: 'navigate', url: lastUrl })
+      }
+
+      emitError('')
+    } catch (error) {
+      emitError(error instanceof Error ? error.message : String(error))
+    } finally {
+      recovering = false
+    }
   }
 
   return {
     /** Start (or reattach to) the visible surface. Idempotent per mount. */
     async open(viewport?: { height: number; width: number }): Promise<SurfaceStatus> {
+      closedByUs = false
+
       if (openedByUs) {
         return status
       }
 
-      const result = await request<{
-        active?: boolean
-        available?: boolean
-        cdp_url?: string
-        stream_url?: string
-        viewport?: { height?: number; width?: number }
-      }>('browser.surface', viewport ? { viewport } : {})
-
-      const streamUrl = String(result?.stream_url || '')
-      if (!result?.available || !streamUrl) {
-        throw new Error('browser surface is unavailable in this shell')
-      }
-
-      openedByUs = true
-      status = {
-        active: Boolean(result.active),
-        cdpUrl: String(result.cdp_url || ''),
-        streamUrl,
-        viewport: {
-          width: Number(result.viewport?.width || DEFAULT_VIEWPORT.width),
-          height: Number(result.viewport?.height || DEFAULT_VIEWPORT.height)
-        }
-      }
-      options.onStatus?.(status)
-      attachSocket(streamUrl)
-
-      return status
+      return start(viewport)
     },
 
     getStatus(): SurfaceStatus {
@@ -184,6 +229,10 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
 
     async act(action: string, params: Record<string, unknown> = {}): Promise<void> {
       try {
+        if (action === 'navigate' && typeof params.url === 'string') {
+          lastUrl = params.url
+        }
+
         await request('browser.act', { action, ...params })
       } catch (error) {
         emitError(error instanceof Error ? error.message : String(error))
@@ -200,12 +249,15 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
     },
 
     async close(): Promise<void> {
+      closedByUs = true
+
       if (socket) {
         try {
           socket.close()
         } catch {
           // already closed
         }
+
         socket = null
       }
 
@@ -214,6 +266,7 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
       }
 
       openedByUs = false
+
       try {
         await request('browser.surface.close', {})
       } catch (error) {

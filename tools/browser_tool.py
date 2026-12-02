@@ -1061,6 +1061,9 @@ def _run_chrome_fallback_command(
         # to avoid pipe hang from agent-browser daemon inheriting fds.
         stdout_path = os.path.join(task_socket_dir, f"_stdout_{cmd}")
         stderr_path = os.path.join(task_socket_dir, f"_stderr_{cmd}")
+        # The dir can disappear between makedirs() and here (session cleanup,
+        # orphan reaper). Recreate it rather than raising FileNotFoundError.
+        os.makedirs(task_socket_dir, mode=0o700, exist_ok=True)
         stdout_fd = os.open(stdout_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         stderr_fd = os.open(stderr_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:
@@ -1476,6 +1479,24 @@ atexit.register(_emergency_cleanup_all_sessions)
 # Inactivity Cleanup Functions
 # =============================================================================
 
+def _surface_protected_sessions() -> set:
+    """Sessions the desktop panel owns: never reaped as "inactive".
+
+    The surface browser is displayed, not driven — the user may just be looking
+    at it — so inactivity says nothing about whether it is still needed. Reaping
+    it closed the browser out from under an open panel (and deleted its socket
+    dir, which made the next reopen fail with ENOENT).
+    """
+    try:
+        from tools.browser_surface import SURFACE_SESSION, surface_mode_active
+
+        if surface_mode_active():
+            return {SURFACE_SESSION}
+    except Exception:
+        pass
+    return set()
+
+
 def _cleanup_inactive_browser_sessions():
     """
     Clean up browser sessions that have been inactive for longer than the timeout.
@@ -1486,9 +1507,16 @@ def _cleanup_inactive_browser_sessions():
     """
     current_time = time.time()
     sessions_to_cleanup = []
+    protected = _surface_protected_sessions()
 
     with _cleanup_lock:
         for task_id, last_time in list(_session_last_activity.items()):
+            if task_id in protected:
+                # Keep the surface's activity fresh so it never crosses the
+                # threshold on a later sweep either.
+                _session_last_activity[task_id] = current_time
+                continue
+
             if current_time - last_time > BROWSER_SESSION_INACTIVITY_TIMEOUT:
                 sessions_to_cleanup.append(task_id)
 
@@ -2421,6 +2449,8 @@ def _run_browser_command(
         # sees EOF and blocks until the timeout fires.
         stdout_path = os.path.join(task_socket_dir, f"_stdout_{command}")
         stderr_path = os.path.join(task_socket_dir, f"_stderr_{command}")
+        # See _run_tmp: the session dir may have been reaped underneath us.
+        os.makedirs(task_socket_dir, mode=0o700, exist_ok=True)
         stdout_fd = os.open(stdout_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         stderr_fd = os.open(stderr_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         try:

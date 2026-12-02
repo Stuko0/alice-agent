@@ -250,3 +250,32 @@ class TestHardening:
 
         assert bs.surface_act("navigate", url=url)["success"] is True
         assert runs[0][0] == "open"
+
+
+class TestSurfaceSessionIsNeverReaped:
+    def test_cleanup_skips_the_surface_while_the_panel_owns_it(self, monkeypatch):
+        from tools import browser_tool
+
+        now = 1_000.0
+        monkeypatch.setattr(browser_tool.time, "time", lambda: now)
+        monkeypatch.setattr(browser_tool, "BROWSER_SESSION_INACTIVITY_TIMEOUT", 60)
+        monkeypatch.setenv(bs.SURFACE_ENV, "desktop")
+
+        called: list[str] = []
+        monkeypatch.setattr(browser_tool, "cleanup_browser", lambda task_id: called.append(task_id))
+
+        stale = now - 600  # long past the inactivity timeout
+
+        with browser_tool._cleanup_lock:
+            browser_tool._session_last_activity.clear()
+            browser_tool._session_last_activity[bs.SURFACE_SESSION] = stale
+            browser_tool._session_last_activity["task-1"] = stale
+
+        try:
+            browser_tool._cleanup_inactive_browser_sessions()
+        finally:
+            with browser_tool._cleanup_lock:
+                browser_tool._session_last_activity.clear()
+
+        # The panel's browser stays; the stale agent task is still reaped.
+        assert called == ["task-1"]

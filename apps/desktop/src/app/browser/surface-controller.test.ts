@@ -119,6 +119,7 @@ describe('surface controller', () => {
 
   it('surfaces gateway errors from input without throwing', async () => {
     const errors: string[] = []
+
     const controller = createSurfaceController({
       createWebSocket: () => fakeSocket(),
       onError: message => errors.push(message),
@@ -134,5 +135,33 @@ describe('surface controller', () => {
     await controller.open()
     await expect(controller.input({ kind: 'text', text: 'x' })).resolves.toBeUndefined()
     expect(errors).toContain('boom')
+  })
+})
+
+describe('surface recovery', () => {
+  it('rebuilds the surface and replays the last page when the stream dies', async () => {
+    vi.useFakeTimers()
+
+    const { controller, errors, requests, socket } = makeController()
+
+    try {
+      await controller.open()
+      await controller.act('navigate', { url: 'https://example.com' })
+
+      // The backend reaps the surface: the socket closes on its own.
+      socket.onclose?.()
+
+      await vi.advanceTimersByTimeAsync(1500)
+
+      const surfaceCalls = requests.filter(entry => entry.method === 'browser.surface')
+
+      expect(surfaceCalls).toHaveLength(2)
+      // The recreated surface starts on about:blank, so the page is replayed.
+      expect(requests.at(-1)).toEqual({ method: 'browser.act', params: { action: 'navigate', url: 'https://example.com' } })
+      // The transient error is cleared once the reconnect succeeds.
+      expect(errors.at(-1)).toBe('')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
