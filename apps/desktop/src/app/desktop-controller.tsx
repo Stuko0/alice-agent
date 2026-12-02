@@ -9,7 +9,6 @@ import { isFocusWithin } from '@/lib/keybinds/combo'
 import { $browserOpen } from '@/store/browser'
 import { $activeBrowserTabId, closeBrowserTab } from '@/store/browser-tabs'
 import { $sidebarOpen, setSidebarOpen } from '@/store/layout'
-import { toggleReview } from '@/store/review'
 import { $toolViewMode } from '@/store/tool-view'
 import { useSkinCommand } from '@/themes/use-skin-command'
 
@@ -53,7 +52,7 @@ import { onSessionsChanged } from '../store/session-sync'
 import { clearSessionTodos, setSessionTodos, todoListActive } from '../store/todos'
 import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '../store/updates'
 import { isSecondaryWindow } from '../store/windows'
-import { $workbenchOpen, toggleWorkbench, WORKBENCH_PANE_ID } from '../store/workbench'
+import { $workbenchOpen, $workbenchTab, toggleWorkbench, WORKBENCH_PANE_ID } from '../store/workbench'
 
 import { ChatView } from './chat'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
@@ -971,29 +970,18 @@ export function DesktopController() {
   const spine = useMemo(
     () => (
       <Spine
-        onBrowser={() => {
-          closeOtherStudyDrawers('workbench')
-          toggleWorkbench('browser')
-        }}
         onCatalog={() => {
           const next = !$sidebarOpen.get()
           closeOtherStudyDrawers('sessions')
           setSidebarOpen(next)
         }}
-        onFiles={() => {
-          closeOtherStudyDrawers('workbench')
-          toggleWorkbench('files')
-        }}
         onNewSession={() => startFreshSessionDraft()}
         onProfiles={() => navigate(PROFILES_ROUTE)}
-        onReview={() => {
-          closeOtherStudyDrawers('workbench')
-          toggleReview()
-        }}
         onSettings={openSettings}
-        onTerminal={() => {
+        onWorkbench={() => {
           closeOtherStudyDrawers('workbench')
-          toggleWorkbench('terminal')
+          // Reopens on the tab you last used; clicking again closes the panel.
+          toggleWorkbench($workbenchTab.get())
         }}
       />
     ),

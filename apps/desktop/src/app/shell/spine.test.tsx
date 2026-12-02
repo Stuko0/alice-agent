@@ -13,14 +13,11 @@ function renderSpine() {
   return render(
     <MemoryRouter>
       <Spine
-        onBrowser={vi.fn()}
         onCatalog={vi.fn()}
-        onFiles={vi.fn()}
         onNewSession={vi.fn()}
         onProfiles={vi.fn()}
-        onReview={vi.fn()}
         onSettings={vi.fn()}
-        onTerminal={vi.fn()}
+        onWorkbench={vi.fn()}
       />
     </MemoryRouter>
   )
@@ -73,11 +70,44 @@ describe('spine', () => {
     expect(screen.getByText('Sessions').className).toContain('opacity-0')
   })
 
-  it('badges the browser suit for background pages', () => {
+  it('badges the workbench suit for background pages', () => {
     $browserUnread.set(3)
     renderSpine()
 
-    expect(screen.getByLabelText('3 new browser pages')).toBeTruthy()
+    expect(screen.getByLabelText('3 new page in the Browser tab')).toBeTruthy()
+  })
+
+  it('navigates with two suits only: sessions and workbench', () => {
+    renderSpine()
+
+    // The four rail panes are tabs inside the workbench now, so the rail must
+    // not offer a button per tab any more.
+    expect(screen.getByRole('button', { name: 'Sessions' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Workbench' })).toBeTruthy()
+
+    for (const gone of ['Review', 'Files', 'Terminal', 'Browser']) {
+      expect(screen.queryByRole('button', { name: gone })).toBeNull()
+    }
+  })
+
+  it('toggles the workbench from its suit', () => {
+    const onWorkbench = vi.fn()
+
+    render(
+      <MemoryRouter>
+        <Spine
+          onCatalog={vi.fn()}
+          onNewSession={vi.fn()}
+          onProfiles={vi.fn()}
+          onSettings={vi.fn()}
+          onWorkbench={onWorkbench}
+        />
+      </MemoryRouter>
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Workbench' }))
+
+    expect(onWorkbench).toHaveBeenCalledTimes(1)
   })
 
   it('exposes the application menu on the gear', () => {
