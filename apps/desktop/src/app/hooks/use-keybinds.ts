@@ -149,25 +149,25 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
       toggleSidebarOpen()
     },
     'view.toggleRightSidebar': () => {
-      closeOtherStudyDrawers('files')
+      closeOtherStudyDrawers('workbench')
       toggleFileBrowserOpen()
     },
     'view.toggleReview': () => {
-      closeOtherStudyDrawers('review')
+      closeOtherStudyDrawers('workbench')
       toggleReview()
     },
     'view.showFiles': () => {
-      closeOtherStudyDrawers('files')
+      closeOtherStudyDrawers('workbench')
       showFiles()
     },
     'view.showTerminal': () => {
-      closeOtherStudyDrawers('terminal')
+      closeOtherStudyDrawers('workbench')
       setTerminalTakeover(!$terminalTakeover.get())
     },
     // Create first so the pane's open-effect ensure sees a non-empty set and
     // doesn't also spawn one — net effect is exactly one fresh terminal.
     'view.newTerminal': () => {
-      closeOtherStudyDrawers('terminal')
+      closeOtherStudyDrawers('workbench')
       createTerminal()
       setTerminalTakeover(true)
     },

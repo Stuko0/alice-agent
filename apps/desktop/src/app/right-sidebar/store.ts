@@ -1,49 +1,22 @@
 import { atom, computed } from 'nanostores'
 
 import { startInteraction } from '@/lib/interaction-telemetry'
-import { persistedKey } from '@/lib/persisted-keys'
-import { persistCoalesced, storedBoolean } from '@/lib/storage'
-import { $fileBrowserOpen } from '@/store/layout'
-import { bindPaneGate } from '@/store/panes'
-import { $reviewOpen } from '@/store/review'
+import { $workbenchActiveTab, closeWorkbenchTab, openWorkbench } from '@/store/workbench'
 
-const TAKEOVER_KEY = persistedKey('terminalTakeover')
-const BROWSER_OPEN_KEY = persistedKey('browserTabsOpen')
-
-export const $terminalTakeover = atom(storedBoolean(TAKEOVER_KEY, false))
-export const $browserTabsOpen = atom(storedBoolean(BROWSER_OPEN_KEY, false))
-
-// Coalesced + `listen`: toggling a pane must not do synchronous storage work in
-// the click commit, and subscribing at import rewrote both seeds on boot.
-$terminalTakeover.listen(active => persistCoalesced(TAKEOVER_KEY, String(active)))
-$browserTabsOpen.listen(open => persistCoalesced(BROWSER_OPEN_KEY, String(open)))
-
-// One observable open state per pane (see bindPaneGate).
-bindPaneGate('terminal-sidebar', $terminalTakeover)
-bindPaneGate('browser-tabs', $browserTabsOpen)
+/** Derived: the Terminal tab of the workbench panel is showing. */
+export const $terminalTakeover = computed($workbenchActiveTab, tab => tab === 'terminal')
 
 export const setTerminalTakeover = (active: boolean) => {
   const stopTiming = startInteraction('toggle-terminal')
 
-  $terminalTakeover.set(active)
+  if (active) {
+    openWorkbench('terminal')
+  } else {
+    closeWorkbenchTab('terminal')
+  }
+
   stopTiming({ paint: true })
 }
-
-export const setBrowserTabsOpen = (open: boolean) => {
-  const stopTiming = startInteraction('toggle-browser')
-
-  $browserTabsOpen.set(open)
-  stopTiming({ paint: true })
-}
-
-// The terminal moves to a full-width row once any other rail pane is docked,
-// so the rail never over-subscribes into a sliver. An atom (not a controller
-// derivation) so `<Pane bottomRowAtom>` can follow it without the shell root
-// re-rendering on every toggle.
-export const $terminalAsRow = computed(
-  [$terminalTakeover, $fileBrowserOpen, $reviewOpen, $browserTabsOpen],
-  (takeover, files, review, browser) => takeover && (files || review || browser)
-)
 
 /** A command queued to run in the embedded terminal. The terminal pane flushes
  *  (and clears) it once its session is live, so a value set before the pane

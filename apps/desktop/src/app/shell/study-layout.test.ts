@@ -1,30 +1,28 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import { $terminalTakeover } from '@/app/right-sidebar/store'
-import { $fileBrowserOpen, setSidebarOpen } from '@/store/layout'
+import { setSidebarOpen } from '@/store/layout'
 import { $paneStates } from '@/store/panes'
-import { $reviewOpen } from '@/store/review'
+import { $workbenchOpen, closeWorkbench, openWorkbench } from '@/store/workbench'
 
 import {
   $pinnedDrawers,
   closeOtherStudyDrawers,
   migrateStudyLayoutOnce,
+  openPinnedDrawersOnce,
   reconcileStudyDrawersOnce,
   toggleDrawerPin
 } from './study-layout'
 
-// The Study shell replaces the old multi-pane IDE layout with mutually
-// exclusive drawers. These are the contracts the shell relies on:
-// opening one drawer must not require closing the others by hand, and the
-// one-time migration must not keep re-closing a user's drawers on every boot.
+// The Study shell replaces the old multi-pane IDE layout with two mutually
+// exclusive drawers: the sessions catalogue and the workbench (Review /
+// Terminal / Files / Browser as tabs of one panel).
 
 const MIGRATION_KEY = 'alice-desktop-study-layout-v1'
 
 function reset(): void {
   $pinnedDrawers.set([])
   $paneStates.set({})
-  $reviewOpen.set(false)
-  $terminalTakeover.set(false)
+  closeWorkbench()
   setSidebarOpen(false)
 }
 
@@ -36,31 +34,26 @@ describe('study layout migration', () => {
 
   it('closes the persisted IDE-era drawers once and records the migration', () => {
     setSidebarOpen(true)
-    $reviewOpen.set(true)
-    $terminalTakeover.set(true)
+    openWorkbench('terminal')
 
     migrateStudyLayoutOnce()
 
     expect(window.localStorage.getItem(MIGRATION_KEY)).toBe('1')
     expect($paneStates.get()['chat-sidebar']?.open).toBe(false)
-    expect($paneStates.get()['file-browser']?.open).toBe(false)
-    expect($paneStates.get()['preview']?.open).toBe(false)
-    expect($reviewOpen.get()).toBe(false)
-    expect($terminalTakeover.get()).toBe(false)
+    expect($paneStates.get()['workbench']?.open).toBe(false)
+    expect($workbenchOpen.get()).toBe(false)
   })
 
   it('does not touch drawers after the migration has run', () => {
     window.localStorage.setItem(MIGRATION_KEY, '1')
 
     setSidebarOpen(true)
-    $reviewOpen.set(true)
-    $terminalTakeover.set(true)
+    openWorkbench('terminal')
 
     migrateStudyLayoutOnce()
 
     expect($paneStates.get()['chat-sidebar']?.open).toBe(true)
-    expect($reviewOpen.get()).toBe(true)
-    expect($terminalTakeover.get()).toBe(true)
+    expect($workbenchOpen.get()).toBe(true)
   })
 })
 
@@ -69,50 +62,60 @@ describe('drawer exclusivity', () => {
     reset()
   })
 
-  it('closes every drawer except the one being opened', () => {
+  it('closes the other drawer when the workbench opens', () => {
     setSidebarOpen(true)
-    $reviewOpen.set(true)
-    $terminalTakeover.set(true)
 
-    closeOtherStudyDrawers('files')
+    closeOtherStudyDrawers('workbench')
 
     expect($paneStates.get()['chat-sidebar']?.open).toBe(false)
-    expect($reviewOpen.get()).toBe(false)
-    expect($terminalTakeover.get()).toBe(false)
-    // The kept drawer is untouched — its own handler opens it.
-    expect($fileBrowserOpen.get()).toBe(false)
   })
 
-  it('is a no-op for the drawer it keeps', () => {
-    $reviewOpen.set(true)
+  it('closes the workbench when the catalogue opens', () => {
+    openWorkbench('review')
 
-    closeOtherStudyDrawers('review')
+    closeOtherStudyDrawers('sessions')
 
-    expect($reviewOpen.get()).toBe(true)
+    expect($workbenchOpen.get()).toBe(false)
+  })
+
+  it('never closes the workbench when switching its own tabs', () => {
+    openWorkbench('review')
+
+    closeOtherStudyDrawers('workbench')
+
+    expect($workbenchOpen.get()).toBe(true)
   })
 
   it('keeps pinned drawers docked when another one opens', () => {
-    $reviewOpen.set(true)
+    openWorkbench('review')
     toggleDrawerPin('sessions') // docking also opens the drawer
 
-    closeOtherStudyDrawers('review')
+    closeOtherStudyDrawers('workbench')
 
-    // The pinned catalog survives; the unpinned terminal still closes.
+    // The pinned catalogue survives and the kept workbench stays open.
     expect($paneStates.get()['chat-sidebar']?.open).toBe(true)
-    expect($reviewOpen.get()).toBe(true)
+    expect($workbenchOpen.get()).toBe(true)
   })
 
   it('boot keeps only pinned drawers open', () => {
     setSidebarOpen(true)
-    $reviewOpen.set(true)
-    $terminalTakeover.set(true)
+    openWorkbench('terminal')
     toggleDrawerPin('sessions')
 
     reconcileStudyDrawersOnce()
 
     expect($paneStates.get()['chat-sidebar']?.open).toBe(true)
-    expect($reviewOpen.get()).toBe(false)
-    expect($terminalTakeover.get()).toBe(false)
+    expect($workbenchOpen.get()).toBe(false)
+  })
+
+  it('re-opens a pinned drawer on boot', () => {
+    reset()
+    toggleDrawerPin('workbench')
+    closeWorkbench()
+
+    openPinnedDrawersOnce()
+
+    expect($workbenchOpen.get()).toBe(true)
   })
 
   it('pinning opens the drawer and unpinning keeps it open', () => {
@@ -124,5 +127,16 @@ describe('drawer exclusivity', () => {
     toggleDrawerPin('sessions')
     expect($pinnedDrawers.get()).toEqual([])
     expect($paneStates.get()['chat-sidebar']?.open).toBe(true)
+  })
+
+  it('ignores pinned ids from the four-pane era', () => {
+    openWorkbench('review')
+    $pinnedDrawers.set(['review', 'files'] as never)
+
+    // No drawer named 'review' any more, so nothing is considered pinned and
+    // the workbench closes behind the catalogue instead of docking forever.
+    closeOtherStudyDrawers('sessions')
+
+    expect($workbenchOpen.get()).toBe(false)
   })
 })

@@ -1,6 +1,7 @@
 import { atom } from 'nanostores'
 
 import { $browserOpen } from './browser'
+import { isWorkbenchTabOpen } from './workbench'
 
 /**
  * Tabs of the native browser pane.
@@ -53,7 +54,9 @@ function setTabs(tabs: BrowserTabsState): void {
 }
 
 function badge(): void {
-  if (!$browserOpen.get()) {
+  // Count anything that arrived while the Browser tab wasn't the one on screen —
+  // closed panel or another tab. The agent must never steal the surface.
+  if (!isWorkbenchTabOpen('browser')) {
     $browserUnread.set($browserUnread.get() + 1)
   }
 }
@@ -88,6 +91,10 @@ export function openWebTab(url: string, options: { activate?: boolean; title?: s
 
   if (activate) {
     $activeBrowserTabId.set(tab.id)
+  } else {
+    // Arrived in the background: count it so the tab strip's browser suit shows
+    // there is something new without opening the panel.
+    badge()
   }
 
   return tab.id
@@ -127,6 +134,10 @@ export function openFileTab(
 
   if (activate) {
     $activeBrowserTabId.set(tab.id)
+  } else {
+    // Arrived in the background: count it so the tab strip's browser suit shows
+    // there is something new without opening the panel.
+    badge()
   }
 
   return tab.id

@@ -7,19 +7,12 @@ import { NotificationStack } from '@/components/notifications'
 import { PaneShell } from '@/components/pane-shell'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { useMediaQuery } from '@/hooks/use-media-query'
-import {
-  $fileBrowserOpen,
-  $panesFlipped,
-  $sidebarOpen,
-  FILE_BROWSER_PANE_ID,
-  setSidebarOpen
-} from '@/store/layout'
-import { $paneWidthOverride } from '@/store/panes'
+import { $panesFlipped, $sidebarOpen, setSidebarOpen } from '@/store/layout'
 import { $connection } from '@/store/session'
 import { isSecondaryWindow } from '@/store/windows'
+import { $workbenchOpen } from '@/store/workbench'
 
 import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from '../layout-constants'
-import { $terminalTakeover } from '../right-sidebar/store'
 import { appViewForPath } from '../routes'
 
 import { useWindowControlsOverlayWidth } from './hooks/use-window-controls-overlay-width'
@@ -65,17 +58,14 @@ export function AppShell({
   spine
 }: AppShellProps) {
   const sidebarOpen = useStore($sidebarOpen)
-  const fileBrowserOpen = useStore($fileBrowserOpen)
+  const workbenchOpen = useStore($workbenchOpen)
   const panesFlipped = useStore($panesFlipped)
   // Rail-open state lives here (not in the composition root) so toggling a
   // pane re-renders the shell chrome only. `children` keeps its element
   // identity, so React bails out before touching the chat subtree.
   const currentView = appViewForPath(useLocation().pathname)
   const chatOpen = currentView === 'chat'
-  const terminalTakeover = useStore($terminalTakeover)
-  const terminalPaneOpen = chatOpen && terminalTakeover
   const narrowViewport = useMediaQuery(SIDEBAR_COLLAPSE_MEDIA_QUERY)
-  const fileBrowserWidthOverride = useStore($paneWidthOverride(FILE_BROWSER_PANE_ID))
   const connection = useStore($connection)
   const viewportFullscreen = useSyncExternalStore(subscribeWindowSize, viewportIsFullscreen, () => false)
   const isFullscreen = Boolean(connection?.isFullscreen) || viewportFullscreen
@@ -110,14 +100,11 @@ export function AppShell({
   // hover-reveal overlay (0px track) below the collapse breakpoint, so the edge
   // is uncovered there regardless of their stored open state. A standalone
   // session window renders no sidebar at all, so its edge is always uncovered.
-  const collapsibleLeftPaneOpen = panesFlipped ? fileBrowserOpen : sidebarOpen
-  // The terminal never force-collapses, so when it's the leftmost open pane
-  // (flipped layout) it covers the edge even when narrow. (The preview rail
-  // that used to sit here is now the browser drawer, which lives on the left.)
-  const persistentLeftPaneOpen = panesFlipped && terminalPaneOpen
+  // In the flipped layout the workbench (Review / Terminal / Files / Browser)
+  // is the pane that sits on the left edge instead of the sessions sidebar.
+  const collapsibleLeftPaneOpen = panesFlipped ? workbenchOpen : sidebarOpen
 
-  const leftEdgePaneOpen =
-    !isSecondaryWindow() && ((!narrowViewport && collapsibleLeftPaneOpen) || persistentLeftPaneOpen)
+  const leftEdgePaneOpen = !isSecondaryWindow() && !narrowViewport && collapsibleLeftPaneOpen
 
   // The running head lives above the spine, so its left content always has to
   // clear the native window controls (macOS traffic lights / Windows overlay).

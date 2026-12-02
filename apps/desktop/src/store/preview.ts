@@ -142,7 +142,14 @@ function previewTargetForSource(target: PreviewTarget, source: PreviewRecordSour
  *   assets, modules and fetch keep working.
  * - everything else opens a `file` tab rendered by the rich local previewer.
  */
-export async function openPreviewTarget(target: PreviewTarget): Promise<void> {
+export async function openPreviewTarget(
+  target: PreviewTarget,
+  options: { activate?: boolean } = {}
+): Promise<void> {
+  // `activate: false` is the agent path: the tab exists (and the suit badges a
+  // count), but the panel neither opens nor switches tab. Only a click by the
+  // user opens it.
+  const activate = options.activate !== false
   const label = target.label || target.url
   const filePath = target.kind === 'file' ? previewPathFor(target) : ''
 
@@ -154,8 +161,11 @@ export async function openPreviewTarget(target: PreviewTarget): Promise<void> {
 
       if (server?.url) {
         $previewTabUrl.set(server.url)
-        openWebTab(server.url, { title: label })
-        setBrowserOpen(true)
+        openWebTab(server.url, { activate, title: label })
+
+        if (activate) {
+          setBrowserOpen(true)
+        }
 
         return
       }
@@ -167,15 +177,21 @@ export async function openPreviewTarget(target: PreviewTarget): Promise<void> {
 
   if (target.kind === 'url' || /^https?:\/\//i.test(target.url)) {
     $previewTabUrl.set(target.url)
-    openWebTab(target.url, { title: label })
-    setBrowserOpen(true)
+    openWebTab(target.url, { activate, title: label })
+
+    if (activate) {
+      setBrowserOpen(true)
+    }
 
     return
   }
 
   $previewTabUrl.set(filePath)
-  openFileTab(filePath, { dataUrl: target.dataUrl, title: label })
-  setBrowserOpen(true)
+  openFileTab(filePath, { activate, dataUrl: target.dataUrl, title: label })
+
+  if (activate) {
+    setBrowserOpen(true)
+  }
 }
 
 function isPreviewTarget(value: unknown): value is PreviewTarget {
@@ -334,7 +350,11 @@ export function setSessionPreviewTarget(
   const record = registerSessionPreview(sessionId, target, source, rawTarget)
 
   // Fire-and-forget: HTML artifacts resolve their loopback URL asynchronously.
-  void openPreviewTarget(record?.normalized ?? previewTargetForSource(target, source))
+  // Tool results are the agent's doing: they add a tab in the background, never
+  // opening the panel or switching the tab the user is reading.
+  void openPreviewTarget(record?.normalized ?? previewTargetForSource(target, source), {
+    activate: source !== 'tool-result'
+  })
 
   return record
 }

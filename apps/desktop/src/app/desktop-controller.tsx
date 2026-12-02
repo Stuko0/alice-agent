@@ -3,13 +3,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-import { BrowserPane as NativeBrowserPane } from '@/app/browser'
 import { Pane, PaneMain } from '@/components/pane-shell'
 import { useMediaQuery } from '@/hooks/use-media-query'
 import { isFocusWithin } from '@/lib/keybinds/combo'
-import { $browserOpen, setBrowserOpen } from '@/store/browser'
+import { $browserOpen } from '@/store/browser'
 import { $activeBrowserTabId, closeBrowserTab } from '@/store/browser-tabs'
-import { $sidebarOpen, setSidebarOpen, toggleFileBrowserOpen } from '@/store/layout'
+import { $sidebarOpen, setSidebarOpen } from '@/store/layout'
+import { toggleReview } from '@/store/review'
 import { $toolViewMode } from '@/store/tool-view'
 import { useSkinCommand } from '@/themes/use-skin-command'
 
@@ -22,7 +22,6 @@ import { setCronFocusJobId } from '../store/cron'
 import {
   $panesFlipped,
   $pinnedSessionIds,
-  FILE_BROWSER_MAX_WIDTH,
   FILE_BROWSER_MIN_WIDTH,
   pinSession,
   restoreWorktree,
@@ -31,7 +30,6 @@ import {
 import { respondToApprovalAction } from '../store/native-notifications'
 import { $activeGatewayProfile, $freshSessionRequest, $profileScope, refreshActiveProfile } from '../store/profile'
 import { $startWorkSessionRequest, followActiveSessionCwd, resolveNewSessionCwd } from '../store/projects'
-import { $reviewOpen, REVIEW_PANE_ID, toggleReview } from '../store/review'
 import {
   $activeSessionId,
   $currentCwd,
@@ -55,6 +53,7 @@ import { onSessionsChanged } from '../store/session-sync'
 import { clearSessionTodos, setSessionTodos, todoListActive } from '../store/todos'
 import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '../store/updates'
 import { isSecondaryWindow } from '../store/windows'
+import { $workbenchOpen, toggleWorkbench, WORKBENCH_PANE_ID } from '../store/workbench'
 
 import { ChatView } from './chat'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
@@ -64,11 +63,6 @@ import { useGatewayBoot } from './gateway/hooks/use-gateway-boot'
 import { useGatewayRequest } from './gateway/hooks/use-gateway-request'
 import { useKeybinds } from './hooks/use-keybinds'
 import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from './layout-constants'
-import { RightSidebarPane } from './right-sidebar'
-import { BrowserPane } from './right-sidebar/browser'
-import { ReviewPane } from './right-sidebar/review'
-import { $browserTabsOpen, $terminalAsRow, $terminalTakeover, setTerminalTakeover } from './right-sidebar/store'
-import { TerminalPaneBody } from './right-sidebar/terminal/pane-body'
 import { PersistentTerminal } from './right-sidebar/terminal/persistent'
 import { closeActiveTerminal } from './right-sidebar/terminal/terminals'
 import { CRON_ROUTE, NEW_CHAT_ROUTE, PROFILES_ROUTE, routeSessionId, sessionRoute, SETTINGS_ROUTE } from './routes'
@@ -96,6 +90,7 @@ import type { StatusbarItem } from './shell/statusbar-controls'
 import {
   $pinnedDrawers,
   closeOtherStudyDrawers,
+  isDrawerPinned,
   migrateStudyLayoutOnce,
   openPinnedDrawersOnce,
   reconcileStudyDrawersOnce,
@@ -103,6 +98,7 @@ import {
 } from './shell/study-layout'
 import type { TitlebarTool } from './shell/titlebar-controls'
 import { useGroupRegistry } from './shell/use-group-registry'
+import { WorkbenchPane, WorkbenchTabs } from './workbench'
 
 const AgentsView = lazy(async () => ({ default: (await import('./agents')).AgentsView }))
 const ArtifactsView = lazy(async () => ({ default: (await import('./artifacts')).ArtifactsView }))
@@ -185,7 +181,6 @@ export function DesktopController() {
   // switch (or a compression rotation) falls back to a full hydrate.
   const tailCursorRef = useRef<{ lastId: number; sessionId: string } | null>(null)
   const pinnedDrawers = useStore($pinnedDrawers)
-  const browserOpen = useStore($browserOpen)
 
   const titlebarToolGroups = useGroupRegistry<TitlebarTool>()
   const statusbarItemGroups = useGroupRegistry<StatusbarItem>()
@@ -977,9 +972,8 @@ export function DesktopController() {
     () => (
       <Spine
         onBrowser={() => {
-          const next = !$browserOpen.get()
-          closeOtherStudyDrawers('browser')
-          setBrowserOpen(next)
+          closeOtherStudyDrawers('workbench')
+          toggleWorkbench('browser')
         }}
         onCatalog={() => {
           const next = !$sidebarOpen.get()
@@ -987,19 +981,19 @@ export function DesktopController() {
           setSidebarOpen(next)
         }}
         onFiles={() => {
-          closeOtherStudyDrawers('files')
-          toggleFileBrowserOpen()
+          closeOtherStudyDrawers('workbench')
+          toggleWorkbench('files')
         }}
         onNewSession={() => startFreshSessionDraft()}
         onProfiles={() => navigate(PROFILES_ROUTE)}
         onReview={() => {
-          closeOtherStudyDrawers('review')
+          closeOtherStudyDrawers('workbench')
           toggleReview()
         }}
         onSettings={openSettings}
         onTerminal={() => {
-          closeOtherStudyDrawers('terminal')
-          setTerminalTakeover(!$terminalTakeover.get())
+          closeOtherStudyDrawers('workbench')
+          toggleWorkbench('terminal')
         }}
       />
     ),
@@ -1150,114 +1144,37 @@ export function DesktopController() {
     ]
   )
 
-  const fileBrowserPane = useMemo(
+  // One panel, four tabs. Review, Terminal, Files and Browser used to be four
+  // independent panes with their own toggles, widths and pins; they are tabs of
+  // the same drawer now, so only one surface can ever own the rail.
+  const workbenchPane = useMemo(
     () => (
-    <Pane
-      defaultOpen={false}
-      disabled={!chatOpen}
-      drawer
-      drawerWidth={380}
-      id="file-browser"
-      key="file-browser"
-      maxWidth={FILE_BROWSER_MAX_WIDTH}
-      minWidth={FILE_BROWSER_MIN_WIDTH}
-      onTogglePin={() => toggleDrawerPin('files')}
-      pinned={pinnedDrawers.includes('files')}
-      resizable
-      side="right"
-    >
-      {/* Key on the project (cwd) so switching projects unmounts the old tree and
-          mounts a fresh one straight into its skeleton — no stale-then-blip. */}
-      <RightSidebarPane
-        key={currentCwd || 'no-cwd'}
-        onActivateFile={path => composer.insertContextPathInlineRef(path)}
-        onActivateFolder={path => composer.insertContextPathInlineRef(path, true)}
-      />
-    </Pane>
-  
+      <Pane
+        disabled={!chatOpen}
+        divider
+        drawer
+        drawerActions={<WorkbenchTabs />}
+        drawerWidth={560}
+        id={WORKBENCH_PANE_ID}
+        key="workbench"
+        maxWidth="80vw"
+        minWidth={FILE_BROWSER_MIN_WIDTH}
+        onTogglePin={() => toggleDrawerPin('workbench')}
+        openAtom={$workbenchOpen}
+        pinned={isDrawerPinned('workbench')}
+        resizable
+        side={railSide}
+      >
+        <WorkbenchPane
+          chatOpen={chatOpen}
+          cwd={currentCwd}
+          onActivateFile={path => composer.insertContextPathInlineRef(path)}
+          onActivateFolder={path => composer.insertContextPathInlineRef(path, true)}
+          overlayOpen={overlayOpen}
+        />
+      </Pane>
     ),
-    [chatOpen, narrowViewport, railSide, currentCwd, composer.insertContextPathInlineRef, pinnedDrawers]
-  )
-
-  const reviewPane = useMemo(
-    () => (
-    <Pane
-      defaultOpen
-      // The diff pane only makes sense in a workspace, so force it shut when the
-      // session is detached — "No diffs" then only ever shows inside a project,
-      // never as a second empty panel next to the file browser.
-      // Docked (wide): `reviewOpen` gates it. Narrow: drop `reviewOpen` from the
-      // gate so the pane stays mounted as a collapsed overlay — `toggleReview`
-      // then slides it in/out via the forced-reveal pin, exactly like ⌘B for the
-      // sidebar. Still requires a repo (no diffs to show otherwise).
-      disabled={!chatOpen || !currentCwd.trim()}
-      drawer
-      drawerWidth={390}
-      id={REVIEW_PANE_ID}
-      key="review"
-      maxWidth={FILE_BROWSER_MAX_WIDTH}
-      minWidth={FILE_BROWSER_MIN_WIDTH}
-      onTogglePin={() => toggleDrawerPin('review')}
-      openAtom={$reviewOpen}
-      pinned={pinnedDrawers.includes('review')}
-      resizable
-      // Mobile overlay sits at its min width — compact, doesn't bury the chat.
-      side="right"
-    >
-      <ReviewPane key={currentCwd || 'no-cwd'} />
-    </Pane>
-  
-    ),
-    [chatOpen, currentCwd, pinnedDrawers]
-  )
-
-  const browserPane = useMemo(
-    () => (
-    <Pane
-      defaultOpen
-      id="browser-tabs"
-      key="browser-tabs"
-      maxWidth={FILE_BROWSER_MAX_WIDTH}
-      minWidth={220}
-      openAtom={$browserTabsOpen}
-      resizable
-      side={railSide}
-      width={320}
-    >
-      <BrowserPane />
-    </Pane>
-  
-    ),
-    [railSide]
-  )
-
-  const terminalPane = useMemo(
-    () => (
-    <Pane
-      bottomRowAtom={$terminalAsRow}
-      defaultOpen
-      disabled={!chatOpen}
-      divider
-      drawer
-      drawerWidth={560}
-      height="38vh"
-      id="terminal-sidebar"
-      key="terminal-sidebar"
-      maxHeight="80vh"
-      maxWidth="80vw"
-      minHeight="8rem"
-      minWidth="22vw"
-      onTogglePin={() => toggleDrawerPin('terminal')}
-      openAtom={$terminalTakeover}
-      pinned={pinnedDrawers.includes('terminal')}
-      resizable
-      side="right"
-    >
-      <TerminalPaneBody />
-    </Pane>
-  
-    ),
-    [chatOpen, pinnedDrawers]
+    [chatOpen, composer.insertContextPathInlineRef, currentCwd, overlayOpen, pinnedDrawers, railSide]
   )
 
   return (
@@ -1285,19 +1202,6 @@ export function DesktopController() {
           {sidebar}
         </Pane>
       )}
-      {!isSecondaryWindow() && (
-        <Pane
-          drawer
-          drawerWidth={720}
-          id="browser"
-          maxWidth={1100}
-          minWidth={360}
-          openAtom={$browserOpen}
-          side="left"
-        >
-          <NativeBrowserPane visible={browserOpen && chatOpen && !overlayOpen} />
-        </Pane>
-      )}
       <PaneMain>
         <MainPaneRoutes
           chat={chatView}
@@ -1321,17 +1225,9 @@ export function DesktopController() {
           }}
         />
       </PaneMain>
-      {/*
-        Order within a side maps to column order. Default (rail on the right):
-        main | terminal | file-browser. Flipped (rail on the left): mirror to
-        file-browser | terminal | main so terminal stays adjacent to the chat.
-        The preview rail that used to sit between terminal and file-browser was
-        absorbed by the browser drawer (left side) in Fase 3.
-      */}
-      {panesFlipped ? fileBrowserPane : terminalPane}
-      {browserPane}
-      {reviewPane}
-      {panesFlipped ? terminalPane : fileBrowserPane}
+      {/* One right-hand panel (left in the flipped layout) with the Review,
+          Terminal, Files and Browser tabs. */}
+      {workbenchPane}
     </AppShell>
   )
 }

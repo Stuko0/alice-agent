@@ -45,14 +45,18 @@ describe('composition root (Phase 3)', () => {
     expect(offenders).toEqual([])
   })
 
-  it('passes declarative gates instead of computing pane visibility', () => {
-    expect(source).toContain('openAtom={$reviewOpen}')
-    expect(source).toContain('openAtom={$browserTabsOpen}')
-    expect(source).toContain('openAtom={$terminalTakeover}')
-    // The preview rail was absorbed by the browser drawer (Fase 3): its pane
-    // and gate are gone, the browser's remains.
-    expect(source).not.toContain('PREVIEW_PANE_ID')
-    expect(source).toContain('bottomRowAtom={$terminalAsRow}')
+  it('mounts one workbench pane with a single declarative gate', () => {
+    // Review, Terminal, Files and Browser are tabs of one panel now: one pane,
+    // one gate, one tab strip. Four independent rail panes (and the terminal's
+    // bottom row) are gone for good.
+    expect(source).toContain('openAtom={$workbenchOpen}')
+    expect(source).toContain('drawerActions={<WorkbenchTabs />}')
+    expect(source).toContain('<WorkbenchPane')
+
+    expect(source).not.toContain('id="file-browser"')
+    expect(source).not.toContain('id="terminal-sidebar"')
+    expect(source).not.toContain('id="browser-tabs"')
+    expect(source).not.toContain('bottomRowAtom')
   })
 
   it('delegates the running head, spine and overlays to their own hosts', () => {

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { $paneStates } from '@/store/panes'
-import { $reviewOpen } from '@/store/review'
+import { closeWorkbench, openWorkbench, $workbenchOpen } from '@/store/workbench'
 
 import { MainPaneRoutes } from './main-pane-routes'
 
@@ -24,7 +24,7 @@ function ChatProbe() {
 
 function CompositionRoot() {
   // Stands in for DesktopController's pane subscriptions.
-  const reviewOpen = useStore($reviewOpen)
+  const workbenchOpen = useStore($workbenchOpen)
   const paneStates = useStore($paneStates)
 
   // Stands in for `const chatView = useMemo(() => <ChatView … />, [dataDeps])`.
@@ -32,10 +32,10 @@ function CompositionRoot() {
 
   return (
     <>
-      <button onClick={() => $reviewOpen.set(!reviewOpen)} type="button">
+      <button onClick={() => (workbenchOpen ? closeWorkbench() : openWorkbench('review'))} type="button">
         toggle-review
       </button>
-      <span data-testid="pane-state">{paneStates.review?.open ? 'open' : 'closed'}</span>
+      <span data-testid="pane-state">{paneStates.workbench?.open ? 'open' : 'closed'}</span>
       <MainPaneRoutes
         chat={chatView}
         chatVisible
@@ -52,13 +52,13 @@ function CompositionRoot() {
 describe('render scope (P1.1)', () => {
   beforeEach(() => {
     chat.renders = 0
-    $reviewOpen.set(false)
+    closeWorkbench()
     $paneStates.set({})
   })
 
   afterEach(() => {
     cleanup()
-    $reviewOpen.set(false)
+    closeWorkbench()
   })
 
   it('a pane atom toggle re-renders the shell but not the chat subtree', () => {
@@ -72,7 +72,7 @@ describe('render scope (P1.1)', () => {
     expect(screen.getByTestId('pane-state').textContent).toBe('closed')
 
     act(() => {
-      $reviewOpen.set(true)
+      openWorkbench('review')
     })
 
     // The shell observed the change…

@@ -26,10 +26,15 @@ export const PERSISTED_KEYS = {
   // Retired: the preview rail became browser tabs (Fase 3). Kept registered so
   // "clear UI state" still purges profiles that predate the migration.
   rightRailActiveTab: { key: 'alice.desktop.rightRailActiveTab', version: 1 },
+  // The four rail panes became tabs of one workbench panel; the old per-pane
+  // gates are retired but stay registered so "clear UI state" purges them.
+  workbenchOpen: { key: 'alice.desktop.workbenchOpen.v1', version: 1 },
+  workbenchTab: { key: 'alice.desktop.workbenchTab.v1', version: 1 },
   terminalTakeover: { key: 'alice.desktop.terminalTakeover', version: 1 },
   browserTabsOpen: { key: 'alice.desktop.browserTabsOpen', version: 1 },
 
   // ── Review pane ───────────────────────────────────────────────────────────
+  // Retired: the review open state is `workbenchOpen` + `workbenchTab`.
   reviewOpen: { key: 'alice.desktop.reviewOpen', version: 1 },
   reviewCommitDefault: { key: 'alice.desktop.reviewCommitDefault', version: 1 },
   reviewTreeMode: { key: 'alice.desktop.reviewTreeMode', version: 1 },

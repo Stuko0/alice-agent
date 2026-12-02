@@ -12,8 +12,8 @@ import { Codecs, persistentAtom } from '@/lib/persisted'
 import { persistedKey } from '@/lib/persisted-keys'
 
 import { refreshRepoStatus } from './coding-status'
-import { bindPaneGate } from './panes'
 import { $busy, $currentCwd } from './session'
+import { $workbenchActiveTab, closeWorkbenchTab, openWorkbench, toggleWorkbench, WORKBENCH_PANE_ID } from './workbench'
 import { $workspaceChangeTick } from './workspace-events'
 
 // State for the review pane: the working-tree changed-file list, the selected
@@ -25,11 +25,6 @@ import { $workspaceChangeTick } from './workspace-events'
 // committing, so branch/last-turn scopes are almost always empty here (unlike
 // Codex, which commits per turn). We show the one view that's always populated.
 
-// Must match the review <Pane id> in desktop-controller (the forced-reveal
-// event is addressed by pane id).
-export const REVIEW_PANE_ID = 'review'
-
-const OPEN_KEY = persistedKey('reviewOpen')
 const COMMIT_DEFAULT_KEY = persistedKey('reviewCommitDefault')
 const TREE_MODE_KEY = persistedKey('reviewTreeMode')
 const SELECTED_KEY = persistedKey('reviewSelectedPath')
@@ -37,12 +32,10 @@ const REVIEW_REFRESH_DEBOUNCE_MS = 100
 const REVIEW_LIST_STALE_MS = 3_000
 const SHIP_INFO_STALE_MS = 30_000
 
-// Persisted so the pane stays open across reloads (like the other rail panes).
-export const $reviewOpen = persistentAtom(OPEN_KEY, false, Codecs.bool)
-
-// Mirror the gate into `$paneStates` so `$paneOpen('review')` is truthful and
-// `togglePane('review')` works like every other pane.
-bindPaneGate(REVIEW_PANE_ID, $reviewOpen)
+// Derived: the review tab of the workbench panel is showing. Reads stay
+// unchanged for the spine suit, the statusbar and the layout; writes go
+// through the workbench store.
+export const $reviewOpen = computed($workbenchActiveTab, tab => tab === 'review')
 
 // The split-button's remembered default action ('commit' | 'commitPush').
 export type CommitAction = 'commit' | 'commitPush'
@@ -331,7 +324,7 @@ function refreshShipInfoIfStale(): void {
 
 /** Dispatch the forced-reveal pin so a `forceCollapsed` (narrow) pane slides in. */
 export function revealReviewPane(): void {
-  window.dispatchEvent(new CustomEvent(PANE_TOGGLE_REVEAL_EVENT, { detail: { id: REVIEW_PANE_ID } }))
+  window.dispatchEvent(new CustomEvent(PANE_TOGGLE_REVEAL_EVENT, { detail: { id: WORKBENCH_PANE_ID } }))
 }
 
 export function openReview(): void {
@@ -347,7 +340,7 @@ export function openReview(): void {
 
   const wasOpen = $reviewOpen.get()
 
-  $reviewOpen.set(true)
+  openWorkbench('review')
   // Required in narrow windows: the pane is force-collapsed there, so setting
   // the store alone changes nothing visible (the "click does nothing" report).
   revealReviewPane()
@@ -368,7 +361,7 @@ export function openReview(): void {
 }
 
 export function closeReview(): void {
-  $reviewOpen.set(false)
+  closeWorkbenchTab('review')
   clearReviewSelection()
 }
 
@@ -381,16 +374,12 @@ export function toggleReview(): void {
       openReview()
     }
 
-    window.dispatchEvent(new CustomEvent(PANE_TOGGLE_REVEAL_EVENT, { detail: { id: REVIEW_PANE_ID } }))
+    window.dispatchEvent(new CustomEvent(PANE_TOGGLE_REVEAL_EVENT, { detail: { id: WORKBENCH_PANE_ID } }))
 
     return
   }
 
-  if ($reviewOpen.get()) {
-    closeReview()
-  } else {
-    openReview()
-  }
+  toggleWorkbench('review')
 }
 
 // ── Mutations ────────────────────────────────────────────────────────────────

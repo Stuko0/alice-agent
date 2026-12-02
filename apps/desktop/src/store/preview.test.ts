@@ -4,7 +4,7 @@ import * as desktopFs from '@/lib/desktop-fs'
 import { flushCoalescedPersistence } from '@/lib/storage'
 
 import { $browserOpen, setBrowserOpen } from './browser'
-import { $browserTabs, clearBrowserTabs, closeBrowserTab, openWebTab } from './browser-tabs'
+import { $browserTabs, $browserUnread, clearBrowserTabs, closeBrowserTab, openWebTab } from './browser-tabs'
 import {
   $previewTabOpen,
   $previewTabUrl,
@@ -50,6 +50,7 @@ describe('preview store', () => {
   beforeEach(() => {
     setBrowserOpen(false)
     clearBrowserTabs()
+    $browserUnread.set(0)
     $previewTabUrl.set(null)
     $activeSessionId.set('session-1')
     $selectedStoredSessionId.set(null)
@@ -162,6 +163,23 @@ describe('preview store', () => {
 
     expect($sessionPreviewRegistry.get()['session-1']).toHaveLength(1)
     expect(getSessionPreviewRecord('session-1')?.normalized.url).toBe('file:///work/second.html')
+  })
+
+  it('keeps an agent-generated preview silent: tab + badge, no takeover', async () => {
+    // The agent's tool results must never open the panel or steal the tab the
+    // user is reading — they only add a tab and bump the suit's counter.
+    await setSessionPreviewTarget('session-1', codeTarget('/work/agent-notes.md'), 'tool-result')
+    await vi.waitFor(() => expect($browserTabs.get()).toHaveLength(1))
+
+    expect($browserOpen.get()).toBe(false)
+    expect($browserUnread.get()).toBe(1)
+  })
+
+  it('opens the panel for a preview the user asked for', async () => {
+    await setSessionPreviewTarget('session-1', codeTarget('/work/notes.md'), 'file-browser')
+
+    expect($browserOpen.get()).toBe(true)
+    expect($browserUnread.get()).toBe(0)
   })
 
   it('does not take over an existing web tab', async () => {

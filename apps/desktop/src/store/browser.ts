@@ -6,7 +6,9 @@
  * and what tells the native view when to show itself.
  */
 
-import { atom } from 'nanostores'
+import { atom, computed } from 'nanostores'
+
+import { $workbenchActiveTab, closeWorkbenchTab, openWorkbench, toggleWorkbench } from './workbench'
 
 export interface BrowserConsoleError {
   level: string
@@ -53,7 +55,9 @@ export const EMPTY_BROWSER_STATE: BrowserState = {
 }
 
 export const $browserState = atom<BrowserState>(EMPTY_BROWSER_STATE)
-export const $browserOpen = atom(false)
+
+/** Derived: the Browser tab of the workbench panel is showing. */
+export const $browserOpen = computed($workbenchActiveTab, tab => tab === 'browser')
 
 /** URL painted in the chrome (input value, not necessarily loaded). */
 export const $browserInput = atom('')
@@ -67,9 +71,15 @@ export function setBrowserState(next: Partial<BrowserState>): void {
 }
 
 export function setBrowserOpen(open: boolean): void {
-  $browserOpen.set(open)
+  if (open) {
+    openWorkbench('browser')
+
+    return
+  }
+
+  closeWorkbenchTab('browser')
 }
 
 export function toggleBrowser(): void {
-  $browserOpen.set(!$browserOpen.get())
+  toggleWorkbench('browser')
 }

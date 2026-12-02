@@ -21,15 +21,10 @@ vi.mock('@/lib/desktop-git', () => ({
   })
 }))
 
-const {
-  $reviewFiles,
-  $reviewOpen,
-  REVIEW_PANE_ID,
-  closeReview,
-  openReview,
-  refreshReview,
-  wireReview
-} = await import('./review')
+const { $reviewFiles, $reviewOpen, closeReview, openReview, refreshReview, wireReview } =
+  await import('./review')
+
+const { closeWorkbench, openWorkbench, WORKBENCH_PANE_ID } = await import('./workbench')
 
 describe('review pane toggling', () => {
   let reveals: CustomEvent<{ id: string }>[] = []
@@ -44,7 +39,7 @@ describe('review pane toggling', () => {
     vi.clearAllMocks()
     reveals = []
     window.addEventListener(PANE_TOGGLE_REVEAL_EVENT, onReveal)
-    $reviewOpen.set(false)
+    closeWorkbench()
     $reviewFiles.set([])
     $currentCwd.set('/work/repo')
   })
@@ -52,7 +47,7 @@ describe('review pane toggling', () => {
   afterEach(() => {
     window.removeEventListener(PANE_TOGGLE_REVEAL_EVENT, onReveal)
     $busy.set(false)
-    $reviewOpen.set(false)
+    closeWorkbench()
     $currentCwd.set('')
   })
 
@@ -60,7 +55,7 @@ describe('review pane toggling', () => {
     openReview()
 
     expect($reviewOpen.get()).toBe(true)
-    expect(reveals.map(event => event.detail.id)).toEqual([REVIEW_PANE_ID])
+    expect(reveals.map(event => event.detail.id)).toEqual([WORKBENCH_PANE_ID])
 
     await vi.waitFor(() => expect(git.list).toHaveBeenCalledTimes(1))
     expect(git.shipInfo).toHaveBeenCalledTimes(1)
@@ -105,7 +100,7 @@ describe('review pane toggling', () => {
   })
 
   it('defers the cwd-triggered refresh while a switch is in flight', async () => {
-    $reviewOpen.set(true)
+    openWorkbench('review')
     $busy.set(true)
 
     const before = git.list.mock.calls.length
@@ -122,7 +117,7 @@ describe('review pane toggling', () => {
   })
 
   it('refreshReview never claims "not a repo" without a workspace', async () => {
-    $reviewOpen.set(true)
+    openWorkbench('review')
     $currentCwd.set('')
 
     await refreshReview()

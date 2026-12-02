@@ -301,6 +301,7 @@ function heightTrackForPane(pane: CollectedPane, states: PaneStoreState) {
 }
 
 const DRAWER_SUITS: Record<string, string> = {
+  workbench: '❖',
   browser: '✦',
   'chat-sidebar': '♠',
   review: '♥',
@@ -310,6 +311,7 @@ const DRAWER_SUITS: Record<string, string> = {
 }
 
 const DRAWER_LABELS: Record<string, string> = {
+  workbench: 'Workbench',
   browser: 'Browser',
   'chat-sidebar': 'Index',
   review: 'Review',
@@ -951,7 +953,7 @@ export function Pane({
       )}
       {pinned ? (
         <div className="flex h-full min-h-0 flex-col">
-          <DrawerHeader id={id} onClose={closeDrawer} onTogglePin={onTogglePin} pinned />
+          <DrawerHeader actions={drawerActions} id={id} onClose={closeDrawer} onTogglePin={onTogglePin} pinned />
           <div className="flex min-h-0 flex-1 flex-col" data-drawer-content="">
             {children}
           </div>

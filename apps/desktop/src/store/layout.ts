@@ -4,6 +4,7 @@ import { Codecs, persistentAtom } from '@/lib/persisted'
 import { arraysEqual, insertUniqueId } from '@/lib/storage'
 
 import { $paneStates, ensurePaneRegistered, forgetPane, setPaneOpen, setPaneWidthOverride, togglePane } from './panes'
+import { $workbenchActiveTab, closeWorkbenchTab, openWorkbench, toggleWorkbench } from './workbench'
 
 export const SIDEBAR_DEFAULT_WIDTH = 237
 export const SIDEBAR_MAX_WIDTH = 360
@@ -39,7 +40,6 @@ export const CHAT_SIDEBAR_PANE_ID = 'chat-sidebar'
 export const FILE_BROWSER_PANE_ID = 'file-browser'
 
 ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: true })
-ensurePaneRegistered(FILE_BROWSER_PANE_ID, { open: false })
 
 // Migration: the right-hand preview rail was absorbed by the browser drawer, so
 // a persisted `preview: {open:true}` (and its tab key) would describe a pane
@@ -57,9 +57,10 @@ export const $sidebarOpen: ReadableAtom<boolean> = computed(
   states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? true
 )
 
+/** Derived: the Files tab of the workbench panel is showing. */
 export const $fileBrowserOpen: ReadableAtom<boolean> = computed(
-  $paneStates,
-  states => states[FILE_BROWSER_PANE_ID]?.open ?? false
+  $workbenchActiveTab,
+  tab => tab === 'files'
 )
 
 
@@ -195,11 +196,17 @@ export function toggleSidebarOpen() {
 }
 
 export function toggleFileBrowserOpen() {
-  togglePane(FILE_BROWSER_PANE_ID)
+  toggleWorkbench('files')
 }
 
 export function setFileBrowserOpen(open: boolean) {
-  setPaneOpen(FILE_BROWSER_PANE_ID, open)
+  if (open) {
+    openWorkbench('files')
+
+    return
+  }
+
+  closeWorkbenchTab('files')
 }
 
 // "Reveal this file in the file-browser tree" — an absolute path the tree
