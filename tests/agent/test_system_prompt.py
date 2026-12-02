@@ -99,3 +99,18 @@ class TestCodingContextBlock:
         monkeypatch.setenv("TERMINAL_CWD", str(tmp_path))
         agent = _make_agent(valid_tool_names=[], platform="cli")
         assert "coding agent" not in _stable_prompt(agent)
+
+
+class TestBrowserPanelGuidance:
+    def test_guidance_present_with_the_browser_toolset(self):
+        stable = _stable_prompt(_make_agent(valid_tool_names=["browser_navigate"]))
+
+        assert "<showing_pages>" in stable
+        # The panel is the place to show a page; the user's own browser is not.
+        assert "browser_navigate" in stable
+        assert "NEVER open the user's own browser" in stable
+
+    def test_guidance_absent_without_browser_tools(self):
+        stable = _stable_prompt(_make_agent(valid_tool_names=["read_file", "terminal"]))
+
+        assert "<showing_pages>" not in stable

@@ -30,6 +30,7 @@ from agent.prompt_builder import (
     DEFAULT_AGENT_IDENTITY,
     GOOGLE_MODEL_OPERATIONAL_GUIDANCE,
     ALICE_AGENT_HELP_GUIDANCE,
+    BROWSER_PANEL_GUIDANCE,
     KANBAN_GUIDANCE,
     MEMORY_GUIDANCE,
     OPENAI_MODEL_EXECUTION_GUIDANCE,
@@ -196,6 +197,10 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) 
 
     # Tool-aware behavioral guidance: only inject when the tools are loaded
     tool_guidance = []
+    if "browser_navigate" in agent.valid_tool_names:
+        # Alice has her own browser panel: showing a page is a tool call, not a
+        # hand-off to the user's system browser.
+        tool_guidance.append(BROWSER_PANEL_GUIDANCE)
     if "memory" in agent.valid_tool_names:
         tool_guidance.append(MEMORY_GUIDANCE)
     if "session_search" in agent.valid_tool_names:

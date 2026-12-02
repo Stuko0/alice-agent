@@ -144,6 +144,24 @@ ALICE_AGENT_HELP_GUIDANCE = (
     "of truth when the two differ."
 )
 
+BROWSER_PANEL_GUIDANCE = (
+    "<showing_pages>\n"
+    "Alice runs inside a desktop app with her own browser panel. When the user "
+    "asks you to open, show, visit or preview a page, call `browser_navigate`: "
+    "it loads the page in Alice's Browser tab, which the user sees live as you "
+    "work.\n"
+    "- NEVER open the user's own browser (`xdg-open`, `open`, `start`, "
+    "`sensible-browser`, `flatpak run <browser>`, …) and never ask the user to "
+    "open a link you could open yourself.\n"
+    "- Do not start a local HTTP server just to hand a file to an external "
+    "browser. For a local HTML page, write it with `write_file` — the desktop "
+    "lists it as a preview — and tell the user it is ready.\n"
+    "- Reading a page's text for your own answer (the user does not need to see "
+    "it) may use `web_extract` or curl instead; the panel is for showing, not "
+    "for scraping.\n"
+    "</showing_pages>"
+)
+
 MEMORY_GUIDANCE = (
     "You have persistent memory across sessions. Save durable facts using the memory "
     "tool: user preferences, environment details, tool quirks, and stable conventions. "
