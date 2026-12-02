@@ -54,6 +54,13 @@ else
   wails build
 fi
 
+# Bundle the task-scoped help docs beside the binary so the in-app Help panel
+# works in packaged installs (python_manager.go points ALICE_DOCS_ROOT here).
+echo "=== Bundling help docs ==="
+rm -rf build/bin/resources/docs
+mkdir -p build/bin/resources/docs
+cp -R ../../website/docs/. build/bin/resources/docs/
+
 # Bundle a self-contained Python backend beside the binary (resources/python)
 # so the desktop does not depend on a system venv. Takes minutes (PyPI pull);
 # skip when the env var is set or when uv is absent.

@@ -10,6 +10,9 @@ export interface HelpTopic {
   id: string
   title: string
   description: string
+  /** Public docs page for this topic (used when the markdown isn't bundled).
+   *  Optional: older/remote backends don't send it. */
+  doc_url?: string
 }
 
 export interface HelpTaskContent extends HelpTopic {

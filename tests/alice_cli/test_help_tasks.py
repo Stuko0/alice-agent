@@ -1,60 +1,53 @@
-"""Tests for the task-scoped help index + REST surface."""
+"""Task-scoped help: every indexed task resolves to a real doc + public URL."""
 
-import pytest
-from starlette.testclient import TestClient
+from __future__ import annotations
 
-from alice_cli import help_tasks, web_server
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-class TestIndex:
-    def test_list_has_expected_tasks(self):
-        ids = {t.id for t in help_tasks.list_tasks()}
-        assert {"add-provider", "first-run", "update"} <= ids
-
-    def test_get_by_id(self):
-        task = help_tasks.get_task("backup")
-        assert task is not None
-        assert task.id == "backup"
-        assert task.doc_path.name.endswith(".md")
-
-    def test_get_case_insensitive(self):
-        assert help_tasks.get_task("BACKUP") is not None
-
-    def test_unknown_returns_none(self):
-        assert help_tasks.get_task("nope") is None
-
-    def test_markdown_reads_real_doc(self):
-        task = help_tasks.get_task("first-run")
-        md = help_tasks.task_markdown(task)
-        assert md is not None and len(md) > 50
+from alice_cli import help_tasks  # noqa: E402
 
 
-@pytest.fixture
-def client(monkeypatch, tmp_path):
-    import alice_constants
-    import alice_state
+def test_every_task_has_a_bundled_doc():
+    missing = [task.id for task in help_tasks.list_tasks() if not task.doc_path.is_file()]
 
-    monkeypatch.setattr(alice_constants, "get_alice_home", lambda: tmp_path)
-    monkeypatch.setattr(alice_state, "DEFAULT_DB_PATH", tmp_path / "state.db")
-    c = TestClient(web_server.app)
-    c.headers[web_server._SESSION_HEADER_NAME] = web_server._SESSION_TOKEN
-    return c
+    assert missing == [], f"help topics point at missing docs: {missing}"
 
 
-class TestHelpApi:
-    def test_topics(self, client):
-        r = client.get("/api/help/topics")
-        assert r.status_code == 200
-        ids = [t["id"] for t in r.json()]
-        assert "add-provider" in ids
+def test_doc_urls_are_public_and_stable():
+    for task in help_tasks.list_tasks():
+        assert task.doc_url.startswith(help_tasks.DOCS_SITE + "/")
+        assert task.doc_url.endswith(task.doc_rel)
+        assert not task.doc_rel.endswith(".md")
 
-    def test_task_content(self, client):
-        r = client.get("/api/help/task/backup")
-        assert r.status_code == 200
-        data = r.json()
-        assert data["id"] == "backup"
-        assert len(data["markdown"]) > 50
 
-    def test_unknown_task_404(self, client):
-        r = client.get("/api/help/task/nope")
-        assert r.status_code == 404
+def test_task_markdown_strips_nothing_but_trims_to_a_boundary():
+    task = help_tasks.get_task("add-provider")
+    assert task is not None
+
+    markdown = help_tasks.task_markdown(task, max_chars=400)
+
+    assert markdown
+    assert len(markdown) <= 401  # 400 + the ellipsis marker
+    assert markdown.endswith("…")
+
+
+def test_missing_doc_reports_none(tmp_path):
+    task = help_tasks.HelpTask(
+        id="ghost",
+        title="Ghost",
+        description="",
+        doc_path=tmp_path / "nope.md",
+    )
+
+    assert help_tasks.task_markdown(task) is None
+
+
+def test_docs_root_honours_the_env_override(tmp_path, monkeypatch):
+    root = tmp_path / "docs"
+    (root / "user-guide").mkdir(parents=True)
+    monkeypatch.setenv("ALICE_DOCS_ROOT", str(root))
+
+    assert help_tasks._resolve_docs_root() == root

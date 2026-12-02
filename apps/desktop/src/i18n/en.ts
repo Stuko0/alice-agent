@@ -1930,6 +1930,17 @@ export const en: Translations = {
     notConfigured: count => `${count} provider(s) not configured — use “Add provider”.`
   },
 
+  help: {
+    title: 'Help',
+    intro: 'Short, task-scoped answers. Pick a topic on the left.',
+    search: 'Search help…',
+    loading: 'Loading…',
+    empty: 'No topics match.',
+    offlineTitle: 'Read this topic on the docs site',
+    offlineDesc: 'This build did not bundle the markdown, but the published page covers the same steps.',
+    openDocs: 'Open documentation'
+  },
+
   modelVisibility: {
     title: 'Models',
     search: 'Search models',

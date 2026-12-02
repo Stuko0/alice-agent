@@ -3390,7 +3390,10 @@ async def api_help_topics(request: Request) -> list[dict]:
     _require_token(request)
     from alice_cli.help_tasks import list_tasks
 
-    return [{"id": t.id, "title": t.title, "description": t.description} for t in list_tasks()]
+    return [
+        {"id": t.id, "title": t.title, "description": t.description, "doc_url": t.doc_url}
+        for t in list_tasks()
+    ]
 
 
 @app.get("/api/help/task/{task_id}")
@@ -3403,7 +3406,14 @@ async def api_help_task(task_id: str, request: Request) -> dict:
     if task is None:
         raise HTTPException(status_code=404, detail=f"help task '{task_id}' not found")
     md = task_markdown(task)
-    return {"id": task.id, "title": task.title, "markdown": md or "", "doc_available": md is not None}
+    return {
+        "id": task.id,
+        "title": task.title,
+        "description": task.description,
+        "markdown": md or "",
+        "doc_available": md is not None,
+        "doc_url": task.doc_url,
+    }
 
 
 async def _migration_body(request: Request) -> dict:

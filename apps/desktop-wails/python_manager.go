@@ -805,6 +805,13 @@ func cmdEnvForBackendWithDist(pm *PythonManager, projectRoot string, backendEnv 
 		delete(envMap, "ALICE_WEB_DIST")
 	}
 	envMap["ALICE_DASHBOARD_SESSION_TOKEN"] = pm.sessionToken
+	// Help panel docs shipped beside the binary (build.sh copies website/docs).
+	if exe, err := osExecutable(); err == nil {
+		docs := filepath.Join(filepath.Dir(exe), "resources", "docs")
+		if info, statErr := os.Stat(docs); statErr == nil && info.IsDir() {
+			envMap["ALICE_DOCS_ROOT"] = docs
+		}
+	}
 	envMap["PYTHONUNBUFFERED"] = "1"
 	envMap["PYTHONDONTWRITEBYTECODE"] = "1"
 

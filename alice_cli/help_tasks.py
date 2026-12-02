@@ -7,11 +7,44 @@ this index, so a task added here shows up in both surfaces.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-DOCS_ROOT = Path(__file__).resolve().parents[1] / "website" / "docs"
+# Public docs site — used as the fallback whenever the markdown isn't bundled
+# locally (packaged installs without website/, source-less deployments).
+DOCS_SITE = "https://alice-agent.stuko.dev/docs"
+
+_PACKAGE_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _docs_root_candidates() -> list[Path]:
+    candidates: list[Path] = []
+    override = os.environ.get("ALICE_DOCS_ROOT", "").strip()
+    if override:
+        candidates.append(Path(override).expanduser())
+    candidates.append(_PACKAGE_ROOT / "website" / "docs")
+    # Installed package beside a checkout (pip install . then run from the repo).
+    candidates.append(Path.cwd() / "website" / "docs")
+    # Packaged desktop app: <exe dir>/resources/docs (Wails/Electron bundle).
+    exe = os.environ.get("ALICE_DESKTOP_EXE", "").strip()
+    if exe:
+        candidates.append(Path(exe).expanduser().parent / "resources" / "docs")
+    return candidates
+
+
+def _resolve_docs_root() -> Path:
+    for candidate in _docs_root_candidates():
+        try:
+            if (candidate / "user-guide").is_dir() or (candidate / "index.mdx").is_file():
+                return candidate
+        except OSError:
+            continue
+    return _PACKAGE_ROOT / "website" / "docs"
+
+
+DOCS_ROOT = _resolve_docs_root()
 
 # task id → (title, one-line description, doc file relative to website/docs/)
 _HELP_TASKS: dict[str, tuple[str, str, str]] = {
@@ -33,7 +66,7 @@ _HELP_TASKS: dict[str, tuple[str, str, str]] = {
     "windows": (
         "Windows setup",
         "Run Alice on Windows — native or WSL2.",
-        "getting-started/windows-native.md",
+        "user-guide/windows-native.md",
     ),
     "backup": (
         "Backup and restore",
@@ -80,6 +113,20 @@ class HelpTask:
     description: str
     doc_path: Path
 
+    @property
+    def doc_rel(self) -> str:
+        """Doc path relative to the docs root, POSIX style without ``.md``."""
+        try:
+            rel = self.doc_path.relative_to(DOCS_ROOT).as_posix()
+        except ValueError:
+            rel = self.doc_path.name
+        return rel[:-3] if rel.endswith(".md") else rel
+
+    @property
+    def doc_url(self) -> str:
+        """Public docs URL for this task (works when the file isn't bundled)."""
+        return f"{DOCS_SITE}/{self.doc_rel}"
+
 
 def list_tasks() -> list[HelpTask]:
     """All indexed help tasks, in registration order."""
@@ -104,9 +151,12 @@ def task_markdown(task: HelpTask, max_chars: int = 24_000) -> Optional[str]:
     Returns None when the file is missing — the UI shows a fallback link to
     the docs site instead of a dead panel.
     """
-    if not task.doc_path.exists():
+    try:
+        if not task.doc_path.is_file():
+            return None
+        text = task.doc_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
         return None
-    text = task.doc_path.read_text(encoding="utf-8", errors="replace")
     # Cut to a sane panel size, preferring a heading boundary.
     if len(text) > max_chars:
         text = text[:max_chars]

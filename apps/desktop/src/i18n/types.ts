@@ -1585,6 +1585,17 @@ export interface Translations {
     notConfigured: (count: number) => string
   }
 
+  help: {
+    title: string
+    intro: string
+    search: string
+    loading: string
+    empty: string
+    offlineTitle: string
+    offlineDesc: string
+    openDocs: string
+  }
+
   modelVisibility: {
     title: string
     search: string

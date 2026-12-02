@@ -2093,6 +2093,17 @@ export const zh: Translations = {
     notConfigured: count => `还有 ${count} 个提供方未配置 — 使用“添加提供方”。`
   },
 
+  help: {
+    title: '帮助',
+    intro: '按任务整理的简短说明。从左侧选择一个主题。',
+    search: '搜索帮助…',
+    loading: '正在加载…',
+    empty: '没有匹配的主题。',
+    offlineTitle: '在文档网站阅读此主题',
+    offlineDesc: '此构建未打包 markdown，但已发布的页面包含相同步骤。',
+    openDocs: '打开文档'
+  },
+
   modelVisibility: {
     title: '模型',
     search: '搜索模型',
