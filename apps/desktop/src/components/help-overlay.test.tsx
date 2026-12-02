@@ -18,7 +18,8 @@ import { HelpOverlay, resetHelpCacheForTests } from './help-overlay'
 
 const TOPICS = [
   { id: 'alpha', title: 'Alpha topic', description: 'First', doc_url: 'https://docs/alpha' },
-  { id: 'beta', title: 'Beta topic', description: 'Second', doc_url: 'https://docs/beta' }
+  { id: 'beta', title: 'Beta topic', description: 'Second', doc_url: 'https://docs/beta' },
+  { id: 'gamma', title: 'Gamma topic', description: 'Third', doc_url: 'https://docs/gamma' }
 ]
 
 function content(id: string, available = true) {
@@ -75,6 +76,32 @@ describe('HelpOverlay', () => {
 
     fireEvent.click(screen.getByText('Open documentation'))
     expect(openExternalLink).toHaveBeenCalledWith('https://docs/alpha')
+  })
+
+  it('renders the selected topic even when responses arrive out of order', async () => {
+    // Alpha is slow; Beta/Gamma answer first. A late Alpha response must not
+    // replace the page under a different title.
+    getHelpTask.mockImplementation(
+      (id: string) =>
+        new Promise(resolve => setTimeout(() => resolve(content(id)), id === 'alpha' ? 90 : 10))
+    )
+
+    render(<HelpOverlay onClose={() => {}} open />)
+
+    const rail = within(screen.getByRole('complementary'))
+
+    await rail.findByText('Beta topic')
+
+    fireEvent.click(rail.getByText('Beta topic'))
+    fireEvent.click(rail.getByText('Gamma topic'))
+
+    expect(await screen.findByText('gamma heading')).toBeTruthy()
+
+    // Alpha's slow response lands now — the article must still be Gamma's.
+    await new Promise(resolve => setTimeout(resolve, 140))
+
+    expect(screen.getByText('gamma heading')).toBeTruthy()
+    expect(screen.queryByText('alpha heading')).toBeNull()
   })
 
   it('filters topics with the search box', async () => {

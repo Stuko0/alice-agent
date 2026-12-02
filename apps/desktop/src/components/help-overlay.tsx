@@ -120,11 +120,24 @@ export function HelpOverlay({
   const copy = t.help
   const [topics, setTopics] = useState<HelpTopic[]>([])
   const [selected, setSelected] = useState<string | null>(null)
-  const [content, setContent] = useState<HelpTaskContent | null>(null)
-  const [loading, setLoading] = useState(false)
+  // Content is keyed by topic id — a late response can never overwrite the
+  // page the user is looking at, and the article is always the one whose title
+  // is in the header.
+  const [contentById, setContentById] = useState<Record<string, HelpTaskContent>>({})
+  const [failedById, setFailedById] = useState<Record<string, boolean>>({})
   const [query, setQuery] = useState('')
+  const articleRef = useRef<HTMLDivElement | null>(null)
 
-  const requestSeq = useRef(0)
+  // A new topic always starts at the top of its own page. Without this the
+  // scroll offset carried over from the previous (much longer) doc, so the
+  // second page opened mid-article and looked unchanged.
+  useEffect(() => {
+    const element = articleRef.current
+
+    if (element) {
+      element.scrollTop = 0
+    }
+  }, [selected])
 
   useEffect(() => {
     if (!open) {
@@ -153,30 +166,31 @@ export function HelpOverlay({
       return
     }
 
-    const requestId = ++requestSeq.current
-    const cached = TOPIC_CACHE.get(selected)
+    const id = selected
+    const cached = TOPIC_CACHE.get(id)
 
     if (cached) {
-      setContent(cached)
-      setLoading(false)
+      setContentById(current => (current[id] === cached ? current : { ...current, [id]: cached }))
 
       return
     }
 
-    setLoading(true)
-
-    void loadTask(selected)
+    void loadTask(id)
       .then(next => {
-        if (requestSeq.current === requestId) {
-          setContent(next)
-          setLoading(false)
-        }
+        setContentById(current => ({ ...current, [id]: next }))
+        setFailedById(current => {
+          if (!current[id]) {
+            return current
+          }
+
+          const nextFailed = { ...current }
+          delete nextFailed[id]
+
+          return nextFailed
+        })
       })
       .catch(() => {
-        if (requestSeq.current === requestId) {
-          setContent(null)
-          setLoading(false)
-        }
+        setFailedById(current => (current[id] ? current : { ...current, [id]: true }))
       })
   }, [selected])
 
@@ -193,6 +207,8 @@ export function HelpOverlay({
   }, [topics, query])
 
   const topic = topics.find(entry => entry.id === selected) ?? null
+  const content = selected ? contentById[selected] ?? null : null
+  const loading = !!selected && !content && !failedById[selected]
 
   if (!open) {
     return null
@@ -261,7 +277,7 @@ export function HelpOverlay({
             </p>
           </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto pr-2 pb-9">
+          <div className="min-h-0 flex-1 overflow-y-auto pr-2 pb-9" ref={articleRef}>
             {!selected && !loading ? (
               <p className="text-sm text-(--ui-text-tertiary)">{copy.intro}</p>
             ) : loading ? (
@@ -270,7 +286,9 @@ export function HelpOverlay({
                 {copy.loading}
               </div>
             ) : content?.doc_available ? (
-              <MarkdownDoc markdown={content.markdown} />
+              // Keyed by topic: React remounts the article on every switch, so
+              // a cached subtree can never keep showing the previous page.
+              <MarkdownDoc key={selected ?? 'none'} markdown={content.markdown} />
             ) : (
               <div className="max-w-xl rounded-md border border-(--ui-stroke-tertiary) bg-(--ui-bg-quinary) p-4">
                 <div className="text-sm font-medium text-foreground">{copy.offlineTitle}</div>

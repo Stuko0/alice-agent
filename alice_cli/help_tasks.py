@@ -57,7 +57,7 @@ _HELP_TASKS: dict[str, tuple[str, str, str]] = {
     "custom-provider": (
         "Add a custom provider (any OpenAI-compatible endpoint)",
         "Register an endpoint manually — Together, Groq, local Ollama, …",
-        "user-guide/configuring-models.md",
+        "integrations/providers.md",
     ),
     "first-run": (
         "First run / quick setup",
@@ -106,6 +106,13 @@ _HELP_TASKS: dict[str, tuple[str, str, str]] = {
     ),
 }
 
+# Some topics share a page with another topic. Scoping them to the section that
+# actually answers the question keeps two entries from rendering byte-identical
+# markdown (which reads as "the panel didn't change").
+_HELP_SECTIONS: dict[str, str] = {
+    "custom-provider": "Custom & Self-Hosted LLM Providers",
+}
+
 
 @dataclass(frozen=True)
 class HelpTask:
@@ -113,6 +120,9 @@ class HelpTask:
     title: str
     description: str
     doc_path: Path
+    # Optional heading (without ``#``) to start the excerpt at. The slice runs
+    # to the next heading of the same or a shallower level.
+    section: Optional[str] = None
 
     @property
     def doc_rel(self) -> str:
@@ -132,7 +142,13 @@ class HelpTask:
 def list_tasks() -> list[HelpTask]:
     """All indexed help tasks, in registration order."""
     return [
-        HelpTask(id=tid, title=title, description=desc, doc_path=DOCS_ROOT / rel)
+        HelpTask(
+            id=tid,
+            title=title,
+            description=desc,
+            doc_path=DOCS_ROOT / rel,
+            section=_HELP_SECTIONS.get(tid),
+        )
         for tid, (title, desc, rel) in _HELP_TASKS.items()
     ]
 
@@ -146,13 +162,60 @@ def get_task(task_id: str) -> Optional[HelpTask]:
     return None
 
 
+def _slice_section(text: str, heading: str) -> str:
+    """Return the section under ``heading``, up to the next sibling heading.
+
+    Matching is a case-insensitive prefix on the heading text so the index can
+    stay readable. A heading that isn't found returns the whole document —
+    a stale index degrades to "show the page", never to an empty panel.
+    """
+    lines = text.splitlines()
+    level: Optional[int] = None
+    start: Optional[int] = None
+    wanted = heading.strip().lower()
+    in_fence = False
+
+    for index, line in enumerate(lines):
+        stripped = line.lstrip()
+
+        # A ``# comment`` inside a fenced block is not a heading — without this
+        # the excerpt stops at the first shell comment in its own code sample.
+        if stripped.startswith("```") or stripped.startswith("~~~"):
+            in_fence = not in_fence
+            continue
+
+        if in_fence or not stripped.startswith("#"):
+            continue
+
+        hashes = len(stripped) - len(stripped.lstrip("#"))
+        title = stripped[hashes:].strip().lower()
+
+        if start is None:
+            if title.startswith(wanted):
+                start = index
+                level = hashes
+            continue
+
+        if hashes <= (level or 1):
+            return "\n".join(lines[start:index]).rstrip() + "\n"
+
+    if start is None:
+        return text
+
+    return "\n".join(lines[start:]).rstrip() + "\n"
+
+
 @lru_cache(maxsize=64)
-def _read_markdown(path_str: str, mtime_ns: int, max_chars: int) -> Optional[str]:
-    """Cached (path, mtime) read — the Help panel revisits the same pages."""
+def _read_markdown(
+    path_str: str, mtime_ns: int, max_chars: int, section: str
+) -> Optional[str]:
+    """Cached (path, mtime, section) read — the Help panel revisits pages."""
     try:
         text = Path(path_str).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
+    if section:
+        text = _slice_section(text, section)
     if len(text) > max_chars:
         text = text[:max_chars]
         last_newline = text.rfind("\n")
@@ -175,4 +238,6 @@ def task_markdown(task: HelpTask, max_chars: int = 24_000) -> Optional[str]:
         return None
     if not task.doc_path.is_file():
         return None
-    return _read_markdown(str(task.doc_path), stat.st_mtime_ns, int(max_chars))
+    return _read_markdown(
+        str(task.doc_path), stat.st_mtime_ns, int(max_chars), task.section or ""
+    )
