@@ -25,8 +25,6 @@ const SPECIAL_KEYS = new Set([
 export interface SurfaceBrowserViewProps {
   /** Filled by this component so the pane's chrome can drive the surface. */
   controllerRef: React.MutableRefObject<SurfaceController | null>
-  /** Initial page (the active tab's URL); agent navigation overrides it later. */
-  initialUrl?: string
   onReady?: (ready: boolean) => void
   onTitle?: (title: string) => void
   /** Called with the surface's URL/title as the stream reports them. */
@@ -45,7 +43,6 @@ export interface SurfaceBrowserViewProps {
  */
 export function SurfaceBrowserView({
   controllerRef,
-  initialUrl = '',
   onReady,
   onTitle,
   onUnavailable,
@@ -86,6 +83,7 @@ export function SurfaceBrowserView({
 
           canvas.getContext('2d')?.drawImage(image, 0, 0)
         }
+
         image.src = `data:image/jpeg;base64,${base64}`
       },
       onStatus: status => {
@@ -117,9 +115,6 @@ export function SurfaceBrowserView({
         setError('')
         onReady?.(true)
 
-        if (initialUrl) {
-          void controller.act('navigate', { url: initialUrl })
-        }
       })
       .catch((err: unknown) => {
         if (cancelled) {
@@ -154,6 +149,7 @@ export function SurfaceBrowserView({
     }
 
     let timer = 0
+
     const sync = () => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {

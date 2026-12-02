@@ -12310,13 +12310,17 @@ def _(rid, params: dict) -> dict:
 @method("browser.act")
 def _(rid, params: dict) -> dict:
     """Panel chrome actions (navigate/back/forward/reload/zoom/tabs)."""
-    action = str((params or {}).get("action") or "").strip()
+    args = dict(params or {})
+    # `action` names the parameter too: splatting it back as a keyword raised
+    # "surface_act() got multiple values for argument 'action'", so every panel
+    # navigation (the address bar, tab activation) silently failed.
+    action = str(args.pop("action", "") or "").strip()
     if not action:
         return _err(rid, 4027, "browser.act requires 'action'")
     try:
         from tools.browser_surface import surface_act
 
-        result = surface_act(action, **(params or {}))
+        result = surface_act(action, **args)
     except Exception as exc:  # noqa: BLE001
         return _err(rid, 4028, f"browser act failed: {exc}")
     if not result.get("success"):

@@ -22,9 +22,11 @@ import {
   openFileTab,
   openWebTab,
   updateBrowserTabTitle,
-  updateBrowserTabUrl
+  updateBrowserTabUrl,
+  upsertBrowserTab
 } from '@/store/browser-tabs'
 import { $gatewayState } from '@/store/session'
+import { openWorkbench } from '@/store/workbench'
 
 import { FileTabView } from './file-tab'
 import { type SurfaceController } from './surface-controller'
@@ -273,6 +275,9 @@ export function BrowserPane({ visible }: { visible: boolean }) {
   // a tab) must load its URL explicitly — otherwise the address bar shows the
   // page while the canvas still paints the previous one.
   const lastSurfaceNavigationRef = useRef('')
+  // Last URL the engine itself reported. Everything else (tab activation, an
+  // agent tool call) is a URL we still have to load into it.
+  const lastReportedUrlRef = useRef('')
   useEffect(() => {
     if (!useSurface || !surfaceReady || !active || active.kind !== 'web') {
       return
@@ -565,33 +570,48 @@ export function BrowserPane({ visible }: { visible: boolean }) {
         ) : useSurface ? (
           <SurfaceBrowserView
             controllerRef={surfaceRef}
-            initialUrl={active?.url || ''}
-            onReady={ready => {
-              setSurfaceReady(ready)
-
-              // The view navigates to `initialUrl` itself on open; remember it
-              // so the tab-change effect below doesn't reload the same page.
-              if (ready && active?.url) {
-                lastSurfaceNavigationRef.current = normalizeDraft(active.url)
-              }
-            }}
+            onReady={setSurfaceReady}
             onTitle={title => active && updateBrowserTabTitle(active.id, title)}
             onUnavailable={() => {
               setSurfaceEnabled(false)
               setSurfaceReady(false)
             }}
             onUrl={(url, title) => {
-              if (!active) {
+              const clean = url && url !== 'about:blank' ? url : ''
+
+              if (!clean || clean === lastReportedUrlRef.current) {
+                if (title && active) {
+                  updateBrowserTabTitle(active.id, title)
+                }
+
                 return
               }
 
-              if (url && url !== active.url) {
-                updateBrowserTabUrl(active.id, url)
+              lastReportedUrlRef.current = clean
+
+              // The engine moved on its own (agent tool call, a link inside the
+              // page, a redirect). Mirror it: focus the tab that already has
+              // that URL, reuse the current tab for in-page navigation, or open
+              // a tab when there is nothing to reuse — then show it.
+              const known = $browserTabs.get().find(tab => tab.kind === 'web' && tab.url === clean)
+
+              if (known) {
+                activateBrowserTab(known.id)
+
+                if (title) {
+                  updateBrowserTabTitle(known.id, title)
+                }
+              } else if (active && active.kind === 'web' && active.url) {
+                updateBrowserTabUrl(active.id, clean)
+
+                if (title) {
+                  updateBrowserTabTitle(active.id, title)
+                }
+              } else {
+                upsertBrowserTab(clean, title || undefined)
               }
 
-              if (title) {
-                updateBrowserTabTitle(active.id, title)
-              }
+              openWorkbench('browser')
             }}
             visible={visible}
           />
