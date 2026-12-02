@@ -22,16 +22,11 @@ import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from '../layout-constants'
 import { $terminalTakeover } from '../right-sidebar/store'
 import { appViewForPath } from '../routes'
 
-import type { StatusbarItemsOptions } from './hooks/use-statusbar-items'
 import { useWindowControlsOverlayWidth } from './hooks/use-window-controls-overlay-width'
 import { KeybindPanel } from './keybind-panel'
-import { StatusbarHost } from './statusbar-host'
 import { TITLEBAR_HEIGHT, titlebarControlsPosition } from './titlebar'
 
 interface AppShellProps {
-  /** Built by the composition root from values it already holds; the
-   *  statusbar's own atom subscriptions live in StatusbarHost. */
-  statusbarOptions: StatusbarItemsOptions
   children: ReactNode
   // Fixed-position overlays that must share <main>'s stacking context so pane
   // resize handles (z-20) paint above them. The persistent terminal lives here:
@@ -67,8 +62,7 @@ export function AppShell({
   onOpenSettings,
   overlays,
   runningHead,
-  spine,
-  statusbarOptions
+  spine
 }: AppShellProps) {
   const sidebarOpen = useStore($sidebarOpen)
   const fileBrowserOpen = useStore($fileBrowserOpen)
@@ -165,8 +159,6 @@ export function AppShell({
           {mainOverlays}
         </main>
       </div>
-
-      <StatusbarHost options={statusbarOptions} />
 
       {overlays}
 

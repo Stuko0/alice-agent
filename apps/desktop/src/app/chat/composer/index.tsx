@@ -25,6 +25,8 @@ import { $threadScrolledUp } from '@/store/thread-scroll'
 import { $autoSpeakReplies } from '@/store/voice-prefs'
 import { useTheme } from '@/themes'
 
+import { Ribbon } from '@/app/shell/ribbon'
+
 import { AttachmentList } from './attachments'
 import {
   COMPOSER_FADE_BACKGROUND,
@@ -972,6 +974,7 @@ export function ChatBar({
               </div>
             </div>
           </div>
+          <Ribbon />
         </ComposerPrimitive.Root>
       </ComposerPrimitive.Unstable_TriggerPopoverRoot>
 

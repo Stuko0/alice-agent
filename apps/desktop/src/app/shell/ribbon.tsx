@@ -12,6 +12,8 @@ import {
   $turnStartedAt
 } from '@/store/session'
 
+import { RibbonActions } from './ribbon-actions'
+
 const Separator = () => (
   <span aria-hidden="true" className="text-(--ui-stroke-secondary)">
     ·
@@ -39,7 +41,7 @@ export function Ribbon() {
   return (
     <div
       aria-label="Session status"
-      className="flex h-6 shrink-0 items-center justify-center gap-2.5 px-4 text-[0.72rem] text-(--ui-text-secondary) tabular-nums"
+      className="relative flex h-6 shrink-0 items-center justify-center gap-2.5 px-4 text-[0.72rem] text-(--ui-text-secondary) tabular-nums"
       data-slot="ribbon"
     >
       {usageLabel ? (
@@ -74,6 +76,10 @@ export function Ribbon() {
           </span>
         </>
       ) : null}
+
+      <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center">
+        <RibbonActions />
+      </div>
     </div>
   )
 }
