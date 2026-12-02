@@ -3385,7 +3385,7 @@ async def setup_omniroute_status() -> dict:
 
 
 @app.get("/api/help/topics")
-async def api_help_topics(request: Request) -> list[dict]:
+def api_help_topics(request: Request) -> list[dict]:
     """Task-scoped help: all indexed tasks for the desktop Help panel."""
     _require_token(request)
     from alice_cli.help_tasks import list_tasks
@@ -3397,7 +3397,7 @@ async def api_help_topics(request: Request) -> list[dict]:
 
 
 @app.get("/api/help/task/{task_id}")
-async def api_help_task(task_id: str, request: Request) -> dict:
+def api_help_task(task_id: str, request: Request) -> dict:
     """Task-scoped help: markdown content for one task."""
     _require_token(request)
     from alice_cli.help_tasks import get_task, task_markdown

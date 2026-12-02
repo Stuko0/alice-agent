@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
 
@@ -145,19 +146,13 @@ def get_task(task_id: str) -> Optional[HelpTask]:
     return None
 
 
-def task_markdown(task: HelpTask, max_chars: int = 24_000) -> Optional[str]:
-    """Read + trim the task's doc file to renderable markdown.
-
-    Returns None when the file is missing — the UI shows a fallback link to
-    the docs site instead of a dead panel.
-    """
+@lru_cache(maxsize=64)
+def _read_markdown(path_str: str, mtime_ns: int, max_chars: int) -> Optional[str]:
+    """Cached (path, mtime) read — the Help panel revisits the same pages."""
     try:
-        if not task.doc_path.is_file():
-            return None
-        text = task.doc_path.read_text(encoding="utf-8", errors="replace")
+        text = Path(path_str).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return None
-    # Cut to a sane panel size, preferring a heading boundary.
     if len(text) > max_chars:
         text = text[:max_chars]
         last_newline = text.rfind("\n")
@@ -165,3 +160,19 @@ def task_markdown(task: HelpTask, max_chars: int = 24_000) -> Optional[str]:
             text = text[:last_newline]
         text += "\n\n…"
     return text
+
+
+def task_markdown(task: HelpTask, max_chars: int = 24_000) -> Optional[str]:
+    """Read + trim the task's doc file to renderable markdown.
+
+    Returns None when the file is missing — the UI shows a fallback link to
+    the docs site instead of a dead panel. Results are cached per (path,
+    mtime) so switching between topics doesn't re-read or re-trim.
+    """
+    try:
+        stat = task.doc_path.stat()
+    except OSError:
+        return None
+    if not task.doc_path.is_file():
+        return None
+    return _read_markdown(str(task.doc_path), stat.st_mtime_ns, int(max_chars))

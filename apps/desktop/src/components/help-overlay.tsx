@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { memo, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import { getHelpTask, type HelpTaskContent, type HelpTopic, listHelpTopics } from '@/alice'
 import { OverlayMain, OverlaySidebar, OverlaySplitLayout } from '@/app/overlays/overlay-split-layout'
@@ -9,6 +9,98 @@ import { useI18n } from '@/i18n'
 import { openExternalLink } from '@/lib/external-link'
 import { Search } from '@/lib/icons'
 import { cn } from '@/lib/utils'
+
+// Help content is static within a session. Cache it at module scope so
+// switching topics is instant and never re-hits the backend (which shares a
+// process with the agent and can be busy mid-turn).
+const TOPIC_CACHE = new Map<string, HelpTaskContent>()
+const TASK_INFLIGHT = new Map<string, Promise<HelpTaskContent>>()
+const BLOCK_CACHE = new Map<string, DocBlock[]>()
+const BLOCK_CACHE_MAX = 16
+let topicsCache: HelpTopic[] | null = null
+let topicsPromise: Promise<HelpTopic[]> | null = null
+
+/** Test hook: module caches outlive a render, so tests reset them explicitly. */
+export function resetHelpCacheForTests(): void {
+  TOPIC_CACHE.clear()
+  TASK_INFLIGHT.clear()
+  BLOCK_CACHE.clear()
+  topicsCache = null
+  topicsPromise = null
+}
+
+function loadTopics(): Promise<HelpTopic[]> {
+  if (topicsCache) {
+    return Promise.resolve(topicsCache)
+  }
+
+  if (!topicsPromise) {
+    topicsPromise = listHelpTopics()
+      .then(next => {
+        topicsCache = next
+
+        // Warm the cache with a small concurrency cap so the first click on any
+        // topic is instant without bursting the backend.
+        void prefetchTopics(next)
+
+        return next
+      })
+      .catch(err => {
+        topicsPromise = null
+        throw err
+      })
+  }
+
+  return topicsPromise
+}
+
+function loadTask(taskId: string): Promise<HelpTaskContent> {
+  const cached = TOPIC_CACHE.get(taskId)
+
+  if (cached) {
+    return Promise.resolve(cached)
+  }
+
+  const inflight = TASK_INFLIGHT.get(taskId)
+
+  if (inflight) {
+    return inflight
+  }
+
+  const promise = getHelpTask(taskId)
+    .then(content => {
+      TOPIC_CACHE.set(taskId, content)
+
+      return content
+    })
+    .finally(() => TASK_INFLIGHT.delete(taskId))
+
+  TASK_INFLIGHT.set(taskId, promise)
+
+  return promise
+}
+
+async function prefetchTopics(topics: HelpTopic[]): Promise<void> {
+  const queue = topics.filter(topic => !TOPIC_CACHE.has(topic.id))
+
+  const worker = async () => {
+    for (;;) {
+      const next = queue.shift()
+
+      if (!next) {
+        return
+      }
+
+      try {
+        await loadTask(next.id)
+      } catch {
+        // Best effort: the click path retries and surfaces the error.
+      }
+    }
+  }
+
+  await Promise.all([worker(), worker(), worker()])
+}
 
 /**
  * Task-scoped help: "How do I add a provider / back up / connect Telegram?"
@@ -32,21 +124,26 @@ export function HelpOverlay({
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
 
+  const requestSeq = useRef(0)
+
   useEffect(() => {
     if (!open) {
       return
     }
 
-    setSelected(null)
-    setContent(null)
     setQuery('')
-    void listHelpTopics()
+
+    if (topicsCache) {
+      setTopics(topicsCache)
+      setSelected(current => current ?? topicsCache?.[0]?.id ?? null)
+
+      return
+    }
+
+    void loadTopics()
       .then(next => {
         setTopics(next)
-
-        if (next.length > 0) {
-          setSelected(next[0].id)
-        }
+        setSelected(current => current ?? next[0]?.id ?? null)
       })
       .catch(() => setTopics([]))
   }, [open])
@@ -56,26 +153,31 @@ export function HelpOverlay({
       return
     }
 
-    let cancelled = false
+    const requestId = ++requestSeq.current
+    const cached = TOPIC_CACHE.get(selected)
+
+    if (cached) {
+      setContent(cached)
+      setLoading(false)
+
+      return
+    }
+
     setLoading(true)
 
-    void getHelpTask(selected)
+    void loadTask(selected)
       .then(next => {
-        if (!cancelled) {
+        if (requestSeq.current === requestId) {
           setContent(next)
           setLoading(false)
         }
       })
       .catch(() => {
-        if (!cancelled) {
+        if (requestSeq.current === requestId) {
           setContent(null)
           setLoading(false)
         }
       })
-
-    return () => {
-      cancelled = true
-    }
   }, [selected])
 
   const filtered = useMemo(() => {
@@ -192,8 +294,23 @@ export function HelpOverlay({
 }
 
 /** Minimal markdown renderer — good enough for the doc pages. */
-function MarkdownDoc({ markdown }: { markdown: string }) {
-  const blocks = useMemo(() => splitBlocks(markdown), [markdown])
+const MarkdownDoc = memo(function MarkdownDoc({ markdown }: { markdown: string }) {
+  const blocks = useMemo(() => {
+    const cached = BLOCK_CACHE.get(markdown)
+
+    if (cached) {
+      return cached
+    }
+
+    const parsed = splitBlocks(markdown)
+    BLOCK_CACHE.set(markdown, parsed)
+
+    if (BLOCK_CACHE.size > BLOCK_CACHE_MAX) {
+      BLOCK_CACHE.delete(BLOCK_CACHE.keys().next().value as string)
+    }
+
+    return parsed
+  }, [markdown])
 
   return (
     <article className="max-w-3xl space-y-3 text-[0.825rem] leading-relaxed text-(--ui-text-secondary)">
@@ -202,7 +319,7 @@ function MarkdownDoc({ markdown }: { markdown: string }) {
       ))}
     </article>
   )
-}
+})
 
 type DocBlock =
   | { kind: 'h2'; text: string }
