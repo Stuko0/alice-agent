@@ -266,7 +266,11 @@ export function useComposerActions({ activeSessionId, currentCwd, requestGateway
       const paths = await selectDesktopPaths({
         title: kind === 'file' ? 'Add files as context' : 'Add folders as context',
         defaultPath: currentCwd || undefined,
-        directories: kind === 'folder'
+        directories: kind === 'folder',
+        // Files are commonly attached in batches: ask the platform dialog for
+        // multi-selection so ctrl/shift-click works. Folders keep the native
+        // single-folder dialog (multi-folder attachment is rare).
+        multiple: kind === 'file'
       })
 
       if (!paths?.length) {

@@ -87,6 +87,7 @@ import { useSessionStateCache } from './session/hooks/use-session-state-cache'
 import { AppShell } from './shell/app-shell'
 import { useOverlayRouting } from './shell/hooks/use-overlay-routing'
 import { useStatusSnapshot } from './shell/hooks/use-status-snapshot'
+import type { StatusbarItemsOptions } from './shell/hooks/use-statusbar-items'
 import { MainPaneRoutes } from './shell/main-pane-routes'
 import { ModelMenuPanel } from './shell/model-menu-panel'
 import { OverlaysHost } from './shell/overlays-host'
@@ -1260,6 +1261,22 @@ export function DesktopController() {
     [chatOpen, pinnedDrawers]
   )
 
+  const statusbarOptions: StatusbarItemsOptions = {
+    agentsOpen,
+    chatOpen,
+    commandCenterOpen,
+    extraLeftItems: statusbarItemGroups.flat.left,
+    extraRightItems: statusbarItemGroups.flat.right,
+    freshDraftReady,
+    gatewayState,
+    inferenceStatus,
+    openAgents,
+    openCommandCenterSection,
+    requestGateway,
+    statusSnapshot,
+    toggleCommandCenter
+  }
+
   return (
     <AppShell
       mainOverlays={mainOverlays}
@@ -1267,6 +1284,7 @@ export function DesktopController() {
       overlays={overlays}
       runningHead={runningHead}
       spine={spine}
+      statusbarOptions={statusbarOptions}
     >
       {!isSecondaryWindow() && (
         <Pane
