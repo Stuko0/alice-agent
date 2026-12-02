@@ -347,16 +347,18 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
         flushQueuedDeltas(sessionId)
         upsertToolCall(sessionId, toTodoPayload(payload) ?? payload, 'running', event.type)
 
-        // The agent navigated: show the page where the user is looking. The
-        // panel opens on the Browser tab, on the page being visited.
-        if (event.type === 'tool.start' && payload?.name === 'browser_navigate') {
+        // Any browser tool means the agent is driving the visible browser:
+        // bring the panel forward. `browser_navigate` additionally pins the
+        // URL as a tab so the page has somewhere to live.
+        if (event.type === 'tool.start' && typeof payload?.name === 'string' && payload.name.startsWith('browser_')) {
           const args = (payload.args ?? payload.input) as Record<string, string> | undefined
           const url = String(args?.url ?? '')
 
           if (url) {
             upsertBrowserTab(url, undefined, { activate: true })
-            openWorkbench('browser')
           }
+
+          openWorkbench('browser')
         }
 
       } else if (event.type === 'tool.complete') {

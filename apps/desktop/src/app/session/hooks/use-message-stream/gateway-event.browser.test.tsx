@@ -58,6 +58,25 @@ describe('gateway browser_navigate event', () => {
     expect($browserUnread.get()).toBe(0)
   })
 
+  it('opens the panel for any browser tool, not just navigate', () => {
+    let handler: ((event: RpcEvent) => void) | null = null
+
+    setBrowserOpen(false)
+    render(<Harness onReady={next => (handler = next)} />)
+
+    act(() => {
+      handler?.({
+        session_id: 's1',
+        type: 'tool.start',
+        payload: { args: { ref: '@e3' }, name: 'browser_click' }
+      } as RpcEvent)
+    })
+
+    // No URL to pin, but the user should be watching the page being clicked.
+    expect($browserTabs.get()).toHaveLength(0)
+    expect($browserOpen.get()).toBe(true)
+  })
+
   it('does not badge when the panel is already showing the browser', () => {
     let handler: ((event: RpcEvent) => void) | null = null
 
