@@ -11,7 +11,6 @@ import {
   setBrowserState
 } from '@/store/browser'
 import {
-  activateBrowserTab,
   clearBrowserTabs,
   closeBrowserTab,
   openFileTab,
@@ -90,29 +89,26 @@ describe('BrowserPane', () => {
     Reflect.deleteProperty(window, 'aliceDesktop')
   })
 
-  it('falls back to an iframe when the shell has no native browser', () => {
+  it('embeds the page when the surface is not available', () => {
     render(<BrowserPane visible />)
 
-    expect(screen.getByTitle('Browser (iframe fallback)')).toBeTruthy()
+    // The legacy GTK view is retired: it rendered a blank rectangle with no
+    // explanation. Without a surface the pane embeds the page and says why.
+    expect(screen.getByTitle('Browser (embedded)')).toBeTruthy()
+    expect(screen.getByText(/Showing a plain embed instead/)).toBeTruthy()
   })
 
-  it('falls back after the mount grace period when the engine never becomes ready', async () => {
+  it('never mounts the retired native engine', async () => {
     const browser = installBridge()
 
     render(<BrowserPane visible />)
 
     await act(async () => {
       await Promise.resolve()
-    })
-
-    expect(browser.mount).toHaveBeenCalled()
-    expect(screen.queryByTitle('Browser (iframe fallback)')).toBeNull()
-
-    await act(async () => {
       vi.advanceTimersByTime(FALLBACK_AFTER_MS + 1)
     })
 
-    expect(screen.getByTitle('Browser (iframe fallback)')).toBeTruthy()
+    expect(browser.mount).not.toHaveBeenCalled()
   })
 
   it('surfaces console errors from the page shim', async () => {
@@ -134,23 +130,6 @@ describe('BrowserPane', () => {
 
     expect(screen.getByText('⚠ 1')).toBeTruthy()
     expect(screen.getByTitle('boom')).toBeTruthy()
-  })
-
-  it('navigates the shared engine when switching web tabs', async () => {
-    const browser = installBridge({ mount: vi.fn().mockResolvedValue({ ...EMPTY_BROWSER_STATE, ready: true }) })
-    setBrowserState({ ready: true })
-
-    const first = openWebTab('https://a.example')
-    openWebTab('https://b.example')
-
-    render(<BrowserPane visible />)
-    browser.navigate.mockClear()
-
-    await act(async () => {
-      activateBrowserTab(first)
-    })
-
-    expect(browser.navigate).toHaveBeenCalledWith('https://a.example')
   })
 
   it('renders file tabs with the rich previewer and hides the native view', () => {
@@ -221,38 +200,6 @@ describe('BrowserPane', () => {
     })
 
     expect($browserOpen.get()).toBe(false)
-  })
-
-  it('hides the native view while a dialog/menu/palette is on screen', async () => {
-    const browser = installBridge({ mount: vi.fn().mockResolvedValue({ ...EMPTY_BROWSER_STATE, ready: true }) })
-    setBrowserState({ ready: true })
-    openWebTab('https://example.com')
-
-    render(<BrowserPane visible />)
-
-    browser.setVisible.mockClear()
-
-    const layer = document.createElement('div')
-    layer.setAttribute('data-slot', 'dialog-content')
-    layer.setAttribute('data-state', 'open')
-
-    await act(async () => {
-      document.body.appendChild(layer)
-      await new Promise(resolve => requestAnimationFrame(() => resolve(null)))
-    })
-
-    expect(browser.setVisible).toHaveBeenLastCalledWith(false)
-
-    await act(async () => {
-      layer.remove()
-      await new Promise(resolve => requestAnimationFrame(() => resolve(null)))
-      // MutationObserver delivers on a microtask; give React a beat to commit
-      // the visibility flip before asserting.
-      await Promise.resolve()
-      await Promise.resolve()
-    })
-
-    expect(browser.setVisible).toHaveBeenLastCalledWith(true)
   })
 
   it('re-dispatches native shortcuts as keydowns the app keybinds understand', () => {

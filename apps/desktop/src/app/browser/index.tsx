@@ -13,7 +13,7 @@ import {
   setBrowserOpen,
   setBrowserState
 } from '@/store/browser'
-import { browserSurfaceVisible, surfaceLayerPresent, watchSurfaceLayers } from '@/store/browser-surface'
+import { surfaceLayerPresent, watchSurfaceLayers } from '@/store/browser-surface'
 import {
   $activeBrowserTabId,
   $browserTabs,
@@ -67,7 +67,10 @@ export function BrowserPane({ visible }: { visible: boolean }) {
   // open content) so a stale React counter can never leave it hidden.
   const [overlayLayer, setOverlayLayer] = useState(surfaceLayerPresent)
   useEffect(() => watchSurfaceLayers(setOverlayLayer), [])
-  const nativeVisible = browserSurfaceVisible({ baseVisible: visible && isWeb, overlays: overlayLayer })
+  // The surface owns the pane. The legacy GTK view is deliberately not mounted:
+  // when it failed to embed it left a blank rectangle with no way to tell what
+  // happened, which is worse than an iframe with a visible reason.
+  const nativeVisible = false
 
   const browser = typeof window === 'undefined' ? undefined : window.aliceDesktop?.browser
   const available = Boolean(browser)
@@ -78,6 +81,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
   const gatewayState = useStore($gatewayState)
   const [surfaceEnabled, setSurfaceEnabled] = useState(true)
   const [surfaceReady, setSurfaceReady] = useState(false)
+  const [surfaceFailure, setSurfaceFailure] = useState('')
   const surfaceRef = useRef<SurfaceController | null>(null)
   // The surface is a gateway feature: without a live socket (tests, boot,
   // remote shells) keep the legacy native/iframe pane instead of showing a
@@ -383,7 +387,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
     return () => window.clearTimeout(timer)
   }, [browser, nativeVisible, state.ready])
 
-  const showIframe = isWeb && (!available || (!state.ready && fallback))
+  const showIframe = isWeb && !useSurface
 
   // Keep the native surface glued to the placeholder while the drawer resizes.
   useEffect(() => {
@@ -603,6 +607,7 @@ export function BrowserPane({ visible }: { visible: boolean }) {
         ) : useSurface ? (
           <SurfaceBrowserView
             controllerRef={surfaceRef}
+            onError={message => setSurfaceFailure(message)}
             onReady={setSurfaceReady}
             onTitle={title => active && updateBrowserTabTitle(active.id, title)}
             onUnavailable={() => {
@@ -650,33 +655,32 @@ export function BrowserPane({ visible }: { visible: boolean }) {
             visible={visible}
           />
         ) : (
-          <div
-            className={cn('relative size-full', !state.ready && 'grid place-items-center')}
-            ref={hostRef}
-          >
-            {showIframe ? (
-              <div className="flex size-full flex-col">
-                <div className="shrink-0 border-b border-(--ui-stroke-tertiary) bg-(--ui-bg-tertiary) px-2 py-1 text-[0.68rem] text-(--ui-text-tertiary)">
-                  Native engine unavailable — showing an iframe fallback.
-                </div>
-                <iframe
-                  className="size-full flex-1 border-0 bg-white"
-                  // The fallback must show the active tab's page; leaving it to
-                  // the manual address bar left a blank white frame for tabs the
-                  // agent opened.
-                  src={iframeSrc || webUrl || 'about:blank'}
-                  title="Browser (iframe fallback)"
-                />
-              </div>
-            ) : !available ? (
-              <p className="max-w-sm px-6 text-center text-[0.75rem] text-(--ui-text-tertiary)">
-                The native browser is unavailable in this shell.
-              </p>
-            ) : !state.ready ? (
-              <p className="text-[0.75rem] text-(--ui-text-tertiary)">
-                {mounting ? 'Starting native browser…' : 'Waiting for the window…'}
-              </p>
-            ) : null}
+          <div className="flex size-full flex-col">
+            <div className="flex shrink-0 items-center gap-2 border-b border-(--ui-stroke-tertiary) bg-(--ui-bg-tertiary) px-2 py-1 text-[0.68rem] text-(--ui-text-tertiary)">
+              <span className="min-w-0 flex-1 truncate">
+                {surfaceFailure
+                  ? `Alice's browser didn't start: ${surfaceFailure}`
+                  : "Alice's browser is unavailable in this shell."}{' '}
+                Showing a plain embed instead.
+              </span>
+              <button
+                className="shrink-0 rounded-sm px-1.5 py-0.5 hover:bg-(--chrome-action-hover) hover:text-foreground"
+                onClick={() => {
+                  setSurfaceFailure('')
+                  setSurfaceEnabled(true)
+                }}
+                type="button"
+              >
+                Retry
+              </button>
+            </div>
+            <iframe
+              className="size-full flex-1 border-0 bg-white"
+              // Always the active tab's page: a blank frame here reads as a
+              // broken panel, which is exactly the bug this replaced.
+              src={iframeSrc || webUrl || 'about:blank'}
+              title="Browser (embedded)"
+            />
           </div>
         )}
       </div>

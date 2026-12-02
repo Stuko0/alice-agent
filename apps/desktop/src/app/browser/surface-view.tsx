@@ -29,6 +29,8 @@ export interface SurfaceBrowserViewProps {
   onTitle?: (title: string) => void
   /** Called with the surface's URL/title as the stream reports them. */
   onUrl?: (url: string, title: string) => void
+  /** Surfaced so the pane can explain a failed start instead of going blank. */
+  onError?: (message: string) => void
   /** Fall back to the legacy native/iframe pane when the surface cannot start. */
   onUnavailable?: () => void
   visible: boolean
@@ -43,6 +45,7 @@ export interface SurfaceBrowserViewProps {
  */
 export function SurfaceBrowserView({
   controllerRef,
+  onError,
   onReady,
   onTitle,
   onUnavailable,
@@ -59,15 +62,18 @@ export function SurfaceBrowserView({
   const [painted, setPainted] = useState(false)
   const [engineUrl, setEngineUrl] = useState('')
   const viewportRef = useRef({ height: 800, width: 1280 })
-  const callbacksRef = useRef({ onTitle, onUrl, onUnavailable })
+  const callbacksRef = useRef({ onError, onTitle, onUrl, onUnavailable })
 
-  callbacksRef.current = { onTitle, onUrl, onUnavailable }
+  callbacksRef.current = { onError, onTitle, onUrl, onUnavailable }
 
   useEffect(() => {
     let cancelled = false
 
     const controller = createSurfaceController({
-      onError: message => setError(message),
+      onError: message => {
+        setError(message)
+        callbacksRef.current.onError?.(message)
+      },
       onFrame: base64 => {
         setPainted(true)
 
@@ -130,7 +136,10 @@ export function SurfaceBrowserView({
           return
         }
 
-        setError(err instanceof Error ? err.message : String(err))
+        const message = err instanceof Error ? err.message : String(err)
+
+        setError(message)
+        callbacksRef.current.onError?.(message)
         callbacksRef.current.onUnavailable?.()
       })
 
