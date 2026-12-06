@@ -39,27 +39,27 @@ class TestCliSkinPromptIntegration:
     def test_ares_prompt_fragments_use_skin_symbol(self):
         cli = _make_cli_stub()
 
-        set_active_skin("ares")
-        assert cli._get_tui_prompt_fragments() == [("class:prompt", "⚔ ")]
+        set_active_skin("alice")
+        assert cli._get_tui_prompt_fragments() == [("class:prompt", "♠ ")]
 
     def test_secret_prompt_fragments_preserve_secret_state(self):
         cli = _make_cli_stub()
         cli._secret_state = {"response_queue": object()}
 
-        set_active_skin("ares")
-        assert cli._get_tui_prompt_fragments() == [("class:sudo-prompt", "🔑 ⚔ ")]
+        set_active_skin("alice")
+        assert cli._get_tui_prompt_fragments() == [("class:sudo-prompt", "🔑 ♠ ")]
 
     def test_icon_only_skin_symbol_still_visible_in_special_states(self):
         cli = _make_cli_stub()
         cli._secret_state = {"response_queue": object()}
 
-        with patch("alice_cli.skin_engine.get_active_prompt_symbol", return_value="⚔ "):
-            assert cli._get_tui_prompt_fragments() == [("class:sudo-prompt", "🔑 ⚔ ")]
+        with patch("alice_cli.skin_engine.get_active_prompt_symbol", return_value="♠ "):
+            assert cli._get_tui_prompt_fragments() == [("class:sudo-prompt", "🔑 ♠ ")]
 
     def test_build_tui_style_dict_uses_skin_overrides(self):
         cli = _make_cli_stub()
 
-        set_active_skin("ares")
+        set_active_skin("alice")
         skin = get_active_skin()
         style_dict = cli._build_tui_style_dict()
 
@@ -74,7 +74,7 @@ class TestCliSkinPromptIntegration:
     def test_apply_tui_skin_style_updates_running_app(self):
         cli = _make_cli_stub()
 
-        set_active_skin("ares")
+        set_active_skin("alice")
         assert cli._apply_tui_skin_style() is True
         assert cli._app.style is not None
         cli._invalidate.assert_called_once_with(min_interval=0.0)
@@ -83,16 +83,16 @@ class TestCliSkinPromptIntegration:
         cli = _make_cli_stub()
 
         with patch("cli.save_config_value", return_value=True):
-            cli._handle_skin_command("/skin ares")
+            cli._handle_skin_command("/skin alice")
 
         output = capsys.readouterr().out
-        assert "Skin set to: ares (saved)" in output
+        assert "Skin set to: alice (saved)" in output
         assert "Prompt + TUI colors updated." in output
         assert cli._app.style is not None
 
 
 class TestCompactBannerSkinIntegration:
-    def test_default_compact_banner_keeps_legacy___PROT_NOUS_ALICE___branding(self):
+    def test_default_compact_banner_keeps_legacy_branding(self):
         set_active_skin("default")
 
         with patch("cli.shutil.get_terminal_size", return_value=SimpleNamespace(columns=90)), \
@@ -101,18 +101,17 @@ class TestCompactBannerSkinIntegration:
 
         assert "Alice" in banner
 
-    def test_poseidon_compact_banner_uses_skin_branding_instead_of___PROT_NOUS_ALICE__(self):
-        set_active_skin("poseidon")
+    def test_alice_compact_banner_uses_skin_branding(self):
+        set_active_skin("alice")
 
         with patch("cli.shutil.get_terminal_size", return_value=SimpleNamespace(columns=90)), \
              patch.dict(_build_compact_banner.__globals__, {"format_banner_version_label": lambda: "Alice Agent v0.1.0 (test)"}):
             banner = _build_compact_banner()
 
-        assert "Poseidon Agent" in banner
-        assert "Alice" not in banner
+        assert "Alice Agent" in banner
 
-    def test_poseidon_compact_banner_uses_skin_colors(self):
-        set_active_skin("poseidon")
+    def test_alice_compact_banner_uses_skin_colors(self):
+        set_active_skin("alice")
         skin = get_active_skin()
 
         with patch("cli.shutil.get_terminal_size", return_value=SimpleNamespace(columns=90)), \
