@@ -65,6 +65,9 @@ test('buildDesktopBackendEnv extends PYTHONPATH and backend PATH together', () =
   assert.equal(env.PYTHONPATH, '/repo/alice-agent:/existing/pythonpath')
   assert.ok(env.PATH.startsWith('/Users/test/.alice/node/bin:/Users/test/.alice/alice-agent/venv/bin:'))
   assert.ok(env.PATH.includes('/opt/homebrew/bin'))
+  // The Python backend uses this to pre-activate the visible Workbench
+  // browser before the first browser tool runs.
+  assert.equal(env.ALICE_DESKTOP_SHELL, '1')
 })
 
 test('normalizeAliceHomeRoot maps profile homes back to the global Alice root', () => {

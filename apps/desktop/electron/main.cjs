@@ -66,6 +66,7 @@ const {
   reviewCommitContext,
   reviewCreatePr,
   reviewDiff,
+  reviewInit,
   reviewList,
   reviewPush,
   reviewRevParse,
@@ -74,6 +75,7 @@ const {
   reviewStage,
   reviewUnstage
 } = require('./git-review-ops.cjs')
+const { importHistory } = require('./history-import.cjs')
 const { scanGitRepos } = require('./git-repo-scan.cjs')
 const { OFFICIAL_REPO_HTTPS_URL, isOfficialSshRemote } = require('./update-remote.cjs')
 const { resolveBehindCount, shouldCountCommits } = require('./update-count.cjs')
@@ -5814,6 +5816,138 @@ function createNewSessionWindow() {
   return spawnSecondaryWindow({ newSession: true })
 }
 
+function createWindow() {
+  const icon = getAppIconPath()
+  const savedWindowState = readWindowState()
+  mainWindow = new BrowserWindow({
+    ...computeWindowOptions(savedWindowState, screen.getAllDisplays()),
+    minWidth: WINDOW_MIN_WIDTH,
+    minHeight: WINDOW_MIN_HEIGHT,
+    title: 'Alice',
+    // Frameless title bar on every platform so the renderer can paint the
+    // "hide sidebar" button (and other left-side titlebar tools) flush with
+    // the top edge — matching the macOS layout where the traffic lights sit
+    // inside the same band. On Windows/Linux, titleBarOverlay tells Electron
+    // to paint native min/max/close in the top-right of the renderer; on
+    // macOS it just reserves a content inset alongside the traffic lights.
+    titleBarStyle: 'hidden',
+    titleBarOverlay: getTitleBarOverlayOptions(),
+    trafficLightPosition: IS_MAC ? WINDOW_BUTTON_POSITION : undefined,
+    vibrancy: IS_MAC ? 'sidebar' : undefined,
+    opacity: windowOpacity(),
+    icon,
+    // Hidden until the first themed paint so macOS `vibrancy` (which ignores
+    // `backgroundColor` and follows the OS appearance) can't flash a light
+    // material before the renderer paints the app theme. See createSessionWindow.
+    show: false,
+    backgroundColor: getWindowBackgroundColor(),
+    // Shared with the secondary session windows (chatWindowWebPreferences) so
+    // both keep `backgroundThrottling: false` — the chat transcript streams via
+    // a requestAnimationFrame-gated flush that Chromium pauses for blurred
+    // windows, stalling the live answer until refocus. See session-windows.cjs.
+    webPreferences: chatWindowWebPreferences(path.join(__dirname, 'preload.cjs'))
+  })
+
+  if (IS_MAC) {
+    mainWindow.setWindowButtonPosition?.(WINDOW_BUTTON_POSITION)
+    if (icon) {
+      app.dock?.setIcon(icon)
+    }
+  }
+
+  if (!IS_MAC) {
+    if (!nativeThemeListenerInstalled) {
+      nativeThemeListenerInstalled = true
+      nativeTheme.on('updated', () => {
+        applyTitleBarOverlay(mainWindow)
+      })
+    }
+  }
+
+  if (savedWindowState?.isMaximized) mainWindow.maximize()
+
+  mainWindow.once('ready-to-show', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.show()
+  })
+
+  mainWindow.on('will-enter-full-screen', () => sendWindowStateChanged(true))
+  mainWindow.on('enter-full-screen', () => sendWindowStateChanged(true))
+  mainWindow.on('will-leave-full-screen', () => sendWindowStateChanged(false))
+  mainWindow.on('leave-full-screen', () => sendWindowStateChanged(false))
+
+  // Reopen where the user left off. resized/moved settle once per drag; close is
+  // the cross-platform backstop, flushed synchronously before the window is gone.
+  mainWindow.on('resized', schedulePersistWindowState)
+  mainWindow.on('moved', schedulePersistWindowState)
+  mainWindow.on('maximize', schedulePersistWindowState)
+  mainWindow.on('unmaximize', schedulePersistWindowState)
+  mainWindow.on('close', () => schedulePersistWindowState.flush())
+
+  // The overlay rides the main window — closing the app's primary window must
+  // tear it down too (otherwise it strands as an orphan that blocks
+  // window-all-closed from quitting on Windows/Linux).
+
+  wireCommonWindowHandlers(mainWindow)
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    rememberLog(`[renderer] render-process-gone reason=${details?.reason} exitCode=${details?.exitCode}`)
+
+    if (details?.reason === 'crashed' || details?.reason === 'oom') {
+      const now = Date.now()
+      rendererReloadTimes = rendererReloadTimes.filter(t => now - t < RENDERER_RELOAD_WINDOW_MS)
+
+      if (rendererReloadTimes.length >= RENDERER_RELOAD_MAX) {
+        rememberLog(
+          `[renderer] suppressing reload: ${rendererReloadTimes.length} crashes within ${RENDERER_RELOAD_WINDOW_MS}ms (likely a crash loop)`
+        )
+
+        return
+      }
+
+      rendererReloadTimes.push(now)
+      setImmediate(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return
+        try {
+          mainWindow.webContents.reload()
+        } catch (err) {
+          rememberLog(`[renderer] reload after crash failed: ${err?.message || err}`)
+        }
+      })
+    }
+  })
+
+  mainWindow.webContents.on('unresponsive', () => rememberLog('[renderer] webContents became unresponsive'))
+
+  // Electron always passes the event first. The canonical (Electron 36+) shape
+  // is (event, messageDetails); the deprecated positional shape is
+  // (event, level, message, line, sourceId). Handle both. `level` is numeric
+  // (0..3), where 3 === error.
+  mainWindow.webContents.on('console-message', (_event, detailsOrLevel, message, line, sourceId) => {
+    const details = detailsOrLevel && typeof detailsOrLevel === 'object' ? detailsOrLevel : null
+    const level = details ? details.level : detailsOrLevel
+
+    if (level !== 3) return
+
+    const text = details ? details.message : message
+    const src = details ? details.sourceUrl : sourceId
+    const lineNo = details ? details.lineNumber : line
+    rememberLog(`[renderer console] ${text} (${src}:${lineNo})`)
+  })
+
+  if (DEV_SERVER) {
+    mainWindow.loadURL(DEV_SERVER)
+  } else {
+    mainWindow.loadURL(pathToFileURL(resolveRendererIndex()).toString())
+  }
+
+  mainWindow.webContents.once('did-finish-load', () => {
+    restorePersistedZoomLevel(mainWindow)
+    broadcastBootProgress()
+    sendWindowStateChanged()
+    startAlice().catch(error => rememberLog(error.stack || error.message))
+  })
+}
+
 ipcMain.handle('alice:connection', async (_event, profile) => ensureBackend(profile))
 // Reconnect-after-wake recovery. A REMOTE primary backend has no child process,
 // so the 'exit'/'error' handlers that would clear a dead connectionPromise never
@@ -6343,6 +6477,38 @@ ipcMain.on('alice:translucency', (_event, payload) => {
   }
 })
 
+// macOS gates camera/microphone per app before Chromium can grant a site.
+// Ask the OS from the same click that grants the site permission.
+ipcMain.handle('alice:media:requestAccess', async (_event, mediaType) => {
+  const type = mediaType === 'microphone' ? 'microphone' : 'camera'
+  const getStatus = () =>
+    typeof systemPreferences.getMediaAccessStatus === 'function'
+      ? systemPreferences.getMediaAccessStatus(type)
+      : 'unknown'
+
+  if (process.platform === 'darwin' && typeof systemPreferences.askForMediaAccess === 'function') {
+    try {
+      return { granted: await systemPreferences.askForMediaAccess(type), status: getStatus() }
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error), granted: false, status: getStatus() }
+    }
+  }
+
+  return { granted: true, status: getStatus() }
+})
+
+ipcMain.handle('alice:browser:importHistory', async (_event, options) => {
+  try {
+    return importHistory(options || {})
+  } catch (error) {
+    return {
+      entries: [],
+      error: error instanceof Error ? error.message : String(error),
+      sources: []
+    }
+  }
+})
+
 ipcMain.handle('alice:openExternal', (_event, url) => {
   if (!openExternalUrl(url)) {
     throw new Error('Invalid external URL')
@@ -6600,6 +6766,126 @@ ipcMain.handle('alice:fs:readDir', async (_event, dirPath) => readDirForIpc(dirP
 
 ipcMain.handle('alice:fs:gitRoot', async (_event, startPath) => gitRootForIpc(startPath))
 
+// Hand a file/folder to the OS default application, mirroring Finder/Explorer
+// double-click. Used by the file and review context menus.
+ipcMain.handle('alice:fs:openPath', async (_event, targetPath) => {
+  const target = String(targetPath || '').trim()
+
+  if (!target) return false
+
+  try {
+    const resolved = expandUserPath(target)
+    const error = await shell.openPath(resolved)
+
+    return error === ''
+  } catch {
+    return false
+  }
+})
+
+// Hand a drag from the file tree to the OS (Finder/Explorer/another app). The
+// renderer uses this only for Alt+drag, so the normal HTML5 drag still feeds the
+// composer's file refs.
+ipcMain.handle('alice:fs:startDrag', async (event, targetPath) => {
+  const target = String(targetPath || '').trim()
+
+  if (!target) return false
+
+  try {
+    const resolved = resolveRequestedPathForIpc(expandUserPath(target), { purpose: 'Drag file out' })
+    const icon = await app.getFileIcon(resolved, { size: 'small' }).catch(() => nativeImage.createEmpty())
+
+    event.sender.startDrag({ file: resolved, icon })
+
+    return true
+  } catch {
+    return false
+  }
+})
+
+// Workspace file search for the panel's "Open file" picker. A bounded walk is
+// enough here (the picker asks on each keystroke after a debounce) and avoids a
+// hard dependency on ripgrep. Hidden VCS/build/vendor trees are skipped so a
+// large checkout cannot turn typing into a filesystem crawl.
+const FS_SEARCH_IGNORES = new Set([
+  '.git',
+  '.hg',
+  '.svn',
+  '.cache',
+  '.next',
+  '.nuxt',
+  '.turbo',
+  '.venv',
+  '__pycache__',
+  'build',
+  'coverage',
+  'dist',
+  'node_modules',
+  'target',
+  'vendor'
+])
+const FS_SEARCH_MAX_DIRS = 12000
+const FS_SEARCH_MAX_RESULTS = 500
+
+async function searchFilesForIpc(rootPath, query, limit) {
+  const resolved = resolveRequestedPathForIpc(expandUserPath(String(rootPath || '').trim()), {
+    purpose: 'Search files'
+  })
+  const needle = String(query || '').trim().toLowerCase()
+  const max = Math.min(FS_SEARCH_MAX_RESULTS, Math.max(1, Number(limit) || 200))
+
+  if (!needle) {
+    return { root: resolved, files: [] }
+  }
+
+  const files = []
+  const stack = [resolved]
+  let visited = 0
+
+  while (stack.length > 0 && files.length < max && visited < FS_SEARCH_MAX_DIRS) {
+    const directory = stack.pop()
+    let entries
+
+    try {
+      entries = await fs.promises.readdir(directory, { withFileTypes: true })
+    } catch {
+      continue
+    }
+
+    for (const entry of entries) {
+      visited += 1
+
+      if (visited >= FS_SEARCH_MAX_DIRS) break
+      if (entry.isSymbolicLink()) continue
+
+      const fullPath = path.join(directory, entry.name)
+
+      if (entry.isDirectory()) {
+        if (!FS_SEARCH_IGNORES.has(entry.name)) stack.push(fullPath)
+
+        continue
+      }
+
+      if (!entry.isFile()) continue
+      const relative = path.relative(resolved, fullPath).replaceAll('\\', '/')
+
+      if (relative.toLowerCase().includes(needle)) {
+        files.push(relative)
+
+        if (files.length >= max) break
+      }
+    }
+  }
+
+  files.sort((a, b) => a.localeCompare(b))
+
+  return { root: resolved, files }
+}
+
+ipcMain.handle('alice:fs:search', async (_event, rootPath, query, limit) =>
+  searchFilesForIpc(rootPath, query, limit)
+)
+
 // Reveal a path in the OS file manager (Finder / Explorer / Files).
 ipcMain.handle('alice:fs:reveal', async (_event, targetPath) => {
   const target = String(targetPath || '').trim()
@@ -6713,6 +6999,9 @@ ipcMain.handle('alice:git:repoStatus', async (_event, repoPath) => repoStatus(re
 // mutations reject so the renderer can toast.
 ipcMain.handle('alice:git:review:list', async (_event, repoPath, scope, baseRef) =>
   reviewList(repoPath, scope, baseRef, resolveGitBinary())
+)
+ipcMain.handle('alice:git:review:init', async (_event, repoPath) =>
+  reviewInit(repoPath, resolveGitBinary())
 )
 ipcMain.handle('alice:git:review:diff', async (_event, repoPath, filePath, scope, baseRef, staged) =>
   reviewDiff(repoPath, filePath, scope, baseRef, staged, resolveGitBinary())
