@@ -34,10 +34,10 @@
     "description": "A self-improving AI agent with persistent memory, agent-created skills, and a messaging gateway supporting 21+ platforms.",
     "url": "https://github.com/Stuko0/alice-agent",
     "downloadUrl": "https://alice-agent.stuko.dev/docs/getting-started/installation",
-    "applicationCategory": "DeveloperApplication",
+    "applicationCategory": "ProductivityApplication",
     "operatingSystem": "Linux, macOS, Windows, Android (Termux)",
     "license": "https://opensource.org/licenses/MIT",
-    "softwareVersion": "0.23.0",
+    "softwareVersion": "0.24.0",
     "offers": {
       "@type": "Offer",
       "price": "0",
