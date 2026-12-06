@@ -15,16 +15,16 @@ import { TerminalRail } from './rail'
  *  mounting it only once a terminal exists shrank the slot right after the PTY
  *  started, and the resulting SIGWINCH reflowed the shell's startup banner into
  *  unreadable art. Stable geometry first, shell second. */
-function TerminalPaneChromeInner() {
+function TerminalPaneChromeInner({ showRail = true, visible = true }: { showRail?: boolean; visible?: boolean }) {
   const bannerHint = useStore($terminalBannerHint)
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
         {bannerHint ? <BannerHintStrip hint={bannerHint} /> : null}
-        <TerminalSlot />
+        <TerminalSlot visible={visible} />
       </div>
-      <TerminalRail />
+      {showRail ? <TerminalRail /> : null}
     </div>
   )
 }

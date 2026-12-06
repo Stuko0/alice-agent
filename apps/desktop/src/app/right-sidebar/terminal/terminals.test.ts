@@ -5,7 +5,9 @@ const STORAGE_KEY = 'alice.desktop.terminals.v1'
 
 async function loadTerminalStore() {
   vi.doMock('@/store/session', () => ({
-    $currentCwd: atom('/workspace')
+    $activeSessionId: atom(null),
+    $currentCwd: atom('/workspace'),
+    $selectedStoredSessionId: atom(null)
   }))
 
   return import('./terminals')

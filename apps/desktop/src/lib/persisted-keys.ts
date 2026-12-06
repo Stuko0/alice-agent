@@ -30,8 +30,16 @@ export const PERSISTED_KEYS = {
   // gates are retired but stay registered so "clear UI state" purges them.
   workbenchOpen: { key: 'alice.desktop.workbenchOpen.v1', version: 1 },
   workbenchTab: { key: 'alice.desktop.workbenchTab.v1', version: 1 },
+  // Per-session workbench tabs. The two keys above are the pre-host layout and
+  // are only read once for migration.
+  workbenchSessions: { key: 'alice.desktop.workbenchSessions.v1', version: 1 },
+  workbenchSidebars: { key: 'alice.desktop.workbenchSidebars.v1', version: 1 },
+  workbenchNarrow: { key: 'alice.desktop.workbenchNarrow.v1', version: 1 },
   terminalTakeover: { key: 'alice.desktop.terminalTakeover', version: 1 },
   browserTabsOpen: { key: 'alice.desktop.browserTabsOpen', version: 1 },
+  // Web browser tabs restored across launches. File preview tabs are transient.
+  browserTabs: { key: 'alice.desktop.browserTabs.v1', version: 1 },
+  browserHistory: { key: 'alice.desktop.browserHistory.v1', version: 1 },
 
   // ── Review pane ───────────────────────────────────────────────────────────
   // Retired: the review open state is `workbenchOpen` + `workbenchTab`.
@@ -39,6 +47,10 @@ export const PERSISTED_KEYS = {
   reviewCommitDefault: { key: 'alice.desktop.reviewCommitDefault', version: 1 },
   reviewTreeMode: { key: 'alice.desktop.reviewTreeMode', version: 1 },
   reviewSelectedPath: { key: 'alice.desktop.reviewSelectedPath', version: 1 },
+  reviewMode: { key: 'alice.desktop.reviewMode.v1', version: 1 },
+  reviewDiffStyle: { key: 'alice.desktop.reviewDiffStyle.v1', version: 1 },
+  reviewExpandMode: { key: 'alice.desktop.reviewExpandMode.v1', version: 1 },
+  reviewScroll: { key: 'alice.desktop.reviewScroll.v1', version: 1 },
 
   // ── Preview rail ──────────────────────────────────────────────────────────
   previewTabs: { key: 'alice.desktop.filePreviewTabs.v1', version: 1 },

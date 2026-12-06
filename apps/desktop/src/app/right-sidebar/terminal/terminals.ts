@@ -1,7 +1,14 @@
 import { atom, computed } from 'nanostores'
 
 import { readKey, writeKey } from '@/lib/storage'
-import { $currentCwd } from '@/store/session'
+import { $activeSessionId, $currentCwd } from '@/store/session'
+import {
+  closeWorkbenchTabKey,
+  dropWorkbenchTabKey,
+  openWorkbenchTabKey,
+  registerWorkbenchOpener,
+  registerWorkbenchRestorer
+} from '@/store/workbench'
 
 import { setTerminalTakeover } from '../store'
 
@@ -28,6 +35,9 @@ export interface TerminalEntry {
    *  background process (`terminal(background=true)`), keyed by `procId`. */
   kind: 'user' | 'agent'
   procId?: string
+  /** Session that created the terminal. `null`/absent means the pre-scoping
+   *  global tab, which stays available everywhere. */
+  sessionId?: null | string
 }
 
 interface PersistedTerminalEntry {
@@ -35,6 +45,7 @@ interface PersistedTerminalEntry {
   cwd: string
   id: string
   reviveBuffer?: string
+  sessionId?: null | string
   title: string
 }
 
@@ -60,6 +71,7 @@ function sanitizePersistedTerminal(value: unknown): PersistedTerminalEntry | nul
   const title = typeof record.title === 'string' ? record.title.trim() : ''
   const cwd = typeof record.cwd === 'string' ? record.cwd : ''
   const reviveBuffer = typeof record.reviveBuffer === 'string' ? record.reviveBuffer : undefined
+  const sessionId = typeof record.sessionId === 'string' && record.sessionId ? record.sessionId : null
 
   if (!id) {
     return null
@@ -70,6 +82,7 @@ function sanitizePersistedTerminal(value: unknown): PersistedTerminalEntry | nul
     cwd,
     id,
     ...(reviveBuffer ? { reviveBuffer } : {}),
+    ...(sessionId ? { sessionId } : {}),
     title: title || 'Terminal'
   }
 }
@@ -117,6 +130,7 @@ function persistTerminals(list: readonly TerminalEntry[], activeTerminalId: null
       cwd: term.cwd,
       id: term.id,
       ...(term.reviveBuffer ? { reviveBuffer: term.reviveBuffer } : {}),
+      ...(term.sessionId ? { sessionId: term.sessionId } : {}),
       title: term.title
     }))
 
@@ -148,12 +162,26 @@ export const $activeTerminal = computed(
 const newId = () =>
   globalThis.crypto?.randomUUID?.() ?? `term-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
 
+export function terminalTabKey(id: string): string {
+  return `terminal:${id}`
+}
+
+/** Terminals visible in a session: its own tabs plus the legacy global ones. */
+export function terminalsForSession(sessionId: null | string | undefined): TerminalEntry[] {
+  return $terminals.get().filter(term => !term.sessionId || !sessionId || term.sessionId === sessionId)
+}
+
+export function visibleTerminals(): TerminalEntry[] {
+  return terminalsForSession($activeSessionId.get())
+}
+
 /** Append a fresh terminal and focus it. Captures the current cwd once (its only
  *  tie to session/project state); pass an explicit cwd to override. Returns the id. */
-export function createTerminal(cwd: string = $currentCwd.get()): string {
+export function createTerminal(cwd: string = $currentCwd.get(), sessionId: null | string = $activeSessionId.get()): string {
   const id = newId()
-  $terminals.set([...$terminals.get(), { id, title: 'Terminal', auto: true, cwd, kind: 'user' }])
+  $terminals.set([...$terminals.get(), { id, title: 'Terminal', auto: true, cwd, kind: 'user', sessionId }])
   $activeTerminalId.set(id)
+  openWorkbenchTabKey(terminalTabKey(id))
 
   return id
 }
@@ -179,7 +207,10 @@ export function ensureAgentTerminal(procId: string, title: string): string | nul
 
   surfacedProcs.add(procId)
   const id = newId()
-  $terminals.set([...$terminals.get(), { id, title: title || 'agent', auto: false, cwd: '', kind: 'agent', procId }])
+  $terminals.set([
+    ...$terminals.get(),
+    { id, title: title || 'agent', auto: false, cwd: '', kind: 'agent', procId, sessionId: $activeSessionId.get() }
+  ])
 
   return id
 }
@@ -193,20 +224,26 @@ export function openAgentTerminal(procId: string, title: string): void {
 
   if (!id) {
     id = newId()
-    $terminals.set([...$terminals.get(), { id, title: title || 'agent', auto: false, cwd: '', kind: 'agent', procId }])
+    $terminals.set([
+      ...$terminals.get(),
+      { id, title: title || 'agent', auto: false, cwd: '', kind: 'agent', procId, sessionId: $activeSessionId.get() }
+    ])
   }
 
   $activeTerminalId.set(id)
+  openWorkbenchTabKey(terminalTabKey(id))
   setTerminalTakeover(true)
 }
 
 /** Guarantee at least one tab exists when the pane opens.
  *  If a status-stack click already opened an agent tab, don't create a
  *  second, unrelated user shell just because the pane became visible. */
-export function ensureTerminal(): void {
+export function ensureTerminal(): string {
   if ($terminals.get().length === 0) {
-    createTerminal()
+    return createTerminal()
   }
+
+  return $activeTerminalId.get() ?? $terminals.get()[0].id
 }
 
 export function selectTerminal(id: string): void {
@@ -231,6 +268,26 @@ export function cycleTerminal(direction: 1 | -1): void {
   $activeTerminalId.set(list[(current + direction + list.length) % list.length].id)
 }
 
+/** Re-add a user terminal with its original id (Recently closed restore). The
+ *  PTY itself is new; the tab title/cwd come from the closed entry. */
+export function restoreTerminal(id: string, title?: string, cwd?: string): void {
+  if (!id || $terminals.get().some(term => term.id === id)) {return}
+
+  $terminals.set([
+    ...$terminals.get(),
+    {
+      id,
+      title: title || 'Terminal',
+      auto: false,
+      cwd: cwd || $currentCwd.get(),
+      kind: 'user',
+      sessionId: $activeSessionId.get()
+    }
+  ])
+  $activeTerminalId.set(id)
+  openWorkbenchTabKey(terminalTabKey(id))
+}
+
 /** Drop a terminal. Focus slides to the neighbor that fills its slot; closing
  *  the last one closes the whole pane. */
 export function closeTerminal(id: string): void {
@@ -241,8 +298,23 @@ export function closeTerminal(id: string): void {
     return
   }
 
-  const next = list.filter(term => term.id !== id)
+  const term = list[index]
+  const next = list.filter(item => item.id !== id)
   $terminals.set(next)
+
+  if (term.kind === 'user') {
+    closeWorkbenchTabKey(terminalTabKey(id), {
+      key: terminalTabKey(id),
+      title: term.title || 'Terminal',
+      detail: 'terminal',
+      data: JSON.stringify({ id: term.id, title: term.title, cwd: term.cwd }),
+      closedAt: Date.now()
+    })
+  } else {
+    // Agent mirrors depend on a live background process; a stashed entry
+    // would reopen to a dead pane.
+    dropWorkbenchTabKey(terminalTabKey(id))
+  }
 
   if ($activeTerminalId.get() === id) {
     $activeTerminalId.set((next[index] ?? next[index - 1])?.id ?? null)
@@ -279,10 +351,13 @@ export function closeActiveTerminal(): void {
 }
 
 export function closeAllTerminals(): void {
-  if ($terminals.get().length === 0) {
+  const list = $terminals.get()
+
+  if (list.length === 0) {
     return
   }
 
+  list.forEach(term => closeWorkbenchTabKey(terminalTabKey(term.id)))
   $terminals.set([])
   $activeTerminalId.set(null)
   setTerminalTakeover(false)
@@ -292,6 +367,7 @@ export function closeOtherTerminals(id: string): void {
   const keep = $terminals.get().find(term => term.id === id)
 
   if (keep) {
+    $terminals.get().filter(term => term.id !== id).forEach(term => closeWorkbenchTabKey(terminalTabKey(term.id)))
     $terminals.set([keep])
     $activeTerminalId.set(keep.id)
   }
@@ -328,3 +404,34 @@ export function reportTerminalShell(id: string, shell: string): void {
 
   $terminals.set($terminals.get().map(term => (term.id === id && term.auto ? { ...term, title: name } : term)))
 }
+
+// `openWorkbench('terminal')` and the + menu open the current terminal (and
+// create one when the session has none) instead of a synthetic aggregate tab.
+registerWorkbenchOpener('terminal', () => {
+  const active = $activeTerminalId.get()
+
+  if (active && $terminals.get().some(term => term.id === active)) {
+    selectTerminal(active)
+    openWorkbenchTabKey(terminalTabKey(active))
+
+    return
+  }
+
+  const id = ensureTerminal()
+
+  selectTerminal(id)
+  openWorkbenchTabKey(terminalTabKey(id))
+})
+
+
+registerWorkbenchRestorer('terminal', entry => {
+  try {
+    const data = entry.data ? JSON.parse(entry.data) : null
+
+    if (data?.id) {
+      restoreTerminal(String(data.id), data.title ? String(data.title) : undefined, data.cwd ? String(data.cwd) : undefined)
+    }
+  } catch {
+    // Ignore malformed legacy entries.
+  }
+})

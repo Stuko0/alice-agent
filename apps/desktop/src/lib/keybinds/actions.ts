@@ -109,6 +109,13 @@ export const KEYBIND_ACTIONS: readonly KeybindActionMeta[] = [
   { id: 'view.nextTerminal', category: 'view', defaults: ['ctrl+shift+down'] },
   { id: 'view.prevTerminal', category: 'view', defaults: ['ctrl+shift+up'] },
   { id: 'view.closeTerminal', category: 'view', defaults: ['ctrl+shift+w'] },
+  // Workbench tab host. ⌘W closes the active panel tab (not the whole panel),
+  // ⌘⇧T reopens it, ⌘T opens the New tab page.
+  { id: 'view.workbenchNewTab', category: 'view', defaults: ['mod+t'] },
+  { id: 'view.workbenchCloseTab', category: 'view', defaults: ['mod+w'] },
+  { id: 'view.workbenchReopenTab', category: 'view', defaults: ['mod+shift+t'] },
+  { id: 'view.workbenchNextTab', category: 'view', defaults: ['mod+alt+right'] },
+  { id: 'view.workbenchPrevTab', category: 'view', defaults: ['mod+alt+left'] },
   // ⌘\ — the backslash reads like a mirror line flipping the layout.
   { id: 'view.flipPanes', category: 'view', defaults: ['mod+\\'] },
   { id: 'appearance.toggleMode', category: 'view', defaults: ['shift+x'] },

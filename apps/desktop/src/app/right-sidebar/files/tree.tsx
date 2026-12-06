@@ -47,7 +47,7 @@ interface ProjectTreeProps {
   onActivateFolder: (path: string) => void
   onLoadChildren: (id: string) => void | Promise<void>
   onNodeOpenChange: (id: string, open: boolean) => void
-  onPreviewFile?: (path: string) => void
+  onPreviewFile?: (path: string, permanent?: boolean) => void
   openState: Record<string, boolean>
 }
 
@@ -158,7 +158,7 @@ export function ProjectTree({
       // row's own handlers. Suppress it for the row being renamed so the
       // context-menu "Rename" (and its fall-through) can't open the preview.
       if (node.data && !node.data.isDirectory && $renamingPath.get() !== node.data.id) {
-        onPreviewFile?.(node.data.id)
+        onPreviewFile?.(node.data.id, false)
       }
     },
     [onPreviewFile]
@@ -264,7 +264,7 @@ function ProjectTreeRow({
   changeKind?: RepoChangeKind
   onAttachFile: (path: string) => void
   onAttachFolder: (path: string) => void
-  onPreviewFile?: (path: string) => void
+  onPreviewFile?: (path: string, permanent?: boolean) => void
   relativeTo?: null | string
 }) {
   const renamingPath = useStore($renamingPath || dummyRenamingPath)
@@ -314,12 +314,21 @@ function ProjectTreeRow({
         event.stopPropagation()
 
         if (!isFolder && !isPlaceholder && $renamingPath.get() !== node.data.id) {
-          onPreviewFile?.(node.data.id)
+          onPreviewFile?.(node.data.id, true)
         }
       }}
       onDragStart={event => {
         if (isPlaceholder || $renamingPath.get() === node.data.id) {
           event.preventDefault()
+
+          return
+        }
+
+        // Alt+drag hands the file to the OS; plain drag stays an in-app file ref
+        // for the composer.
+        if (event.altKey && window.aliceDesktop?.startDrag) {
+          event.preventDefault()
+          void window.aliceDesktop.startDrag(node.data.id)
 
           return
         }

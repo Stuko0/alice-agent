@@ -39,6 +39,14 @@ import {
   switcherJustClosed
 } from '@/store/session-switcher'
 import { openNewSessionInNewWindow } from '@/store/windows'
+import {
+  $workbenchActiveKey,
+  $workbenchStrip,
+  closeWorkbenchTabKey,
+  reopenLastClosedWorkbenchTab,
+  selectWorkbenchTabKey,
+  showWorkbenchNewTab
+} from '@/store/workbench'
 import { useTheme } from '@/themes/context'
 
 import { requestComposerFocus, requestVoiceToggle } from '../chat/composer/focus'
@@ -176,6 +184,25 @@ export function useKeybinds(deps: KeybindRuntimeDeps): void {
     'view.nextTerminal': () => $terminalTakeover.get() && cycleTerminal(1),
     'view.prevTerminal': () => $terminalTakeover.get() && cycleTerminal(-1),
     'view.closeTerminal': () => $terminalTakeover.get() && closeActiveTerminal(),
+    'view.workbenchNewTab': showWorkbenchNewTab,
+    'view.workbenchCloseTab': () => {
+      const active = $workbenchActiveKey.get()
+
+      if (active) {closeWorkbenchTabKey(active)}
+    },
+    'view.workbenchReopenTab': reopenLastClosedWorkbenchTab,
+    'view.workbenchNextTab': () => {
+      const tabs = $workbenchStrip.get()
+      const index = tabs.indexOf($workbenchActiveKey.get() ?? '')
+
+      if (tabs.length > 1) {selectWorkbenchTabKey(tabs[(index + 1 + tabs.length) % tabs.length])}
+    },
+    'view.workbenchPrevTab': () => {
+      const tabs = $workbenchStrip.get()
+      const index = tabs.indexOf($workbenchActiveKey.get() ?? '')
+
+      if (tabs.length > 1) {selectWorkbenchTabKey(tabs[(index - 1 + tabs.length) % tabs.length])}
+    },
     'view.flipPanes': togglePanesFlipped,
 
     'appearance.toggleMode': () => setMode(resolvedMode === 'dark' ? 'light' : 'dark'),

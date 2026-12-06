@@ -28,6 +28,10 @@ import { $workspaceChangeTick } from './workspace-events'
 const COMMIT_DEFAULT_KEY = persistedKey('reviewCommitDefault')
 const TREE_MODE_KEY = persistedKey('reviewTreeMode')
 const SELECTED_KEY = persistedKey('reviewSelectedPath')
+const REVIEW_MODE_KEY = persistedKey('reviewMode')
+const DIFF_STYLE_KEY = persistedKey('reviewDiffStyle')
+const EXPAND_MODE_KEY = persistedKey('reviewExpandMode')
+const REVIEW_SCROLL_KEY = persistedKey('reviewScroll')
 const REVIEW_REFRESH_DEBOUNCE_MS = 100
 const REVIEW_LIST_STALE_MS = 3_000
 const SHIP_INFO_STALE_MS = 30_000
@@ -55,6 +59,76 @@ export const $reviewTreeMode = persistentAtom<ReviewTreeMode>(TREE_MODE_KEY, 'tr
 
 export function toggleReviewTreeMode(): void {
   $reviewTreeMode.set($reviewTreeMode.get() === 'tree' ? 'list' : 'tree')
+}
+
+/** Which slice of history the review shows. `branch` and `lastTurn` are
+ * supported by the Electron git layer; the UI owns the selector. */
+export type ReviewScope = 'branch' | 'lastTurn' | 'uncommitted'
+
+export const $reviewScope = persistentAtom<ReviewScope>(REVIEW_MODE_KEY, 'uncommitted', {
+  decode: raw => (raw === 'branch' || raw === 'lastTurn' ? raw : 'uncommitted'),
+  encode: value => value
+})
+
+export type ReviewDiffStyle = 'split' | 'unified'
+
+export const $reviewDiffStyle = persistentAtom<ReviewDiffStyle>(DIFF_STYLE_KEY, 'unified', {
+  decode: raw => (raw === 'split' ? 'split' : 'unified'),
+  encode: value => value
+})
+
+export type ReviewExpandMode = 'collapse' | 'expand'
+
+export const $reviewExpandMode = persistentAtom<ReviewExpandMode>(EXPAND_MODE_KEY, 'collapse', {
+  decode: raw => (raw === 'expand' ? 'expand' : 'collapse'),
+  encode: value => value
+})
+
+/** Transient filter; a persisted filter would silently hide files after reload. */
+export const $reviewFilter = atom('')
+
+/** The commit a running turn started from, per repo, so Last turn can diff it. */
+export const $reviewTurnBase = atom<Record<string, string>>({})
+
+/** Scroll offset per repo/file, so reopening a review lands where it was. */
+export const $reviewScrollByFile = persistentAtom<Record<string, number>>(REVIEW_SCROLL_KEY, {}, {
+  decode: raw => {
+    const value = JSON.parse(raw) as unknown
+
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {return {}}
+
+    return Object.fromEntries(
+      Object.entries(value).filter(
+        (entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1])
+      )
+    )
+  },
+  encode: value => JSON.stringify(value)
+})
+
+export function reviewScrollKey(path: string): string {
+  return `${$currentCwd.get().trim()}\n${path}`
+}
+
+export function setReviewScroll(path: string, top: number): void {
+  if (!Number.isFinite(top) || top < 0) {return}
+
+  const key = reviewScrollKey(path)
+  const current = $reviewScrollByFile.get()
+
+  if (Math.abs((current[key] ?? 0) - top) < 1) {return}
+
+  $reviewScrollByFile.set({ ...current, [key]: Math.round(top) })
+}
+
+function reviewScopeArgs(): { scope: ReviewScope; baseRef: null | string } {
+  const scope = $reviewScope.get()
+  const cwd = repoCwd()
+
+  return {
+    scope,
+    baseRef: scope === 'lastTurn' && cwd ? ($reviewTurnBase.get()[cwd] ?? null) : null
+  }
 }
 
 export const $reviewFiles = atom<AliceReviewFile[]>([])
@@ -85,6 +159,29 @@ export const $reviewMaxChurn = computed($reviewFiles, files =>
 export const $reviewSelectedPath = persistentAtom<null | string>(SELECTED_KEY, null, Codecs.nullableText)
 export const $reviewDiff = atom<null | string>(null)
 export const $reviewDiffLoading = atom(false)
+export const $reviewDiffError = atom<null | string>(null)
+
+const REVIEW_DIFF_TIMEOUT_MS = 12_000
+const REVIEW_DIFF_RETRIES = 2
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${label} timed out`)), timeoutMs)
+
+    promise.then(
+      value => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      error => {
+        clearTimeout(timer)
+        reject(error)
+      }
+    )
+  })
+}
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 // Provider detection for the active repo. Drives a small chip in the review
 // pane header so the user knows which host their PR/MR will land on without
@@ -150,12 +247,13 @@ export async function refreshReview(): Promise<void> {
   }
 
   const { cwd, review } = ctx
+  const { baseRef, scope } = reviewScopeArgs()
 
   $reviewIsRepo.set(true)
   $reviewLoading.set(true)
 
   try {
-    const result = await review.list(cwd, 'uncommitted', null)
+    const result = await review.list(cwd, scope, baseRef)
 
     // Ignore a result that resolved after the cwd moved on.
     if (seq !== reviewRefreshSeq || repoCwd() !== cwd) {
@@ -215,6 +313,8 @@ function scheduleReviewRefresh(): void {
   }, REVIEW_REFRESH_DEBOUNCE_MS)
 }
 
+let reviewDiffSeq = 0
+
 export async function selectReviewFile(file: AliceReviewFile): Promise<void> {
   $reviewSelectedPath.set(file.path)
 
@@ -222,32 +322,66 @@ export async function selectReviewFile(file: AliceReviewFile): Promise<void> {
 
   if (!ctx) {
     $reviewDiff.set(null)
+    $reviewDiffError.set(null)
 
     return
   }
 
+  const seq = (reviewDiffSeq += 1)
+  const { baseRef, scope } = reviewScopeArgs()
+
   $reviewDiffLoading.set(true)
+  $reviewDiffError.set(null)
 
-  try {
-    const diff = await ctx.review.diff(ctx.cwd, file.path, 'uncommitted', null, file.staged)
+  const live = () => seq === reviewDiffSeq && $reviewSelectedPath.get() === file.path
 
-    if ($reviewSelectedPath.get() === file.path) {
+  const load = async (attempt: number): Promise<void> => {
+    try {
+      // A large patch can take a while; a hung IPC must not strand the pane.
+      const diff = await withTimeout(
+        ctx.review.diff(ctx.cwd, file.path, scope, baseRef, file.staged),
+        REVIEW_DIFF_TIMEOUT_MS,
+        'Loading the diff'
+      )
+
+      if (!live()) {return}
       $reviewDiff.set(diff || '')
-    }
-  } catch {
-    if ($reviewSelectedPath.get() === file.path) {
+      $reviewDiffError.set(null)
+      $reviewDiffLoading.set(false)
+    } catch (error) {
+      if (!live()) {return}
+
+      if (attempt < REVIEW_DIFF_RETRIES) {
+        await wait(300 * (attempt + 1))
+
+        if (live()) {return load(attempt + 1)}
+
+        return
+      }
+
       $reviewDiff.set('')
-    }
-  } finally {
-    if ($reviewSelectedPath.get() === file.path) {
+      $reviewDiffError.set(error instanceof Error ? error.message : String(error))
       $reviewDiffLoading.set(false)
     }
+  }
+
+  await load(0)
+}
+
+export function retryReviewDiff(): void {
+  const path = $reviewSelectedPath.get()
+  const file = path ? $reviewFiles.get().find(item => item.path === path) : undefined
+
+  if (file) {
+    void selectReviewFile(file)
   }
 }
 
 export function clearReviewSelection(): void {
+  reviewDiffSeq += 1
   $reviewSelectedPath.set(null)
   $reviewDiff.set(null)
+  $reviewDiffError.set(null)
   $reviewDiffLoading.set(false)
 }
 
@@ -397,6 +531,23 @@ async function afterMutation(): Promise<void> {
   if (file) {
     void selectReviewFile(file)
   }
+}
+
+export async function initReviewRepository(): Promise<void> {
+  const ctx = reviewCtx()
+
+  if (!ctx?.review.init) {
+    throw new Error('Git initialization is not available')
+  }
+
+  const result = await ctx.review.init(ctx.cwd)
+
+  if (!result.ok) {
+    throw new Error(result.error || 'Could not initialize git')
+  }
+
+  await refreshReview()
+  void refreshRepoStatus()
 }
 
 export async function stageReviewFile(path: null | string): Promise<void> {
@@ -580,18 +731,44 @@ export function wireReview(): void {
     }
   })
 
-  // Turn settled: final list refresh + the slower gh/PR re-check.
+  // Turn settled: final list refresh + the slower gh/PR re-check. The rising
+  // edge also remembers the commit the turn started from, which is what Last
+  // turn diffs against.
   let prevBusy = $busy.get()
 
   // `listen`: the initial value is already captured above; an immediate callback
   // would schedule a refresh for no reason.
   $busy.listen(busy => {
+    const cwd = repoCwd()
+    const review = desktopGit()?.review
+
+    if (!prevBusy && busy && cwd && review?.revParse) {
+      void review.revParse(cwd, 'HEAD').then(
+        hash => {
+          if (hash && repoCwd() === cwd) {
+            $reviewTurnBase.set({ ...$reviewTurnBase.get(), [cwd]: hash })
+          }
+        },
+        () => undefined
+      )
+    }
+
     if (prevBusy && !busy && $reviewOpen.get()) {
       scheduleReviewRefresh()
       refreshShipInfoIfStale()
     }
 
     prevBusy = busy
+  })
+
+  // A scope switch is a different diff source; reload it while the pane shows.
+  $reviewScope.listen(() => {
+    if ($reviewOpen.get() && !$busy.get()) {
+      clearReviewSelection()
+      $reviewFiles.set([])
+      void refreshReview()
+      void refreshShipInfo()
+    }
   })
 
   // The active session's cwd changed → the repo changed under the pane. Clear

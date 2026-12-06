@@ -91,6 +91,7 @@ export interface Translations {
     revealFinder: string
     revealExplorer: string
     revealFileManager: string
+    openDefaultApp: string
     revealInSidebar: string
     copyPath: string
     copyRelativePath: string
@@ -1766,6 +1767,64 @@ export interface Translations {
     terminalCloseOthers: string
     terminalCloseAll: string
     addToChat: string
+  }
+
+  workbench: {
+    aria: string
+    tabsAria: string
+    sidebarShow: string
+    sidebarHide: string
+    switchSidebarSide: string
+    narrowViewsAria: string
+    narrowViewTab: string
+    narrowViewMenu: string
+    narrowViewDrawer: string
+    narrowSearchPlaceholder: string
+    newTab: string
+    newTabHint: string
+    addTab: string
+    closeTab: string
+    closeOthers: string
+    closeLeft: string
+    closeRight: string
+    reopenClosed: string
+    recentlyClosed: string
+    noRecentlyClosed: string
+    emptyTitle: string
+    emptyBody: string
+    review: string
+    files: string
+    terminal: string
+    browser: string
+    context: string
+    file: string
+    tabActions: string
+    pin: string
+    unpin: string
+    split: string
+    bottom: string
+    hideBottom: string
+    searchPlaceholder: string
+    searchEmpty: string
+    searchFailed: string
+    searchLoading: string
+    reviewFilterPlaceholder: string
+    reviewUncommitted: string
+    reviewBranch: string
+    reviewLastTurn: string
+    reviewSplit: string
+    reviewUnified: string
+    reviewExpand: string
+    reviewCollapse: string
+    reviewComment: string
+    reviewCommentPlaceholder: string
+    reviewSendComment: string
+    reviewInitTitle: string
+    reviewInitBody: string
+    reviewInitAction: string
+    reviewDiffFailed: string
+    reviewFullFileLoading: string
+    reviewFullFileFailed: string
   }
 
   preview: {

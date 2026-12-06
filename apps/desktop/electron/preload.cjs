@@ -43,6 +43,12 @@ contextBridge.exposeInMainWorld('aliceDesktop', {
   setNativeTheme: mode => ipcRenderer.send('alice:native-theme', mode),
   setTranslucency: payload => ipcRenderer.send('alice:translucency', payload),
   setPreviewShortcutActive: active => ipcRenderer.send('alice:previewShortcutActive', Boolean(active)),
+  browserHistory: {
+    import: options => ipcRenderer.invoke('alice:browser:importHistory', options)
+  },
+  media: {
+    requestAccess: mediaType => ipcRenderer.invoke('alice:media:requestAccess', mediaType)
+  },
   openExternal: url => ipcRenderer.invoke('alice:openExternal', url),
   openPreviewInBrowser: url => ipcRenderer.invoke('alice:openPreviewInBrowser', url),
   fetchLinkTitle: url => ipcRenderer.invoke('alice:fetchLinkTitle', url),
@@ -55,8 +61,11 @@ contextBridge.exposeInMainWorld('aliceDesktop', {
   revealLogs: () => ipcRenderer.invoke('alice:logs:reveal'),
   getRecentLogs: () => ipcRenderer.invoke('alice:logs:recent'),
   readDir: dirPath => ipcRenderer.invoke('alice:fs:readDir', dirPath),
+  searchFiles: (rootPath, query, limit) => ipcRenderer.invoke('alice:fs:search', rootPath, query, limit),
   gitRoot: startPath => ipcRenderer.invoke('alice:fs:gitRoot', startPath),
   revealPath: targetPath => ipcRenderer.invoke('alice:fs:reveal', targetPath),
+  openPath: targetPath => ipcRenderer.invoke('alice:fs:openPath', targetPath),
+  startDrag: targetPath => ipcRenderer.invoke('alice:fs:startDrag', targetPath),
   renamePath: (targetPath, newName) => ipcRenderer.invoke('alice:fs:rename', targetPath, newName),
   writeTextFile: (filePath, content) => ipcRenderer.invoke('alice:fs:writeText', filePath, content),
   trashPath: targetPath => ipcRenderer.invoke('alice:fs:trash', targetPath),
@@ -72,6 +81,7 @@ contextBridge.exposeInMainWorld('aliceDesktop', {
     scanRepos: (roots, options) => ipcRenderer.invoke('alice:git:scanRepos', roots, options),
     review: {
       list: (repoPath, scope, baseRef) => ipcRenderer.invoke('alice:git:review:list', repoPath, scope, baseRef),
+      init: repoPath => ipcRenderer.invoke('alice:git:review:init', repoPath),
       diff: (repoPath, filePath, scope, baseRef, staged) =>
         ipcRenderer.invoke('alice:git:review:diff', repoPath, filePath, scope, baseRef, staged),
       stage: (repoPath, filePath) => ipcRenderer.invoke('alice:git:review:stage', repoPath, filePath),

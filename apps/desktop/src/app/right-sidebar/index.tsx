@@ -1,6 +1,6 @@
 import { useStore } from '@nanostores/react'
-import { memo } from 'react'
-import type { ComponentProps } from 'react'
+import { memo, useEffect, useState } from 'react'
+import type { ComponentProps, KeyboardEvent as ReactKeyboardEvent } from 'react'
 
 import { TreeSkeleton } from '@/components/chat/skeletons'
 import { ErrorBoundary } from '@/components/error-boundary'
@@ -8,14 +8,17 @@ import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { useDelayedTrue } from '@/hooks/use-delayed-true'
 import { useI18n } from '@/i18n'
+import { searchDesktopFiles } from '@/lib/desktop-fs'
 import { normalizeOrLocalPreviewTarget } from '@/lib/local-preview'
 import { cn } from '@/lib/utils'
 import { $panesFlipped } from '@/store/layout'
 import { notifyError } from '@/store/notifications'
-import { setCurrentSessionPreviewTarget } from '@/store/preview'
+import { setPreviewTarget } from '@/store/preview'
 import { $currentCwd } from '@/store/session'
 
 import { SidebarPanelLabel } from '../shell/sidebar-label'
+import { openFileWorkbenchTab } from '../workbench/files'
+import { WorkbenchSidebar } from '../workbench/sidebar'
 
 import { ProjectTree } from './files/tree'
 import { useProjectTree } from './files/use-project-tree'
@@ -58,7 +61,74 @@ function RightSidebarPaneInner({ onActivateFile, onActivateFolder }: RightSideba
 
   const canCollapse = Object.values(openState).some(Boolean)
 
-  const previewFile = async (path: string) => {
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<string[]>([])
+  const [searchState, setSearchState] = useState<'error' | 'idle' | 'loading' | 'ready'>('idle')
+  const [highlight, setHighlight] = useState(0)
+
+  useEffect(() => {
+    const value = query.trim()
+
+    if (!value || !hasWorkspace) {
+      setResults([])
+      setSearchState('idle')
+
+      return
+    }
+
+    let cancelled = false
+    setSearchState('loading')
+
+    const timer = window.setTimeout(() => {
+      void searchDesktopFiles(effectiveCwd, value, 200).then(
+        next => {
+          if (cancelled) {return}
+          setResults(next.files)
+          setSearchState('ready')
+          setHighlight(0)
+        },
+        () => {
+          if (cancelled) {return}
+          setResults([])
+          setSearchState('error')
+        }
+      )
+    }, 120)
+
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [effectiveCwd, hasWorkspace, query])
+
+  const onSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Escape') {
+      setQuery('')
+
+      return
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      setHighlight(index => Math.min(Math.max(0, results.length - 1), index + 1))
+
+      return
+    }
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      setHighlight(index => Math.max(0, index - 1))
+
+      return
+    }
+
+    if (event.key === 'Enter' && results[highlight]) {
+      event.preventDefault()
+      void previewFile(joinRoot(effectiveCwd, results[highlight]), true)
+    }
+  }
+
+  const previewFile = async (path: string, permanent = false) => {
     try {
       const preview = await normalizeOrLocalPreviewTarget(path, effectiveCwd || undefined)
 
@@ -66,7 +136,10 @@ function RightSidebarPaneInner({ onActivateFile, onActivateFolder }: RightSideba
         throw new Error(r.couldNotPreview(path))
       }
 
-      setCurrentSessionPreviewTarget(preview, 'file-browser', path)
+      // The file lives in its own workbench tab now. The preview registry is
+      // still updated for the composer's status row and session dismissal.
+      setPreviewTarget(preview)
+      openFileWorkbenchTab(preview.path || path, { preview: !permanent })
     } catch (error) {
       notifyError(error, r.previewUnavailable)
     }
@@ -82,24 +155,92 @@ function RightSidebarPaneInner({ onActivateFile, onActivateFolder }: RightSideba
           : 'border-l shadow-[inset_0.0625rem_0_0_color-mix(in_srgb,white_18%,transparent)]'
       )}
     >
-      <FilesystemTab
-        canCollapse={canCollapse}
-        collapseNonce={collapseNonce}
-        cwd={effectiveCwd}
-        cwdName={cwdName}
-        data={data}
-        error={rootError}
-        hasWorkspace={hasWorkspace}
-        loading={rootLoading}
-        onActivateFile={onActivateFile}
-        onActivateFolder={onActivateFolder}
-        onCollapseAll={collapseAll}
-        onLoadChildren={loadChildren}
-        onNodeOpenChange={setNodeOpen}
-        onPreviewFile={previewFile}
-        onRefresh={() => void refreshRoot()}
-        openState={openState}
-      />
+      <WorkbenchSidebar
+        actions={
+          hasWorkspace ? (
+            <>
+              <Button
+                aria-label={r.refreshTree}
+                className={HEADER_ACTION_LABEL_REVEAL}
+                disabled={rootLoading}
+                onClick={() => void refreshRoot()}
+                size="icon-xs"
+                title={r.refreshTree}
+                variant="ghost"
+              >
+                <Codicon name="refresh" size="0.8125rem" spinning={rootLoading} />
+              </Button>
+              <Button
+                aria-label={r.collapseAll}
+                className={cn(HEADER_ACTION_CLASS, !canCollapse && 'pointer-events-none opacity-0')}
+                disabled={!canCollapse}
+                onClick={collapseAll}
+                size="icon-xs"
+                title={r.collapseAll}
+                variant="ghost"
+              >
+                <Codicon name="collapse-all" size="0.8125rem" />
+              </Button>
+            </>
+          ) : null
+        }
+        collapseLabel={t.workbench.sidebarHide}
+        expandLabel={t.workbench.sidebarShow}
+        filter={
+          hasWorkspace
+            ? {
+                ariaLabel: t.workbench.searchPlaceholder,
+                onChange: value => {
+                  setQuery(value)
+                  setHighlight(0)
+                },
+                onKeyDown: onSearchKeyDown,
+                placeholder: t.workbench.searchPlaceholder,
+                value: query
+              }
+            : undefined
+        }
+        icon="files"
+        id="files"
+        main={
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 text-center">
+            <Codicon className="text-(--ui-text-tertiary)" name="file" size="1.2rem" />
+            <div className="text-[0.72rem] font-medium text-foreground">{cwdName || r.aria}</div>
+            <div className="max-w-52 text-[0.66rem] leading-relaxed text-muted-foreground">
+              {t.workbench.emptyBody}
+            </div>
+          </div>
+        }
+        switchSideLabel={t.workbench.switchSidebarSide}
+        title={cwdName || r.aria}
+        toggleLabel={t.workbench.files}
+      >
+        <div className="flex min-h-0 flex-1 flex-col">
+          <FilesystemTab
+            canCollapse={canCollapse}
+            collapseNonce={collapseNonce}
+            cwd={effectiveCwd}
+            cwdName={cwdName}
+            data={data}
+            error={rootError}
+            hasWorkspace={hasWorkspace}
+            highlight={highlight}
+            loading={rootLoading}
+            onActivateFile={onActivateFile}
+            onActivateFolder={onActivateFolder}
+            onCollapseAll={collapseAll}
+            onHighlight={setHighlight}
+            onLoadChildren={loadChildren}
+            onNodeOpenChange={setNodeOpen}
+            onPreviewFile={previewFile}
+            onRefresh={() => void refreshRoot()}
+            openState={openState}
+            query={query}
+            results={results}
+            searchState={searchState}
+          />
+        </div>
+      </WorkbenchSidebar>
     </aside>
   )
 }
@@ -123,22 +264,36 @@ function FilesystemTab({
   canCollapse,
   collapseNonce,
   cwd,
-  cwdName,
   data,
   error,
   hasWorkspace,
   loading,
   onActivateFile,
   onActivateFolder,
-  onCollapseAll,
   onLoadChildren,
   onNodeOpenChange,
   onPreviewFile,
   onRefresh,
-  openState
-}: FilesystemTabProps) {
+  openState,
+  query,
+  results,
+  searchState,
+  highlight,
+  onHighlight
+}: FilesystemTabProps & {
+  query: string
+  results: string[]
+  searchState: 'error' | 'idle' | 'loading' | 'ready'
+  highlight: number
+  onHighlight: (index: number) => void
+}) {
   const { t } = useI18n()
   const r = t.rightSidebar
+  const searching = query.trim().length > 0
+
+  const openResult = (relative: string) => {
+    void onPreviewFile?.(joinRoot(cwd, relative), true)
+  }
 
   // No working directory (a bare/detached chat) → no tree, just a terse hint.
   // Switching workspace is a project/worktree action, never a raw folder picker.
@@ -148,49 +303,104 @@ function FilesystemTab({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <RightSidebarSectionHeader>
-        <div className="flex min-w-0 flex-1">
-          <SidebarPanelLabel>{cwdName}</SidebarPanelLabel>
-        </div>
-        <Button
-          aria-label={r.refreshTree}
-          className={HEADER_ACTION_LABEL_REVEAL}
-          disabled={loading}
-          onClick={onRefresh}
-          size="icon-xs"
-          title={r.refreshTree}
-          variant="ghost"
-        >
-          <Codicon name="refresh" size="0.8125rem" spinning={loading} />
-        </Button>
-        <Button
-          aria-label={r.collapseAll}
-          className={cn(HEADER_ACTION_CLASS, !canCollapse && 'pointer-events-none opacity-0')}
-          disabled={!canCollapse}
-          onClick={onCollapseAll}
-          size="icon-xs"
-          title={r.collapseAll}
-          variant="ghost"
-        >
-          <Codicon name="collapse-all" size="0.8125rem" />
-        </Button>
-      </RightSidebarSectionHeader>
-      <FileTreeBody
-        collapseNonce={collapseNonce}
-        cwd={cwd}
-        data={data}
-        error={error}
-        loading={loading}
-        onActivateFile={onActivateFile}
-        onActivateFolder={onActivateFolder}
-        onLoadChildren={onLoadChildren}
-        onNodeOpenChange={onNodeOpenChange}
-        onPreviewFile={onPreviewFile}
-        onRetry={onRefresh}
-        openState={openState}
-      />
+      {searching ? (
+        <FileSearchResults
+          error={searchState === 'error'}
+          highlight={highlight}
+          loading={searchState === 'loading'}
+          onHover={onHighlight}
+          onOpen={openResult}
+          results={results}
+        />
+      ) : (
+        <FileTreeBody
+          collapseNonce={collapseNonce}
+          cwd={cwd}
+          data={data}
+          error={error}
+          loading={loading}
+          onActivateFile={onActivateFile}
+          onActivateFolder={onActivateFolder}
+          onLoadChildren={onLoadChildren}
+          onNodeOpenChange={onNodeOpenChange}
+          onPreviewFile={onPreviewFile}
+          onRetry={onRefresh}
+          openState={openState}
+        />
+      )}
     </div>
   )
+}
+
+function FileSearchResults({
+  error,
+  highlight,
+  loading,
+  onHover,
+  onOpen,
+  results
+}: {
+  error: boolean
+  highlight: number
+  loading: boolean
+  onHover: (index: number) => void
+  onOpen: (path: string) => void
+  results: string[]
+}) {
+  const { t } = useI18n()
+
+  if (loading) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center gap-2 px-3 text-[0.68rem] text-muted-foreground" role="status">
+        <Codicon name="loading" size="0.75rem" spinning />
+        {t.workbench.searchLoading}
+      </div>
+    )
+  }
+
+  if (error) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center px-3 text-[0.68rem] text-(--ui-red)" role="alert">
+        {t.workbench.searchFailed}
+      </div>
+    )
+  }
+
+  if (results.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center px-3 text-[0.68rem] text-muted-foreground" role="status">
+        {t.workbench.searchEmpty}
+      </div>
+    )
+  }
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto py-1">
+      {results.map((relative, index) => (
+        <button
+          className={cn(
+            'flex h-6 w-full items-center gap-1.5 px-3 text-left text-[0.68rem] text-(--ui-text-secondary) hover:bg-(--ui-row-hover-background) hover:text-foreground',
+            index === highlight && 'bg-(--ui-row-active-background) text-foreground'
+          )}
+          key={relative}
+          onClick={() => onOpen(relative)}
+          onMouseEnter={() => onHover(index)}
+          type="button"
+        >
+          <Codicon className="shrink-0 text-(--ui-text-tertiary)" name="file" size="0.75rem" />
+          <span className="min-w-0 flex-1 truncate" title={relative}>
+            {relative}
+          </span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function joinRoot(root: string, relative: string): string {
+  const separator = root.includes('\\') ? '\\' : '/'
+
+  return `${root.replace(/[\\/]+$/, '')}${separator}${relative.replaceAll('/', separator)}`
 }
 
 export function RightSidebarSectionHeader({ children, className, ...props }: ComponentProps<'div'>) {
@@ -211,7 +421,7 @@ interface FileTreeBodyProps {
   onActivateFolder: (path: string) => void
   onLoadChildren: (id: string) => void | Promise<void>
   onNodeOpenChange: (id: string, open: boolean) => void
-  onPreviewFile?: (path: string) => void
+  onPreviewFile?: (path: string, permanent?: boolean) => void
   /** Force-reload the root. The hook also auto-retries while errored, so this
    *  is the impatient-user path. */
   onRetry?: () => void

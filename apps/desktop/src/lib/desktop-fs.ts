@@ -1,5 +1,6 @@
 import type {
   AliceConnection,
+  AliceFileSearchResult,
   AliceFileStat,
   AlicePreviewServer,
   AliceReadDirResult,
@@ -70,6 +71,29 @@ export async function readDesktopDir(path: string): Promise<AliceReadDirResult> 
   }
 
   return remoteFsApi<AliceReadDirResult>(fsPath('list', path))
+}
+
+/**
+ * Search the workspace for files. Local desktop uses the bounded Electron
+ * walk; remote backends without the endpoint return an empty result so the
+ * picker can show its "unavailable" state instead of failing the panel.
+ */
+export async function searchDesktopFiles(
+  root: string,
+  query: string,
+  limit = 200
+): Promise<AliceFileSearchResult> {
+  const desktop = bridge()
+
+  if (isDesktopFsRemoteMode()) {
+    return { root, files: [] }
+  }
+
+  if (!desktop.searchFiles) {
+    return { root, files: [] }
+  }
+
+  return desktop.searchFiles(root, query, limit)
 }
 
 export async function readDesktopFileText(path: string): Promise<AliceReadFileTextResult> {

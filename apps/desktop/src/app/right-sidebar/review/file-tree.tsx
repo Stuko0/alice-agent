@@ -14,7 +14,7 @@ import {
 import { DiffCount } from '@/components/ui/diff-count'
 import { Tip } from '@/components/ui/tooltip'
 import type { AliceReviewFile } from '@/global'
-import { useI18n } from '@/i18n'
+import { translateNow, useI18n } from '@/i18n'
 import { isDesktopFsRemoteMode } from '@/lib/desktop-fs'
 import { normalizeOrLocalPreviewTarget } from '@/lib/local-preview'
 import { cn } from '@/lib/utils'
@@ -24,6 +24,7 @@ import { notifyError } from '@/store/notifications'
 import { setCurrentSessionPreviewTarget } from '@/store/preview'
 import {
   $reviewFiles,
+  $reviewFilter,
   $reviewLoading,
   $reviewOpen,
   $reviewSelectedPath,
@@ -89,11 +90,21 @@ const ROW_CV_STYLE: CSSProperties = { containIntrinsicSize: 'auto 1.5rem', conte
 
 export function ReviewFileTree() {
   const files = useStore($reviewFiles)
+  const filter = useStore($reviewFilter)
   const open = useStore($reviewOpen)
   const loading = useStore($reviewLoading)
   const mode = useStore($reviewTreeMode)
 
-  const tree = useMemo(() => (mode === 'tree' ? buildReviewTree(files) : buildReviewFlatList(files)), [files, mode])
+  const filteredFiles = useMemo(() => {
+    const query = filter.trim().toLowerCase()
+
+    return query ? files.filter(file => file.path.toLowerCase().includes(query)) : files
+  }, [files, filter])
+
+  const tree = useMemo(
+    () => (mode === 'tree' ? buildReviewTree(filteredFiles) : buildReviewFlatList(filteredFiles)),
+    [filteredFiles, mode]
+  )
 
   const heavy = tree.length > HEAVY_LIST_CAP
 
@@ -121,8 +132,20 @@ export function ReviewFileTree() {
     }
   }, [open, loading])
 
+  if (files.length > 0 && filteredFiles.length === 0) {
+    return (
+      <div className="flex min-h-0 flex-1 items-center justify-center px-3 text-[0.68rem] text-muted-foreground" role="status">
+        {translateNow('workbench.searchEmpty')}
+      </div>
+    )
+  }
+
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-1" data-suppress-pane-reveal-side="">
+    <div
+      className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1 py-1"
+      data-review-tree=""
+      data-suppress-pane-reveal-side=""
+    >
       <ReviewNodeList animate={animate && !heavy} depth={0} motion={!heavy} nodes={tree} />
     </div>
   )
@@ -309,6 +332,13 @@ function ReviewFileRow({ node, depth }: { node: ReviewTreeNode; depth: number })
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onDragStart={event => {
+          if (event.altKey && window.aliceDesktop?.startDrag) {
+            event.preventDefault()
+            void window.aliceDesktop.startDrag(dragPath)
+
+            return
+          }
+
           event.dataTransfer.effectAllowed = 'copy'
           event.dataTransfer.setData(
             'application/x-alice-paths',
@@ -407,6 +437,9 @@ function ReviewFileContextMenu({
       <ContextMenuContent>
         <ContextMenuItem onSelect={onOpenChanges}>{c.openChanges}</ContextMenuItem>
         <ContextMenuItem onSelect={onOpenFile}>{c.openFile}</ContextMenuItem>
+        <ContextMenuItem onSelect={() => void window.aliceDesktop?.openPath?.(dragPath)}>
+          {m.openDefaultApp}
+        </ContextMenuItem>
         <ContextMenuSeparator />
         <ContextMenuItem
           onSelect={() =>

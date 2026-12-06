@@ -684,6 +684,25 @@ async function repoStatus(repoPath, gitBin) {
   return result
 }
 
+// Initialize a repository for a workspace that is not under version control yet.
+async function reviewInit(repoPath, gitBin) {
+  let cwd
+
+  try {
+    cwd = resolveRequestedPathForIpc(repoPath, { purpose: 'Review init' })
+  } catch {
+    return { ok: false, error: 'Invalid repository path' }
+  }
+
+  try {
+    await gitFor(cwd, gitBin).init()
+
+    return { ok: true }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 module.exports = {
   branchBase,
   fileDiffVsHead,
@@ -693,6 +712,7 @@ module.exports = {
   reviewCommitContext,
   reviewCreatePr,
   reviewDiff,
+  reviewInit,
   reviewList,
   reviewPush,
   reviewRevParse,

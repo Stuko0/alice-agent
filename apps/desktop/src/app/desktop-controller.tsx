@@ -52,7 +52,14 @@ import { onSessionsChanged } from '../store/session-sync'
 import { clearSessionTodos, setSessionTodos, todoListActive } from '../store/todos'
 import { openUpdatesWindow, startUpdatePoller, stopUpdatePoller } from '../store/updates'
 import { isSecondaryWindow } from '../store/windows'
-import { $workbenchOpen, $workbenchTab, toggleWorkbench, WORKBENCH_PANE_ID } from '../store/workbench'
+import {
+  $workbenchOpen,
+  $workbenchTabs,
+  closeWorkbench,
+  openWorkbench,
+  showWorkbenchNewTab,
+  WORKBENCH_PANE_ID
+} from '../store/workbench'
 
 import { ChatView } from './chat'
 import { requestComposerFocus, requestComposerInsert } from './chat/composer/focus'
@@ -98,6 +105,7 @@ import {
 import type { TitlebarTool } from './shell/titlebar-controls'
 import { useGroupRegistry } from './shell/use-group-registry'
 import { WorkbenchPane, WorkbenchTabs } from './workbench'
+import { WorkbenchBottomPanel } from './workbench/bottom'
 
 const AgentsView = lazy(async () => ({ default: (await import('./agents')).AgentsView }))
 const ArtifactsView = lazy(async () => ({ default: (await import('./artifacts')).ArtifactsView }))
@@ -980,8 +988,20 @@ export function DesktopController() {
         onSettings={openSettings}
         onWorkbench={() => {
           closeOtherStudyDrawers('workbench')
-          // Reopens on the tab you last used; clicking again closes the panel.
-          toggleWorkbench($workbenchTab.get())
+
+          if ($workbenchOpen.get()) {
+            closeWorkbench()
+
+            return
+          }
+
+          // Reopen the last tab only when there is one. A fresh workbench
+          // opens on the New tab page instead of Review's empty "NO DIFFS".
+          if ($workbenchTabs.get().length > 0) {
+            openWorkbench()
+          } else {
+            showWorkbenchNewTab()
+          }
         }}
       />
     ),
@@ -1132,9 +1152,9 @@ export function DesktopController() {
     ]
   )
 
-  // One panel, four tabs. Review, Terminal, Files and Browser used to be four
-  // independent panes with their own toggles, widths and pins; they are tabs of
-  // the same drawer now, so only one surface can ever own the rail.
+  // One drawer, a session-scoped panel host. Review, Files, Terminal, Browser
+  // and Context are dynamic tabs; the same strip can host instance tabs
+  // (files, terminals, browser pages) and move them to the split/bottom panes.
   const workbenchPane = useMemo(
     () => (
       <Pane
@@ -1142,13 +1162,14 @@ export function DesktopController() {
         divider
         drawer
         drawerActions={<WorkbenchTabs />}
-        drawerWidth={560}
+        drawerWidth={640}
         id={WORKBENCH_PANE_ID}
         key="workbench"
         maxWidth="80vw"
         minWidth={FILE_BROWSER_MIN_WIDTH}
         onTogglePin={() => toggleDrawerPin('workbench')}
         openAtom={$workbenchOpen}
+        overlayWidth={narrowViewport ? '100vw' : 'min(640px, 58vw)'}
         pinned={isDrawerPinned('workbench')}
         resizable
         side={railSide}
@@ -1159,10 +1180,20 @@ export function DesktopController() {
           onActivateFile={path => composer.insertContextPathInlineRef(path)}
           onActivateFolder={path => composer.insertContextPathInlineRef(path, true)}
           overlayOpen={overlayOpen}
+          requestGateway={requestGateway}
         />
       </Pane>
     ),
-    [chatOpen, composer.insertContextPathInlineRef, currentCwd, overlayOpen, pinnedDrawers, railSide]
+    [
+      chatOpen,
+      composer.insertContextPathInlineRef,
+      currentCwd,
+      narrowViewport,
+      overlayOpen,
+      pinnedDrawers,
+      railSide,
+      requestGateway
+    ]
   )
 
   return (
@@ -1211,6 +1242,14 @@ export function DesktopController() {
               </Suspense>
             )
           }}
+        />
+        <WorkbenchBottomPanel
+          chatOpen={chatOpen}
+          cwd={currentCwd}
+          onActivateFile={path => composer.insertContextPathInlineRef(path)}
+          onActivateFolder={path => composer.insertContextPathInlineRef(path, true)}
+          overlayOpen={overlayOpen}
+          requestGateway={requestGateway}
         />
       </PaneMain>
       {/* One right-hand panel (left in the flipped layout) with the Review,

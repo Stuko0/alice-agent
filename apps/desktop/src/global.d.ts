@@ -69,6 +69,14 @@ declare global {
       setNativeTheme?: (mode: 'dark' | 'light' | 'system') => void
       setTranslucency?: (payload: { intensity: number }) => void
       setPreviewShortcutActive?: (active: boolean) => void
+      browserHistory?: {
+        import: (options?: { limit?: number; max?: number }) => Promise<AliceBrowserHistoryResult>
+      }
+      media?: {
+        requestAccess: (
+          mediaType: 'camera' | 'microphone'
+        ) => Promise<{ granted: boolean; status?: string; error?: string }>
+      }
       openExternal: (url: string) => Promise<void>
       openPreviewInBrowser?: (url: string) => Promise<void>
       fetchLinkTitle: (url: string) => Promise<string>
@@ -81,9 +89,12 @@ declare global {
       revealLogs: () => Promise<{ ok: boolean; path: string; error?: string }>
       getRecentLogs: () => Promise<{ path: string; lines: string[] }>
       readDir: (path: string) => Promise<AliceReadDirResult>
+      searchFiles?: (rootPath: string, query: string, limit?: number) => Promise<AliceFileSearchResult>
       gitRoot?: (path: string) => Promise<string | null>
       // Reveal a path in the OS file manager (Finder / Explorer).
       revealPath?: (path: string) => Promise<boolean>
+      openPath?: (path: string) => Promise<boolean>
+      startDrag?: (path: string) => Promise<boolean>
       // Rename a file/folder in place (new base name, same parent dir).
       renamePath?: (path: string, newName: string) => Promise<{ path: string }>
       // Write a small UTF-8 text file (hardened path, parent must exist).
@@ -118,6 +129,7 @@ declare global {
         // stage / unstage / revert.
         review: {
           list: (repoPath: string, scope: AliceReviewScope, baseRef?: null | string) => Promise<AliceReviewList>
+          init?: (repoPath: string) => Promise<{ ok: boolean; error?: string }>
           diff: (
             repoPath: string,
             filePath: string,
@@ -719,6 +731,27 @@ export interface AliceReadDirEntry {
 
 export interface AliceReadDirResult {
   entries: AliceReadDirEntry[]
+  error?: string
+}
+
+export interface AliceFileSearchResult {
+  root: string
+  files: string[]
+}
+
+export interface AliceBrowserHistoryEntry {
+  url: string
+  title: string
+  lastVisit: number
+  visitCount: number
+  source: string
+  sourceLabel: string
+  profile: string
+}
+
+export interface AliceBrowserHistoryResult {
+  entries: AliceBrowserHistoryEntry[]
+  sources: { source: string; label: string; count: number }[]
   error?: string
 }
 

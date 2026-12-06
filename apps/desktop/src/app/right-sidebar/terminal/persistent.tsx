@@ -18,13 +18,21 @@ const $slot = atom<HTMLElement | null>(null)
 
 const SLOT_CLASS = 'relative flex min-h-0 min-w-0 flex-1 flex-col'
 
-export function TerminalSlot({ className = SLOT_CLASS }: { className?: string }) {
+export function TerminalSlot({ className = SLOT_CLASS, visible = true }: { className?: string; visible?: boolean }) {
   const ref = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     const el = ref.current
 
     if (!el) {
+      return
+    }
+
+    if (!visible) {
+      if ($slot.get() === el) {
+        $slot.set(null)
+      }
+
       return
     }
 
@@ -35,7 +43,7 @@ export function TerminalSlot({ className = SLOT_CLASS }: { className?: string })
         $slot.set(null)
       }
     }
-  }, [])
+  }, [visible])
 
   return <div className={className} ref={ref} />
 }

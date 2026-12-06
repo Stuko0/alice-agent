@@ -71,6 +71,9 @@ export function FileEntryContextMenu({ children, isDirectory, name, path, relati
       <ContextMenuContent onCloseAutoFocus={event => event.preventDefault()}>
         {localFs && (
           <>
+            <ContextMenuItem onSelect={() => void window.aliceDesktop?.openPath?.(path)}>
+              {m.openDefaultApp}
+            </ContextMenuItem>
             <ContextMenuItem onSelect={() => void revealFile(path)}>{revealLabel}</ContextMenuItem>
             <ContextMenuSeparator />
           </>
