@@ -51,7 +51,7 @@ export const it: Translations = {
 
   app: {
     brand: "Alice Agent",
-    brandShort: "HA",
+    brandShort: "AA",
     closeNavigation: "Chiudi navigazione",
     closeModelTools: "Chiudi modello e strumenti",
     footer: {

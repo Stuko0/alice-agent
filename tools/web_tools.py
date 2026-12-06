@@ -93,8 +93,8 @@ from tools.managed_tool_gateway import (  # noqa: F401 — backward-compat names
     resolve_managed_tool_gateway,
 )
 from tools.tool_backend_helpers import (  # noqa: F401
-    managed_nous_tools_enabled,
-    nous_tool_gateway_unavailable_message,
+    managed_tool_gateway_enabled,
+    managed_tool_gateway_unavailable_message,
     prefers_gateway,
 )
 from tools.url_safety import async_is_safe_url, normalize_url_for_request
@@ -267,7 +267,7 @@ def _web_requires_env() -> list[str]:
 
     The gateway env vars are always reported — they're metadata strings
     used by the tool registry to light up the tool when the variable is
-    set.  Gating them on ``managed_nous_tools_enabled()`` only saved
+    set.  Gating them on ``managed_tool_gateway_enabled()`` only saved
     string noise in the metadata list, but cost a synchronous HTTP
     refresh against the Nous portal on every CLI startup (invoked at
     tool-registration time).  The behavioral contract is: if the env var

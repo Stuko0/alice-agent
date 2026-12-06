@@ -177,7 +177,7 @@ def _firecrawl_backend_help_suffix() -> str:
     """Return optional managed-gateway guidance for Firecrawl help text."""
     import tools.web_tools as _wt
 
-    if not _wt.managed_nous_tools_enabled():
+    if not _wt.managed_tool_gateway_enabled():
         return ""
     return (
         ", or use the Nous Tool Gateway via your subscription "
@@ -194,13 +194,13 @@ def _raise_web_backend_configuration_error() -> None:
         "Set FIRECRAWL_API_KEY for cloud Firecrawl or set FIRECRAWL_API_URL "
         "for a self-hosted Firecrawl instance."
     )
-    if _wt.managed_nous_tools_enabled():
+    if _wt.managed_tool_gateway_enabled():
         message += (
             " With your Nous subscription you can also use the Tool Gateway. "
             "run `alice native` and select Nous Subscription as the web provider."
         )
     else:
-        message += " " + _wt.nous_tool_gateway_unavailable_message(
+        message += " " + _wt.managed_tool_gateway_unavailable_message(
             "managed Firecrawl web tools",
         )
     raise ValueError(message)

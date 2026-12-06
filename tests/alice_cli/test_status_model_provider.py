@@ -2,8 +2,6 @@
 
 from types import SimpleNamespace
 
-from alice_cli.nous_account import NousPortalAccountInfo
-
 
 def _patch_common_status_deps(monkeypatch, status_mod, tmp_path, *, openai_base_url=""):
     import alice_cli.auth as auth_mod
@@ -61,68 +59,6 @@ def test_show_status_displays_legacy_string_model_and_custom_endpoint(monkeypatc
     out = capsys.readouterr().out
     assert "Model:        qwen3:latest" in out
     assert "Provider:     Custom endpoint" in out
-
-
-def test_show_status_omits_nous_tool_gateway_section_when_disabled(monkeypatch, capsys, tmp_path):
-    # The Nous integration is removed: the managed-tools section must not render
-    # even when the configured provider is the (removed) Nous Portal.
-    from alice_cli import status as status_mod
-
-    _patch_common_status_deps(monkeypatch, status_mod, tmp_path)
-    monkeypatch.setattr(
-        status_mod,
-        "load_config",
-        lambda: {"model": {"default": "claude-opus-4-6", "provider": "nous"}},
-        raising=False,
-    )
-    monkeypatch.setattr(status_mod, "resolve_requested_provider", lambda requested=None: "nous", raising=False)
-    monkeypatch.setattr(status_mod, "resolve_provider", lambda requested=None, **kwargs: "nous", raising=False)
-    monkeypatch.setattr(status_mod, "provider_label", lambda provider: "Nous Portal", raising=False)
-
-    status_mod.show_status(SimpleNamespace(all=False, deep=False))
-
-    out = capsys.readouterr().out
-    assert "Nous Tool Gateway" not in out
-    assert "active via Nous subscription" not in out
-
-
-def test_show_status_omits_nous_credits_banner_when_disabled(monkeypatch, capsys, tmp_path):
-    # The Nous integration is removed: no credits-exhausted billing banner may
-    # appear, even with a (stale) nous auth state on disk.
-    from alice_cli import status as status_mod
-    import alice_cli.auth as auth_mod
-
-    _patch_common_status_deps(monkeypatch, status_mod, tmp_path)
-    monkeypatch.setattr(
-        auth_mod,
-        "get_nous_auth_status",
-        lambda: {
-            "logged_in": False,
-            "access_token": "jwt",
-            "portal_base_url": "https://portal.example.test",
-            "error": "credits exhausted",
-            "error_code": "insufficient_credits",
-        },
-        raising=False,
-    )
-    monkeypatch.setattr(
-        status_mod,
-        "get_nous_portal_account_info",
-        lambda: NousPortalAccountInfo(),  # stub default: not logged in
-        raising=False,
-    )
-    monkeypatch.setattr(status_mod, "load_config", lambda: {"model": {"provider": "nous"}}, raising=False)
-    monkeypatch.setattr(status_mod, "resolve_requested_provider", lambda requested=None: "nous", raising=False)
-    monkeypatch.setattr(status_mod, "resolve_provider", lambda requested=None, **kwargs: "nous", raising=False)
-    monkeypatch.setattr(status_mod, "provider_label", lambda provider: "Nous Portal", raising=False)
-
-    status_mod.show_status(SimpleNamespace(all=False, deep=False))
-
-    out = capsys.readouterr().out
-    assert "Nous Tool Gateway" not in out
-    assert "credits are exhausted" not in out
-    assert "https://portal.example.test/billing" not in out
-    assert "free-tier Nous account" not in out
 
 
 def test_show_status_reports_empty_lmstudio_listing_as_reachable(monkeypatch, capsys, tmp_path):

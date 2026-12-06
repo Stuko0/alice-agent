@@ -12,7 +12,7 @@ from typing import Callable, Optional
 logger = logging.getLogger(__name__)
 
 from alice_constants import get_alice_home
-from tools.tool_backend_helpers import managed_nous_tools_enabled
+from tools.tool_backend_helpers import managed_tool_gateway_enabled
 
 _DEFAULT_TOOL_GATEWAY_DOMAIN = "stuko.dev"
 _DEFAULT_TOOL_GATEWAY_SCHEME = "https"
@@ -154,7 +154,7 @@ def resolve_managed_tool_gateway(
     token_reader: Optional[Callable[[], Optional[str]]] = None,
 ) -> Optional[ManagedToolGatewayConfig]:
     """Resolve shared managed-tool gateway config for a vendor."""
-    if not managed_nous_tools_enabled():
+    if not managed_tool_gateway_enabled():
         return None
 
     resolved_gateway_builder = gateway_builder or build_vendor_gateway_url

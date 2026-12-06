@@ -51,7 +51,7 @@ export const ja: Translations = {
 
   app: {
     brand: "Alice Agent",
-    brandShort: "HA",
+    brandShort: "AA",
     closeNavigation: "ナビゲーションを閉じる",
     closeModelTools: "モデルとツールを閉じる",
     footer: {

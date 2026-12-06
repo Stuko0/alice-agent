@@ -29,9 +29,9 @@ def _clear_terminal_env(monkeypatch):
         monkeypatch.delenv(key, raising=False)
     # Default: no Nous subscription — patch both the terminal_tool local
     # binding and tool_backend_helpers (used by resolve_modal_backend_state).
-    monkeypatch.setattr(terminal_tool_module, "managed_nous_tools_enabled", lambda: False)
+    monkeypatch.setattr(terminal_tool_module, "managed_tool_gateway_enabled", lambda: False)
     import tools.tool_backend_helpers as _tbh
-    monkeypatch.setattr(_tbh, "managed_nous_tools_enabled", lambda: False)
+    monkeypatch.setattr(_tbh, "managed_tool_gateway_enabled", lambda: False)
 
 
 def test_local_terminal_requirements(monkeypatch, caplog):
@@ -94,9 +94,9 @@ def test_modal_backend_without_token_or_config_logs_specific_error(monkeypatch, 
 
 def test_modal_backend_with_managed_gateway_does_not_require_direct_creds_or_minisweagent(monkeypatch, tmp_path):
     _clear_terminal_env(monkeypatch)
-    monkeypatch.setattr(terminal_tool_module, "managed_nous_tools_enabled", lambda: True)
+    monkeypatch.setattr(terminal_tool_module, "managed_tool_gateway_enabled", lambda: True)
     import tools.tool_backend_helpers as _tbh
-    monkeypatch.setattr(_tbh, "managed_nous_tools_enabled", lambda: True)
+    monkeypatch.setattr(_tbh, "managed_tool_gateway_enabled", lambda: True)
     monkeypatch.setenv("TERMINAL_ENV", "modal")
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
@@ -113,9 +113,9 @@ def test_modal_backend_with_managed_gateway_does_not_require_direct_creds_or_min
 
 def test_modal_backend_auto_mode_prefers_managed_gateway_over_direct_creds(monkeypatch, tmp_path):
     _clear_terminal_env(monkeypatch)
-    monkeypatch.setattr(terminal_tool_module, "managed_nous_tools_enabled", lambda: True)
+    monkeypatch.setattr(terminal_tool_module, "managed_tool_gateway_enabled", lambda: True)
     import tools.tool_backend_helpers as _tbh
-    monkeypatch.setattr(_tbh, "managed_nous_tools_enabled", lambda: True)
+    monkeypatch.setattr(_tbh, "managed_tool_gateway_enabled", lambda: True)
     monkeypatch.setenv("TERMINAL_ENV", "modal")
     monkeypatch.setenv("MODAL_TOKEN_ID", "tok-id")
     monkeypatch.setenv("MODAL_TOKEN_SECRET", "tok-secret")

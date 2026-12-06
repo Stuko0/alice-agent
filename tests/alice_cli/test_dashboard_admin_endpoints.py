@@ -404,19 +404,6 @@ class TestCuratorEndpoints:
         assert r.status_code == 200 and r.json()["paused"] is False
 
 
-class TestPortalEndpoint:
-    @pytest.fixture(autouse=True)
-    def _setup(self, _isolate_alice_home):
-        self.client, _ = _client()
-
-    def test_status_shape(self):
-        r = self.client.get("/api/portal")
-        assert r.status_code == 200
-        body = r.json()
-        assert {"logged_in", "features", "subscription_url", "provider"} <= set(body)
-        assert isinstance(body["features"], list)
-
-
 class TestSessionManagementEndpoints:
     @pytest.fixture(autouse=True)
     def _setup(self, _isolate_alice_home):
@@ -720,7 +707,6 @@ class TestAdminEndpointsAuthGate:
             "/api/ops/hooks",
             "/api/ops/checkpoints",
             "/api/curator",
-            "/api/portal",
             "/api/system/stats",
             "/api/alice/update/check",
         ],

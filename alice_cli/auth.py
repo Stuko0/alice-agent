@@ -793,42 +793,15 @@ def format_auth_error(error: Exception) -> str:
         return f"{error} Run `alice model` to re-authenticate."
 
     if error.code == "subscription_required":
-        if error.provider == "nous":
-            return _format_nous_entitlement_auth_error(error)
         return "No active paid subscription found. Please purchase/activate a subscription, then retry."
 
     if error.code == "insufficient_credits":
-        if error.provider == "nous":
-            return _format_nous_entitlement_auth_error(error)
         return "Subscription credits are exhausted. Top up/renew credits, then retry."
-
-    if error.code in {"subscription_expired", "no_usable_credits", "account_missing"}:
-        if error.provider == "nous":
-            return _format_nous_entitlement_auth_error(error)
 
     if error.code == "temporarily_unavailable":
         return f"{error} Please retry in a few seconds."
 
     return str(error)
-
-
-def _format_nous_entitlement_auth_error(error: AuthError) -> str:
-    try:
-        from alice_cli.nous_account import (
-            format_nous_portal_entitlement_message,
-            get_nous_portal_account_info,
-        )
-
-        account_info = get_nous_portal_account_info(force_fresh=True)
-        message = format_nous_portal_entitlement_message(
-            account_info,
-            capability="Nous model access",
-        )
-        if message:
-            return message
-    except Exception:
-        pass
-    return f"{error} Check credits or billing in Nous Portal, then retry."
 
 
 def _token_fingerprint(token: Any) -> Optional[str]:
@@ -1074,15 +1047,6 @@ def _load_auth_store(auth_file: Optional[Path] = None) -> Dict[str, Any]:
     ):
         raw.setdefault("providers", {})
         return raw
-
-    # Migrate from PR's "systems" format if present
-    if isinstance(raw, dict) and isinstance(raw.get("systems"), dict):
-        systems = raw["systems"]
-        providers = {}
-        if "nous_portal" in systems:
-            providers["nous"] = systems["nous_portal"]
-        return {"version": AUTH_STORE_VERSION, "providers": providers,
-                "active_provider": "nous" if providers else None}
 
     return {"version": AUTH_STORE_VERSION, "providers": {}}
 
@@ -7937,15 +7901,6 @@ def _login_minimax_oauth(args, pconfig: ProviderConfig) -> None:
     except AuthError as exc:
         print(format_auth_error(exc))
         raise SystemExit(1)
-
-
-def step_up_nous_billing_scope(*args, **kwargs) -> bool:
-    """Return False — Nous Portal billing was retired with the provider.
-
-    Kept as a stable stub so the CLI/TUI billing shortcuts still resolve and
-    degrade to a plain "not available" message instead of crashing.
-    """
-    return False
 
 
 def logout_command(args) -> None:

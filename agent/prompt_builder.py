@@ -1723,14 +1723,6 @@ def build_skills_system_prompt(
     return result
 
 
-def build_nous_subscription_prompt(valid_tool_names: "set[str] | None" = None) -> str:
-    """Nous Portal integration removed — no subscription prompt section.
-
-    Kept as a no-op returning an empty string so existing callers
-    (``agent/system_prompt.py``, ``run_agent.py``) keep resolving.
-    """
-    return ""
-
 def _truncate_content(
     content: str,
     filename: str,

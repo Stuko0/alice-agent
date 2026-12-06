@@ -65,8 +65,8 @@ from tools.fal_common import (
 from tools.managed_tool_gateway import resolve_managed_tool_gateway
 from tools.tool_backend_helpers import (
     fal_key_is_configured,
-    managed_nous_tools_enabled,
-    nous_tool_gateway_unavailable_message,
+    managed_tool_gateway_enabled,
+    managed_tool_gateway_unavailable_message,
     prefers_gateway,
 )
 
@@ -508,7 +508,7 @@ def _submit_fal_request(model: str, arguments: Dict[str, Any]):
             if status in {401, 402, 403}:
                 gateway_message = (
                     "\n\n"
-                    + nous_tool_gateway_unavailable_message(
+                    + managed_tool_gateway_unavailable_message(
                         "managed FAL image generation",
                         force_fresh=True,
                     )
@@ -1053,13 +1053,13 @@ def _build_no_backend_setup_message() -> str:
     """
     lines = ["Image generation is unavailable in this environment.", ""]
     lines.append("Missing requirements:")
-    if managed_nous_tools_enabled():
+    if managed_tool_gateway_enabled():
         lines.append(
             "  - FAL_KEY is not set and the managed FAL gateway is unreachable"
         )
     else:
         lines.append("  - FAL_KEY environment variable is not set")
-        gateway_message = nous_tool_gateway_unavailable_message(
+        gateway_message = managed_tool_gateway_unavailable_message(
             "managed FAL image generation",
         )
         if gateway_message:
@@ -1070,7 +1070,7 @@ def _build_no_backend_setup_message() -> str:
         "  1. Get a free API key at https://fal.ai and set "
         "FAL_KEY=<your-key> (then restart the session)"
     )
-    if managed_nous_tools_enabled():
+    if managed_tool_gateway_enabled():
         lines.append(
             "  2. Sign in to a Nous account that has the managed FAL "
             "gateway enabled (`alice setup`)"

@@ -38,8 +38,8 @@ class TestFirecrawlClientConfig:
         # local web_tools import and the managed_tool_gateway import so the
         # full firecrawl client init path sees True.
         self._managed_patchers = [
-            patch("tools.web_tools.managed_nous_tools_enabled", return_value=True),
-            patch("tools.managed_tool_gateway.managed_nous_tools_enabled", return_value=True),
+            patch("tools.web_tools.managed_tool_gateway_enabled", return_value=True),
+            patch("tools.managed_tool_gateway.managed_tool_gateway_enabled", return_value=True),
         ]
         for p in self._managed_patchers:
             p.start()
@@ -73,14 +73,14 @@ class TestFirecrawlClientConfig:
 
     def test_tool_gateway_domain_builds_firecrawl_gateway_origin(self):
         """Shared gateway domain should derive the Firecrawl vendor hostname."""
-        with patch.dict(os.environ, {"TOOL_GATEWAY_DOMAIN": "nousresearch.com"}):
+        with patch.dict(os.environ, {"TOOL_GATEWAY_DOMAIN": "example.test"}):
             with patch("tools.web_tools._read_nous_access_token", return_value="nous-token"):
                 with patch("tools.web_tools.Firecrawl") as mock_fc:
                     from tools.web_tools import _get_firecrawl_client
                     result = _get_firecrawl_client()
                     mock_fc.assert_called_once_with(
                         api_key="nous-token",
-                        api_url="https://firecrawl-gateway.nousresearch.com",
+                        api_url="https://firecrawl-gateway.example.test",
                     )
                     assert result is mock_fc.return_value
 
@@ -126,7 +126,7 @@ class TestFirecrawlClientConfig:
                         api_url="https://firecrawl-gateway.localhost:3009",
                     )
 
-    def test_default_gateway_domain_targets_nous_production_origin(self):
+    def test_default_gateway_domain_targets_vendor_origin(self):
         """Default gateway origin should point at the Firecrawl vendor hostname."""
         with patch("tools.web_tools._read_nous_access_token", return_value="nous-token"):
             with patch("tools.web_tools.Firecrawl") as mock_fc:
@@ -134,7 +134,7 @@ class TestFirecrawlClientConfig:
                 _get_firecrawl_client()
                 mock_fc.assert_called_once_with(
                     api_key="nous-token",
-                    api_url="https://firecrawl-gateway.nousresearch.com",
+                    api_url="https://firecrawl-gateway.stuko.dev",
                 )
 
     def test_nous_auth_token_respects_alice_home_override(self, tmp_path):
@@ -224,8 +224,8 @@ class TestBackendSelection:
         for key in self._ENV_KEYS:
             os.environ.pop(key, None)
         self._managed_patchers = [
-            patch("tools.web_tools.managed_nous_tools_enabled", return_value=True),
-            patch("tools.managed_tool_gateway.managed_nous_tools_enabled", return_value=True),
+            patch("tools.web_tools.managed_tool_gateway_enabled", return_value=True),
+            patch("tools.managed_tool_gateway.managed_tool_gateway_enabled", return_value=True),
         ]
         for p in self._managed_patchers:
             p.start()
@@ -546,8 +546,8 @@ class TestCheckWebApiKey:
         for key in self._ENV_KEYS:
             os.environ.pop(key, None)
         self._managed_patchers = [
-            patch("tools.web_tools.managed_nous_tools_enabled", return_value=True),
-            patch("tools.managed_tool_gateway.managed_nous_tools_enabled", return_value=True),
+            patch("tools.web_tools.managed_tool_gateway_enabled", return_value=True),
+            patch("tools.managed_tool_gateway.managed_tool_gateway_enabled", return_value=True),
         ]
         for p in self._managed_patchers:
             p.start()

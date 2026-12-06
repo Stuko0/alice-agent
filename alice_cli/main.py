@@ -606,7 +606,6 @@ from alice_cli import __version__, __release_date__
 from alice_cli.model_setup_flows import (
     _prompt_auth_credentials_choice,
     _model_flow_openrouter,
-    _model_flow_nous,
     _model_flow_openai_codex,
     _model_flow_xai_oauth,
     _model_flow_qwen_oauth,
@@ -852,7 +851,7 @@ def _has_any_provider_configured() -> bool:
     except Exception:
         pass
 
-    # Check for Nous Portal OAuth credentials
+    # Check for stored OAuth credentials on the active provider
     auth_file = get_alice_home() / "auth.json"
     if auth_file.exists():
         try:
@@ -3107,8 +3106,6 @@ def select_provider_and_model(args=None):
         _model_flow_openrouter(config, current_model)
     elif selected_provider == "moa":
         _model_flow_moa(config, current_model)
-    elif selected_provider == "nous":
-        _model_flow_nous(config, current_model, args=args)
     elif selected_provider == "openai-codex":
         _model_flow_openai_codex(config, current_model)
     elif selected_provider == "xai-oauth":
@@ -3364,9 +3361,9 @@ def _aux_config_menu() -> None:
         print()
         print("  Side tasks (vision, compression, web extraction, etc.) default")
         print('  to your main chat model.  "auto" means "use my main model" —')
-        print("  Alice only falls back to a lightweight backend (OpenRouter,")
-        print("  Nous Portal) if the main model is unavailable.  Override a")
-        print("  task below if you want it pinned to a specific provider/model.")
+        print("  Alice only falls back to a lightweight backend (OpenRouter)")
+        print("  if the main model is unavailable.  Override a task below if")
+        print("  you want it pinned to a specific provider/model.")
         print()
 
         # Build the task menu with current settings inline
@@ -12398,13 +12395,6 @@ def cmd_dashboard(args):
     )
 
 
-def cmd_dashboard_register(args):
-    """Register a self-hosted dashboard OAuth client with Nous Portal."""
-    from alice_cli.dashboard_register import cmd_dashboard_register as _impl
-
-    _impl(args)
-
-
 def cmd_gateway_enroll(args):
     """Enroll a self-hosted gateway with a relay connector."""
     from alice_cli.gateway_enroll import cmd_gateway_enroll as _impl
@@ -14111,7 +14101,6 @@ def main():
     build_dashboard_parser(
         subparsers,
         cmd_dashboard=cmd_dashboard,
-        cmd_dashboard_register=cmd_dashboard_register,
     )
 
 

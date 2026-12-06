@@ -8,7 +8,6 @@ that the setup wizard correctly syncs config from disk after the call.
 from __future__ import annotations
 
 from alice_cli.config import load_config, save_config, save_env_value
-from alice_cli.nous_subscription import NousFeatureState, NousSubscriptionFeatures
 from alice_cli.setup import _print_setup_summary, setup_model_provider
 
 
@@ -289,43 +288,34 @@ def test_setup_summary_marks_anthropic_auth_as_vision_available(tmp_path, monkey
     assert "missing run 'alice setup' to configure" not in output
 
 
-def test_setup_summary_shows_camofox_when_browser_feature_is_camofox(tmp_path, monkeypatch, capsys):
+def test_setup_summary_shows_camofox_when_configured(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ALICE_HOME", str(tmp_path))
     _clear_provider_env(monkeypatch)
-    monkeypatch.setattr(
-        "alice_cli.setup.get_nous_subscription_features",
-        lambda config: NousSubscriptionFeatures(
-            nous_auth_present=False,
-            web=NousFeatureState(enabled=True, available=True, current_provider=""),
-            browser=NousFeatureState(enabled=True, available=True, current_provider="Camofox"),
-        ),
-    )
+    monkeypatch.setenv("CAMOFOX_URL", "http://localhost:9377")
+    cfg = load_config()
+    cfg.setdefault("browser", {})["cloud_provider"] = "camofox"
+    save_config(cfg)
     monkeypatch.setattr("agent.auxiliary_client.get_available_vision_backends", lambda: [])
 
     _print_setup_summary(load_config(), tmp_path)
     output = capsys.readouterr().out
 
-    assert "Browser Automation (Camofox)" in output
+    assert "Browser Automation (camofox)" in output
 
 
 def test_setup_summary_does_not_mark_incomplete_browserbase_as_available(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("ALICE_HOME", str(tmp_path))
     _clear_provider_env(monkeypatch)
     monkeypatch.setenv("BROWSERBASE_API_KEY", "bb-key")
-    monkeypatch.setattr(
-        "alice_cli.setup.get_nous_subscription_features",
-        lambda config: NousSubscriptionFeatures(
-            nous_auth_present=False,
-            web=NousFeatureState(enabled=True, available=True, current_provider=""),
-            browser=NousFeatureState(enabled=True, available=False, current_provider="Browserbase"),
-        ),
-    )
+    cfg = load_config()
+    cfg.setdefault("browser", {})["cloud_provider"] = "browserbase"
+    save_config(cfg)
     monkeypatch.setattr("agent.auxiliary_client.get_available_vision_backends", lambda: [])
 
     _print_setup_summary(load_config(), tmp_path)
     output = capsys.readouterr().out
 
-    assert "Browser Automation (Browserbase)" not in output
+    assert "Browser Automation (browserbase)" not in output
     assert "Browser Automation" in output
     assert "BROWSERBASE_API_KEY/BROWSERBASE_PROJECT_ID" in output
 
@@ -333,31 +323,18 @@ def test_setup_summary_does_not_mark_incomplete_browserbase_as_available(tmp_pat
 def test_setup_summary_local_browser_unavailable_without_chromium(
     tmp_path, monkeypatch, capsys
 ):
-    """End-to-end: with the Nous integration removed the feature resolver is the
-    disabled stub, so the browser row renders as unavailable with the generic
-    install hint — never a false 'available'.
-    """
     monkeypatch.setenv("ALICE_HOME", str(tmp_path))
     _clear_provider_env(monkeypatch)
+    monkeypatch.setattr("shutil.which", lambda _name: None)
 
     cfg = load_config()
-    browser_cfg = cfg.get("browser")
-    if not isinstance(browser_cfg, dict):
-        browser_cfg = {}
-        cfg["browser"] = browser_cfg
-    browser_cfg["cloud_provider"] = "local"
+    cfg.setdefault("browser", {})["cloud_provider"] = "local"
     save_config(cfg)
 
-    # Drive the real (stub) resolver: no nous account, no managed browser.
-    monkeypatch.setattr("alice_cli.nous_subscription._has_agent_browser", lambda: False)
-    monkeypatch.setattr(
-        "alice_cli.nous_subscription.get_nous_portal_account_info",
-        lambda *a, **k: None,
-    )
     monkeypatch.setattr("agent.auxiliary_client.get_available_vision_backends", lambda: [])
 
     _print_setup_summary(load_config(), tmp_path)
     output = capsys.readouterr().out
 
-    assert "Browser Automation (Local browser)" not in output
+    assert "Browser Automation (local)" not in output
     assert "npm install -g agent-browser" in output

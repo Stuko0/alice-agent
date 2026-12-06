@@ -228,11 +228,6 @@ def _model_flow_moa(config, current_model=""):
     _print_moa_preset(selected_name, preset)
 
 
-def _model_flow_nous(config, current_model="", args=None):
-    """Nous Portal provider setup — deprecated/removed."""
-    print("Nous Portal integration has been removed.")
-    print("Please select another provider, such as OpenRouter or bring your own API key.")
-
 def _model_flow_openai_codex(config, current_model=""):
     """OpenAI Codex provider: ensure logged in, then pick model."""
     from alice_cli.auth import (
@@ -2237,7 +2232,7 @@ def _model_flow_api_key_provider(config, provider_id, current_model=""):
                 print()
                 print(
                     "   Alternatives with workable free usage: DeepSeek, "
-                    "OpenRouter (free models), Groq, Nous."
+                    "OpenRouter (free models), Groq."
                 )
                 print()
                 print("Not saving Gemini as the default provider.")

@@ -453,7 +453,7 @@ class TestErrorResponseShapes:
         from plugins.web.firecrawl import provider as firecrawl_provider
 
         monkeypatch.setattr(
-            "tools.web_tools.managed_nous_tools_enabled",
+            "tools.web_tools.managed_tool_gateway_enabled",
             lambda: True,
             raising=False,
         )
@@ -470,12 +470,12 @@ class TestErrorResponseShapes:
         from plugins.web.firecrawl import provider as firecrawl_provider
 
         monkeypatch.setattr(
-            "tools.web_tools.managed_nous_tools_enabled",
+            "tools.web_tools.managed_tool_gateway_enabled",
             lambda: False,
             raising=False,
         )
         monkeypatch.setattr(
-            "tools.web_tools.nous_tool_gateway_unavailable_message",
+            "tools.web_tools.managed_tool_gateway_unavailable_message",
             lambda capability: f"{capability} denied by test entitlement.",
             raising=False,
         )

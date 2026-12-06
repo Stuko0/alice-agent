@@ -6,7 +6,6 @@ const buildOverlayState = (): OverlayState => ({
   agents: false,
   agentsInitialHistoryIndex: 0,
   approval: null,
-  billing: null,
   clarify: null,
   confirm: null,
   journey: false,
@@ -26,7 +25,6 @@ export const $isBlocked = computed(
   ({
     agents,
     approval,
-    billing,
     clarify,
     confirm,
     journey,
@@ -41,7 +39,6 @@ export const $isBlocked = computed(
     Boolean(
       agents ||
       approval ||
-      billing ||
       clarify ||
       confirm ||
       journey ||

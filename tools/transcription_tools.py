@@ -41,8 +41,8 @@ from alice_cli._subprocess_compat import windows_hide_flags
 from utils import is_truthy_value
 from tools.managed_tool_gateway import resolve_managed_tool_gateway
 from tools.tool_backend_helpers import (
-    managed_nous_tools_enabled,
-    nous_tool_gateway_unavailable_message,
+    managed_tool_gateway_enabled,
+    managed_tool_gateway_unavailable_message,
     resolve_openai_audio_api_key,
 )
 
@@ -1767,10 +1767,10 @@ def _resolve_openai_audio_client_config() -> tuple[str, str]:
     managed_gateway = resolve_managed_tool_gateway("openai-audio")
     if managed_gateway is None:
         message = "Neither stt.openai.api_key in config nor VOICE_TOOLS_OPENAI_KEY/OPENAI_API_KEY is set"
-        if managed_nous_tools_enabled():
+        if managed_tool_gateway_enabled():
             message += (
                 ". "
-                + nous_tool_gateway_unavailable_message(
+                + managed_tool_gateway_unavailable_message(
                     "managed OpenAI audio for transcription",
                 )
             )
