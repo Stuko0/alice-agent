@@ -12,12 +12,22 @@ import {
   openWebTab,
   upsertBrowserTab
 } from './browser-tabs'
+import {
+  $workbenchActiveKey,
+  $workbenchSessions,
+  $workbenchState,
+  closeWorkbench,
+  reopenClosedWorkbenchTab
+} from './workbench'
 
 describe('browser tabs', () => {
   beforeEach(() => {
     clearBrowserTabs()
     $browserUnread.set(0)
     setBrowserOpen(false)
+    $workbenchSessions.set({})
+    $activeBrowserTabId.set(null)
+    closeWorkbench()
   })
 
   it('opens web tabs and focuses the new one', () => {
@@ -96,3 +106,26 @@ describe('browser tabs', () => {
     expect($activeBrowserTabId.get()).toBe(a)
   })
 })
+
+  it('records a usable title and restores the same tab from Recently closed', () => {
+    const id = openWebTab('https://agent.example/restore')
+    const key = `browser:${id}`
+
+    closeBrowserTab(id)
+
+    const closed = $workbenchState.get().closed[0]
+
+    expect(closed?.key).toBe(key)
+    expect(closed?.title).toBe('https://agent.example/restore')
+    expect(JSON.parse(closed?.data || '{}')).toMatchObject({
+      id,
+      url: 'https://agent.example/restore'
+    })
+    expect($browserTabs.get().some(tab => tab.id === id)).toBe(false)
+
+    reopenClosedWorkbenchTab(key)
+
+    expect($browserTabs.get().some(tab => tab.id === id)).toBe(true)
+    expect($activeBrowserTabId.get()).toBe(id)
+    expect($workbenchActiveKey.get()).toBe(key)
+  })

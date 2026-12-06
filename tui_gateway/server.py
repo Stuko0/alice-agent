@@ -3287,6 +3287,17 @@ def _tool_summary(name: str, result: str, duration_s: float | None) -> str | Non
 
 
 def _on_tool_start(sid: str, tool_call_id: str, name: str, args: dict):
+    # Desktop shell: route the agent's browser tools to the visible Workbench
+    # surface before they run. The UI opens the tab from this same event, but
+    # that round trip races the tool body, so the first navigate could land in
+    # a headless browser the user never sees.
+    try:
+        from tools.browser_surface import prepare_surface_for_tool
+
+        prepare_surface_for_tool(name)
+    except Exception:
+        pass
+
     session = _sessions.get(sid)
     if session is not None:
         try:

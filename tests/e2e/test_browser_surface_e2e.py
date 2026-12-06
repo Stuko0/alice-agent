@@ -15,6 +15,7 @@ import os
 import sys
 import threading
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -81,14 +82,18 @@ def surface(tmp_path, monkeypatch):
     monkeypatch.delenv("BROWSER_CDP_URL", raising=False)
     monkeypatch.delenv("ALICE_BROWSER_SURFACE", raising=False)
 
-    from tools.browser_surface import close_surface, ensure_surface
+    import tools.browser_surface as bs
 
-    info = ensure_surface({"width": 1024, "height": 768})
+    # Each E2E file runs in its own process; a unique session keeps concurrent
+    # files from sharing (and closing) the same agent-browser daemon.
+    monkeypatch.setattr(bs, "SURFACE_SESSION", f"surface-e2e-{uuid.uuid4().hex[:8]}")
+
+    info = bs.ensure_surface({"width": 1024, "height": 768})
     assert info["success"], info
     try:
         yield info
     finally:
-        close_surface()
+        bs.close_surface()
 
 
 def _js(expr: str):
@@ -220,3 +225,37 @@ def test_surface_is_the_browser_the_agent_drives(site, surface, tmp_path):
 
     # The whole attach + navigate + type + stream cycle stays interactive.
     assert time.time() - start < 120
+
+
+def test_desktop_pre_activates_the_surface_before_the_first_browser_tool(site, tmp_path, monkeypatch):
+    """The first browser tool must land on the page the panel is about to show.
+
+    The desktop UI opens the Browser tab from `tool.start`, but that round trip
+    races the tool body. `prepare_surface_for_tool` (called by the gateway's
+    tool-start hook) activates the surface first, so an agent that creates or
+    analyses a site never works in an invisible browser.
+    """
+    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+    monkeypatch.setenv("ALICE_DESKTOP_SHELL", "1")
+    monkeypatch.delenv("ALICE_BROWSER_SURFACE", raising=False)
+    monkeypatch.delenv("BROWSER_CDP_URL", raising=False)
+
+    import model_tools
+    from tools import browser_surface as bs
+
+    try:
+        assert bs.surface_mode_active() is False
+
+        assert bs.prepare_surface_for_tool("browser_navigate") is True
+        assert bs.surface_mode_active() is True
+
+        nav = json.loads(
+            model_tools.handle_function_call(
+                "browser_navigate", {"url": site}, task_id="desktop-before-panel"
+            )
+        )
+        assert nav.get("success"), nav
+        assert nav.get("title") == "Surface E2E"
+        assert bs._evaluate("location.href").get("value") == site
+    finally:
+        bs.close_surface()

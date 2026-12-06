@@ -36,6 +36,186 @@ class TestSurfaceMode:
         assert browser_tool._last_session_key("task-1") == bs.SURFACE_SESSION
 
 
+class TestPrepareSurfaceForTool:
+    """The desktop shell pre-activates the surface before a browser tool runs.
+
+    Without this, `tool.start` opens the Workbench tab, but the panel's
+    `browser.surface` RPC races the tool body: the first navigation can land
+    in a headless browser the user never sees.
+    """
+
+    def test_ignores_non_browser_tools(self, monkeypatch):
+        monkeypatch.setenv("ALICE_DESKTOP_SHELL", "1")
+        monkeypatch.delenv(bs.SURFACE_ENV, raising=False)
+        calls = []
+        monkeypatch.setattr(bs, "ensure_surface", lambda *a, **k: calls.append("ensure") or {"success": True})
+
+        assert bs.prepare_surface_for_tool("terminal") is False
+        assert calls == []
+
+    def test_ignores_non_desktop_shells(self, monkeypatch):
+        monkeypatch.delenv("ALICE_DESKTOP_SHELL", raising=False)
+        monkeypatch.delenv(bs.SURFACE_ENV, raising=False)
+        calls = []
+        monkeypatch.setattr(bs, "ensure_surface", lambda *a, **k: calls.append("ensure") or {"success": True})
+
+        assert bs.prepare_surface_for_tool("browser_navigate") is False
+        assert calls == []
+
+    def test_wails_desktop_marker_activates_the_surface(self, monkeypatch):
+        # Wails sets ALICE_DESKTOP=1 (python_manager.go), not the Electron-only
+        # ALICE_DESKTOP_SHELL marker.
+        monkeypatch.delenv("ALICE_DESKTOP_SHELL", raising=False)
+        monkeypatch.setenv("ALICE_DESKTOP", "1")
+        monkeypatch.delenv(bs.SURFACE_ENV, raising=False)
+        calls = []
+        monkeypatch.setattr(bs, "ensure_surface", lambda *a, **k: calls.append("ensure") or {"success": True})
+
+        assert bs.prepare_surface_for_tool("browser_navigate") is True
+        assert calls == ["ensure"]
+
+    def test_activates_before_a_browser_tool(self, monkeypatch):
+        monkeypatch.setenv("ALICE_DESKTOP_SHELL", "1")
+        monkeypatch.delenv(bs.SURFACE_ENV, raising=False)
+        calls = []
+
+        def fake_ensure(*args, **kwargs):
+            calls.append("ensure")
+            return {"success": True}
+
+        monkeypatch.setattr(bs, "ensure_surface", fake_ensure)
+
+        assert bs.prepare_surface_for_tool("browser_navigate") is True
+        assert calls == ["ensure"]
+
+    def test_does_not_reopen_an_active_surface(self, monkeypatch):
+        monkeypatch.setenv("ALICE_DESKTOP_SHELL", "1")
+        monkeypatch.setenv(bs.SURFACE_ENV, "desktop")
+        calls = []
+        monkeypatch.setattr(bs, "_surface_is_healthy", lambda: True)
+        monkeypatch.setattr(bs, "ensure_surface", lambda *a, **k: calls.append("ensure") or {"success": True})
+
+        assert bs.prepare_surface_for_tool("browser_click") is True
+        assert calls == []
+
+
+class TestSurfaceRestartHardening:
+    def test_ensure_surface_reuses_a_healthy_surface_without_navigating(self, monkeypatch):
+        monkeypatch.setenv(bs.SURFACE_ENV, "desktop")
+        monkeypatch.setattr(bs, "_surface_is_healthy", lambda: True)
+        calls = []
+        monkeypatch.setattr(bs, "_run", lambda *a, **k: calls.append(a) or {"success": True})
+        bs._surface_state.update(
+            {
+                "session": bs.SURFACE_SESSION,
+                "stream_port": 4321,
+                "stream_ws": "ws://127.0.0.1:4321",
+                "cdp_url": "ws://127.0.0.1:9222/devtools/browser/x",
+                "started_at": 1.0,
+            }
+        )
+
+        result = bs.ensure_surface()
+
+        assert result["success"] is True
+        assert result["stream_port"] == 4321
+        assert not any(call and call[0] == "open" for call in calls)
+
+    def test_ensure_surface_applies_the_pane_viewport_with_two_arguments(self, monkeypatch):
+        monkeypatch.delenv(bs.SURFACE_ENV, raising=False)
+        calls = []
+
+        def fake_run(command, args=None, timeout=None):
+            calls.append((command, list(args or [])))
+
+            if command == "open":
+                return {"success": True}
+            if command == "stream":
+                return {"success": True, "data": {"enabled": True, "port": 4321, "viewportWidth": 1280, "viewportHeight": 800}}
+            if command == "get":
+                return {"success": True, "data": {"cdpUrl": "ws://127.0.0.1:9222/devtools/browser/x"}}
+
+            return {"success": True}
+
+        monkeypatch.setattr(bs, "_run", fake_run)
+        monkeypatch.setattr(bs, "_open_with_retry", lambda *a, **k: {"success": True})
+        monkeypatch.setattr(bs, "_ensure_webauthn", lambda: None)
+        monkeypatch.setattr(bs, "_cdp_send", lambda *a, **k: None)
+        monkeypatch.setattr(bs, "_cdp_call", lambda *a, **k: {})
+        bs._surface_state.update({"stream_port": 0, "stream_ws": "", "cdp_url": "", "started_at": 0.0})
+
+        result = bs.ensure_surface({"width": 900, "height": 700})
+
+        assert result["success"] is True
+        assert ("set", ["viewport", "900", "700"]) in calls
+        assert bs.surface_mode_active() is True
+
+    def test_open_with_retry_retries_a_daemon_start_failure(self, monkeypatch):
+        responses = [
+            {"success": False, "error": "Daemon process exited during startup with no error output."},
+            {"success": True, "data": {}},
+            {"success": True, "data": {"url": "about:blank"}},
+        ]
+        calls = []
+        resets = []
+        monkeypatch.setattr(bs, "_run", lambda *a, **k: calls.append(a) or responses.pop(0))
+        monkeypatch.setattr(bs, "_reset_surface_daemon", lambda: resets.append("reset"))
+        monkeypatch.setattr(bs.time, "sleep", lambda *_: None)
+
+        result = bs._open_with_retry("about:blank")
+
+        assert result["success"] is True
+        assert len(calls) == 3
+        assert resets == ["reset"]
+
+    def test_surface_session_is_profile_scoped(self, monkeypatch):
+        monkeypatch.setenv("ALICE_HOME", "/tmp/alice-profile-a")
+        first = bs._surface_session_name()
+        monkeypatch.setenv("ALICE_HOME", "/tmp/alice-profile-b")
+        second = bs._surface_session_name()
+
+        assert first.startswith("desktop-surface-")
+        assert first != second
+
+    def test_close_surface_closes_only_its_own_session(self, monkeypatch):
+        monkeypatch.setenv(bs.SURFACE_ENV, "desktop")
+        monkeypatch.setattr(bs, "_close_cdp_locked", lambda: None)
+        calls = []
+        monkeypatch.setattr(
+            bs,
+            "_run",
+            lambda command, args=None, timeout=None: calls.append((command, list(args or []))) or {"success": True},
+        )
+
+        bs.close_surface()
+
+        assert ("close", []) in calls
+        assert not any(args == ["--all"] for _, args in calls)
+
+
+class TestSurfaceFailureGuard:
+    def test_browser_tool_fails_fast_instead_of_going_headless(self, monkeypatch):
+        from tools import browser_tool
+
+        monkeypatch.setattr(bs, "_surface_failure", "Daemon process exited during startup")
+
+        result = browser_tool._run_browser_command("task-1", "open", ["https://example.com"])
+
+        assert result["success"] is False
+        assert "could not start" in result["error"]
+        assert "Retry" in result["error"]
+
+    def test_successful_surface_clears_the_failure_reason(self, monkeypatch):
+        monkeypatch.setenv(bs.SURFACE_ENV, "desktop")
+        monkeypatch.setattr(bs, "_surface_is_healthy", lambda: True)
+        bs._surface_failure = "old failure"
+
+        result = bs.ensure_surface()
+
+        assert result["success"] is True
+        assert bs.surface_failure_reason() == ""
+
+
 class TestSurfaceLifecycle:
     def test_ensure_surface_is_idempotent_and_publishes_coordinates(self, monkeypatch):
         calls = []
@@ -63,9 +243,9 @@ class TestSurfaceLifecycle:
         assert first["stream_port"] == 4321
         assert first["viewport"] == {"width": 1000, "height": 700}
         assert second["stream_port"] == 4321
-        # Two opens (one per call), one viewport set, and stream/get each time.
-        assert [c[0] for c in calls].count("open") == 2
-        assert ("set", ("viewport", "1000x700")) in calls
+        # The second call reuses the healthy surface: one open, not two.
+        assert [c[0] for c in calls].count("open") == 1
+        assert ("set", ("viewport", "1000", "700")) in calls
         # The surface must NOT flip the tool layer into --cdp one-shot mode.
         assert "BROWSER_CDP_URL" not in os.environ
 
@@ -151,6 +331,50 @@ class TestSurfaceAct:
         assert result["success"] is False
         assert "unknown action" in result["error"]
 
+    def test_find_and_inspect_actions(self, monkeypatch):
+        monkeypatch.setattr(
+            bs,
+            "_find_in_page",
+            lambda query, backwards=False: {"found": True, "count": 2},
+        )
+        assert bs.surface_act("find", query="needle") == {
+            "success": True,
+            "data": {"found": True, "count": 2},
+        }
+
+        monkeypatch.setattr(
+            bs,
+            "_inspect_at",
+            lambda x, y: {"selector": "#main", "tag": "div", "text": "hello"},
+        )
+        assert bs.surface_act("inspect", x=10, y=20) == {
+            "success": True,
+            "data": {"selector": "#main", "tag": "div", "text": "hello"},
+        }
+
+    def test_hard_reload_uses_page_reload_with_cache_bypass(self, monkeypatch):
+        sent = []
+        monkeypatch.setattr(bs, "_cdp_send", lambda method, params: sent.append((method, params)))
+
+        assert bs.surface_act("hard_reload")["success"] is True
+        assert sent == [("Page.reload", {"ignoreCache": True})]
+
+    def test_viewport_action_validates_and_clamps(self, monkeypatch):
+        runs = []
+        monkeypatch.setattr(
+            bs,
+            "_run",
+            lambda command, args=None, timeout=None: runs.append((command, tuple(args or ())))
+            or {"success": True},
+        )
+        bs._surface_state["viewport"] = {"width": 0, "height": 0}
+
+        result = bs.surface_act("viewport", width=10, height=99_999)
+
+        assert result["success"] is True
+        assert runs == [("set", ("viewport", "200", "4096"))]
+        assert bs._surface_state["viewport"] == {"width": 200, "height": 4096}
+
 
 class TestCdpTargetSelection:
     def test_prefers_the_active_page_over_chromium_newtab(self, monkeypatch):
@@ -193,6 +417,161 @@ class TestCdpTargetSelection:
         bs._close_cdp_locked()
 
 
+class TestBrowserProfile:
+    def test_dialogs_returns_the_pending_dialog(self, monkeypatch):
+        monkeypatch.setattr(bs, "_pump_cdp_events", lambda: None)
+        bs._surface_state["dialog"] = {"type": "confirm", "message": "Sure?"}
+
+        result = bs.surface_act("dialogs")
+
+        assert result == {"success": True, "data": {"dialog": {"type": "confirm", "message": "Sure?"}}}
+        bs._surface_state["dialog"] = None
+
+    def test_dialog_accepts_with_prompt(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(bs, "_cdp_call", lambda method, params: calls.append((method, params)) or {})
+        bs._surface_state["dialog"] = {"type": "prompt", "message": "Name?"}
+
+        assert bs.surface_act("dialog", accept=True, prompt="Alice")["success"] is True
+        assert calls == [("Page.handleJavaScriptDialog", {"accept": True, "promptText": "Alice"})]
+        assert bs._surface_state["dialog"] is None
+
+    def test_permissions_grant_and_reset(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(bs, "_cdp_call", lambda method, params: calls.append((method, params)) or {})
+
+        granted = bs.surface_act("permissions", origin="https://example.com", permissions=["geolocation"])
+        reset = bs.surface_act("permissions_reset")
+
+        assert granted["success"] and reset["success"]
+        assert calls[0] == (
+            "Browser.grantPermissions",
+            {"origin": "https://example.com", "permissions": ["geolocation"]},
+        )
+        assert calls[1][0] == "Browser.resetPermissions"
+        assert bs._surface_state["permissions"] == {}
+
+    def test_cookies_get_clear_and_import(self, monkeypatch):
+        monkeypatch.setattr(bs, "_cookies_for_url", lambda url: [{"name": "a", "value": "1"}])
+        monkeypatch.setattr(bs, "_clear_cookies_for_url", lambda url: 1)
+        monkeypatch.setattr(bs, "_set_cookies", lambda cookies: len(cookies))
+
+        assert bs.surface_act("cookies", url="https://example.com")["data"]["cookies"][0]["name"] == "a"
+        assert bs.surface_act("cookies_clear", url="https://example.com")["data"]["removed"] == 1
+        assert bs.surface_act("cookies_import", cookies=[{"name": "a", "value": "1"}])["data"]["imported"] == 1
+
+    def test_credentials_use_agent_browser_set(self, monkeypatch):
+        runs = []
+        monkeypatch.setattr(
+            bs,
+            "_run",
+            lambda command, args=None, timeout=None: runs.append((command, tuple(args or ())))
+            or {"success": True},
+        )
+
+        assert bs.surface_act("credentials", username="alice", password="secret")["success"] is True
+        assert runs == [("set", ("credentials", "alice", "secret"))]
+
+    def test_webauthn_status_adds_a_virtual_authenticator(self, monkeypatch):
+        calls = []
+
+        def fake_cdp(method, params):
+            calls.append((method, params))
+            if method == "WebAuthn.addVirtualAuthenticator":
+                return {"authenticatorId": "auth-1"}
+            if method == "WebAuthn.getCredentials":
+                return {
+                    "credentials": [
+                        {
+                            "credentialId": "cred-1",
+                            "isResidentCredential": True,
+                            "privateKey": "private",
+                            "rpId": "example.com",
+                            "signCount": 2,
+                            "userHandle": "user",
+                        }
+                    ]
+                }
+            return {}
+
+        monkeypatch.setattr(bs, "_cdp_call", fake_cdp)
+        monkeypatch.setattr(bs, "_load_webauthn_credentials", lambda: [])
+        monkeypatch.setattr(bs, "_save_webauthn_credentials", lambda credentials: None)
+        bs._surface_state["webauthn_authenticator"] = ""
+        bs._surface_state["webauthn_credentials"] = []
+
+        result = bs.surface_act("webauthn_status")
+
+        assert result["success"] is True
+        assert result["data"]["count"] == 1
+        assert result["data"]["credentials"][0]["rpId"] == "example.com"
+        assert ("WebAuthn.enable", {"enableUI": False}) in calls
+        assert any(method == "WebAuthn.addVirtualAuthenticator" for method, _ in calls)
+        bs._surface_state["webauthn_authenticator"] = ""
+        bs._surface_state["webauthn_credentials"] = []
+
+    def test_webauthn_credentials_persist_with_0600(self, tmp_path, monkeypatch):
+        store = tmp_path / "webauthn.json"
+        monkeypatch.setattr(bs, "_webauthn_store_path", lambda: store)
+        credentials = [
+            {
+                "credentialId": "cred-1",
+                "isResidentCredential": True,
+                "privateKey": "private",
+                "rpId": "example.com",
+                "signCount": 2,
+                "userHandle": "user",
+            }
+        ]
+
+        bs._save_webauthn_credentials(credentials)
+
+        assert bs._load_webauthn_credentials() == credentials
+        assert oct(store.stat().st_mode & 0o777) == oct(0o600)
+
+    def test_extensions_are_stored(self):
+        result = bs.surface_act("extensions_set", paths=["/tmp/ext-a", "/tmp/ext-b"])
+
+        assert result["success"] is True
+        assert bs.surface_act("extensions")["data"]["extensions"] == ["/tmp/ext-a", "/tmp/ext-b"]
+        bs._surface_state["extensions"] = []
+
+    def test_extensions_restart_rebuilds_the_surface(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(bs, "close_surface", lambda: calls.append("close") or {"success": True})
+        monkeypatch.setattr(bs, "ensure_surface", lambda: calls.append("ensure") or {"success": True})
+        bs._surface_state["extensions"] = ["/tmp/ext-a"]
+
+        result = bs.surface_act("extensions_restart")
+
+        assert result == {"success": True}
+        assert calls == ["close", "ensure"]
+        bs._surface_state["extensions"] = []
+
+
+class TestFindAndInspect:
+    def test_find_in_page_returns_count(self, monkeypatch):
+        monkeypatch.setattr(bs, "_evaluate", lambda expression: {"found": True, "count": 3})
+
+        assert bs._find_in_page("needle") == {"found": True, "count": 3}
+
+    def test_empty_find_is_a_noop(self):
+        assert bs._find_in_page("  ") == {"found": False, "count": 0}
+
+    def test_inspect_reads_the_element_under_the_point(self, monkeypatch):
+        monkeypatch.setattr(
+            bs,
+            "_evaluate",
+            lambda expression: {"selector": "#main", "tag": "div", "text": "hello"},
+        )
+
+        assert bs._inspect_at(10, 20) == {
+            "selector": "#main",
+            "tag": "div",
+            "text": "hello",
+        }
+
+
 class TestHardening:
     def test_coordinates_and_wheel_are_clamped(self, monkeypatch):
         sent = []
@@ -224,7 +603,7 @@ class TestHardening:
 
         bs.surface_input({"kind": "resize", "width": 10, "height": 99_999})
 
-        assert runs and runs[0] == ["viewport", "200x4096"]
+        assert runs and runs[0] == ["viewport", "200", "4096"]
 
     @pytest.mark.parametrize("url", ["javascript:alert(1)", "data:text/html,<h1>x", "ftp://example.com", ""])
     def test_navigate_rejects_dangerous_schemes(self, url):

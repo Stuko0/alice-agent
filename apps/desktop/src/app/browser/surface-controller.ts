@@ -22,11 +22,16 @@ export interface SurfaceTab {
 export interface SurfaceStatus {
   active: boolean
   cdpUrl: string
+  streamPort?: number
   streamUrl: string
   viewport: { height: number; width: number }
 }
 
-export type SurfaceRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
+export type SurfaceRequest = <T>(
+  method: string,
+  params?: Record<string, unknown>,
+  timeoutMs?: number
+) => Promise<T>
 
 export interface SurfaceCallbacks {
   onError?: (message: string) => void
@@ -183,6 +188,7 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
     status = {
       active: Boolean(result.active),
       cdpUrl: String(result.cdp_url || ''),
+      streamPort: Number((result as { stream_port?: number }).stream_port || 0),
       streamUrl,
       viewport: {
         width: Number(result.viewport?.width || DEFAULT_VIEWPORT.width),
@@ -237,6 +243,24 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
       return status
     },
 
+    /** Rebuild the surface after extensions/profile changes. */
+    async restart(): Promise<SurfaceStatus> {
+      closedByUs = true
+
+      try {
+        socket?.close()
+      } catch {
+        // already closed
+      }
+
+      socket = null
+      await request('browser.act', { action: 'extensions_restart' })
+      openedByUs = false
+      closedByUs = false
+
+      return start(status.viewport)
+    },
+
     /**
      * Re-subscribe to the screencast.
      *
@@ -269,21 +293,65 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
       }
     },
 
-    async act(action: string, params: Record<string, unknown> = {}): Promise<void> {
+    async act(action: string, params: Record<string, unknown> = {}): Promise<unknown> {
       try {
         if (action === 'navigate' && typeof params.url === 'string') {
           lastUrl = params.url
         }
 
-        await request('browser.act', { action, ...params })
+        // Navigation can legitimately take longer than the gateway's 30s
+        // default (cold agent-browser, slow site). Give it the same budget as
+        // the backend's open retry instead of turning a slow load into a
+        // "request timed out: browser.act" toast with a blank pane.
+        const result = await request(
+          'browser.act',
+          { action, ...params },
+          action === 'navigate' ? 120_000 : undefined
+        )
 
         if (action === 'navigate') {
           // The browser moved; the screencast needs a fresh subscriber to emit
           // the new page.
           reconnect()
         }
+
+        return result
       } catch (error) {
         emitError(error instanceof Error ? error.message : String(error))
+
+        return undefined
+      }
+    },
+
+    /**
+     * Periodic liveness check.
+     *
+     * agent-browser can restart its screencast on a new port; the panel's
+     * existing upstream then stays silent forever (blank white canvas). Ask the
+     * gateway for the current surface, which refreshes the cached upstream, and
+     * reattach the stream when the port changed.
+     */
+    async healthCheck(): Promise<void> {
+      try {
+        const result = await request<{
+          available?: boolean
+          stream_port?: number
+          stream_url?: string
+        }>('browser.surface', { viewport: status.viewport })
+
+        const streamUrl = String(result?.stream_url || '')
+        const streamPort = Number(result?.stream_port || 0)
+
+        if (!result?.available || !streamUrl) {
+          return
+        }
+
+        if (streamPort && streamPort !== status.streamPort) {
+          status = { ...status, streamPort, streamUrl }
+          reconnect()
+        }
+      } catch {
+        // A transient status probe must not replace the page error state.
       }
     },
 
@@ -309,17 +377,11 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
         socket = null
       }
 
-      if (!openedByUs) {
-        return
-      }
-
+      // Deliberately do NOT call browser.surface.close here. Unmounting the
+      // Browser tab (or switching sessions) used to kill the shared Chromium
+      // mid-task via `close --all`. The backend keeps the surface alive and
+      // the inactivity reaper / app shutdown owns its lifetime.
       openedByUs = false
-
-      try {
-        await request('browser.surface.close', {})
-      } catch (error) {
-        emitError(error instanceof Error ? error.message : String(error))
-      }
     }
   }
 }

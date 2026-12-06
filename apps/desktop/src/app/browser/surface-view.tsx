@@ -33,6 +33,9 @@ export interface SurfaceBrowserViewProps {
   onError?: (message: string) => void
   /** Fall back to the legacy native/iframe pane when the surface cannot start. */
   onUnavailable?: () => void
+  /** Pick a page element instead of clicking it. */
+  inspectMode?: boolean
+  onInspect?: (point: { x: number; y: number }) => void
   visible: boolean
 }
 
@@ -55,7 +58,9 @@ function debugLog(message: string): void {
 
 export function SurfaceBrowserView({
   controllerRef,
+  inspectMode = false,
   onError,
+  onInspect,
   onReady,
   onTitle,
   onUnavailable,
@@ -163,7 +168,13 @@ export function SurfaceBrowserView({
 
         setError(message)
         callbacksRef.current.onError?.(message)
-        callbacksRef.current.onUnavailable?.()
+
+        // A daemon/socket start failure is recoverable: keep the surface branch
+        // mounted so the pane can show its error card and Retry. Only a shell
+        // with no gateway surface at all falls back to the plain embed.
+        if (/unavailable in this shell/i.test(message)) {
+          callbacksRef.current.onUnavailable?.()
+        }
       })
 
     return () => {
@@ -213,6 +224,29 @@ export function SurfaceBrowserView({
     }
   }, [controllerRef, ready, visible])
 
+  // A restarted screencast changes its upstream port and the old socket goes
+  // silent; the panel must notice and reattach instead of staying white.
+  useEffect(() => {
+    if (!ready || !visible) {
+      return
+    }
+
+    const check = () => void controllerRef.current?.healthCheck()
+    const timer = window.setInterval(check, 10_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {check()}
+    }
+
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', check)
+
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', check)
+    }
+  }, [controllerRef, ready, visible])
+
   const toViewport = (event: { clientX: number; clientY: number }) => {
     const canvas = canvasRef.current
 
@@ -259,9 +293,16 @@ export function SurfaceBrowserView({
         onMouseDown={event => {
           const point = toViewport(event)
 
-          if (point) {
-            send({ button: 'left', clicks: 1, kind: 'click', ...point })
+          if (!point) {return}
+
+          if (inspectMode) {
+            event.preventDefault()
+            onInspect?.(point)
+
+            return
           }
+
+          send({ button: 'left', clicks: 1, kind: 'click', ...point })
         }}
         onPaste={event => {
           const text = event.clipboardData?.getData('text')

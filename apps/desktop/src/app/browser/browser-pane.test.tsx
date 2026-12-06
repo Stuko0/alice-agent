@@ -11,6 +11,7 @@ import {
   setBrowserState
 } from '@/store/browser'
 import {
+  $browserTabs,
   clearBrowserTabs,
   closeBrowserTab,
   openFileTab,
@@ -185,6 +186,17 @@ describe('BrowserPane', () => {
     })
 
     expect(screen.getByTestId('file-preview').getAttribute('data-path')).toBe('/work/notes.md')
+  })
+
+  it('opens a blank tab without closing the drawer on first show', () => {
+    installBridge({ mount: vi.fn().mockResolvedValue({ ...EMPTY_BROWSER_STATE, ready: true }) })
+    setBrowserState({ ready: true })
+    setBrowserOpen(true)
+
+    render(<BrowserPane visible />)
+
+    expect($browserTabs.get()).toHaveLength(1)
+    expect($browserOpen.get()).toBe(true)
   })
 
   it('closes the drawer when the last tab is closed', () => {

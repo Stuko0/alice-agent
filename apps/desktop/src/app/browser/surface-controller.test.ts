@@ -100,7 +100,7 @@ describe('surface controller', () => {
     })
   })
 
-  it('closes the socket and detaches exactly once', async () => {
+  it('closes the socket without killing the shared surface', async () => {
     const { controller, requests, socket } = makeController()
 
     await controller.open()
@@ -108,7 +108,45 @@ describe('surface controller', () => {
     await controller.close()
 
     expect(socket.close).toHaveBeenCalledTimes(1)
-    expect(requests.filter(r => r.method === 'browser.surface.close')).toHaveLength(1)
+    // Closing the pane must not tear down the Chromium the agent is using.
+    expect(requests.filter(r => r.method === 'browser.surface.close')).toHaveLength(0)
+  })
+
+  it('reattaches the stream when the upstream port changes', async () => {
+    const sockets = []
+    let port = 1111
+
+    const controller = createSurfaceController({
+      createWebSocket: () => {
+        const socket = fakeSocket()
+        sockets.push(socket)
+
+        return socket
+      },
+      request: (async (method: string) => {
+        if (method === 'browser.surface') {
+          return {
+            active: true,
+            available: true,
+            cdp_url: 'ws://cdp',
+            stream_port: port,
+            stream_url: 'ws://web/api/browser/stream',
+            viewport: { height: 800, width: 1280 }
+          }
+        }
+
+        return { success: true }
+      }) as never
+    })
+
+    await controller.open()
+    const first = sockets[0]
+
+    port = 2222
+    await controller.healthCheck()
+
+    expect(first.close).toHaveBeenCalledTimes(1)
+    expect(sockets).toHaveLength(2)
   })
 
   it('reports unreachable surfaces instead of pretending to work', async () => {

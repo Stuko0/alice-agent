@@ -2291,6 +2291,24 @@ def _run_browser_command(
         timeout = _safe_command_timeout()
     args = args or []
 
+    # A visible surface that failed to start must not silently degrade to an
+    # invisible headless browser. Fail the tool with an actionable message so
+    # the agent can report the panel error instead of claiming success.
+    try:
+        from tools.browser_surface import surface_failure_reason
+
+        reason = surface_failure_reason()
+        if reason:
+            return {
+                "success": False,
+                "error": (
+                    f"Alice's browser could not start: {reason}. "
+                    "Open the Browser panel and click Retry."
+                ),
+            }
+    except Exception:
+        pass
+
     # Desktop surface: every command must land on the browser the user sees.
     task_id = _surface_task_id(task_id)
     surface_session = "desktop-surface"
