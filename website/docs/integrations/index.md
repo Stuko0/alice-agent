@@ -9,7 +9,7 @@ sidebar_position: 0
 Alice Agent connects to external systems for AI inference, tool servers, IDE workflows, programmatic access, and more. These integrations extend what Alice can do and where it can run.
 
 :::tip Start here
-If you only have time to set up one integration, set up [Nous Portal](/integrations/nous-portal) — a single OAuth login covers 300+ models plus the four Tool Gateway tools (web search, image generation, TTS, and browser automation).
+If you only have time to set up one integration, set up an AI provider. [OpenRouter](/integrations/providers) is a good default: one API key unlocks models from Anthropic, OpenAI, Google, and many others. Tool backends (web search, image generation, TTS, browser automation) are configured separately with your own provider keys — see [Tool Backends](/user-guide/features/tool-backends).
 :::
 
 ## AI Providers & Routing

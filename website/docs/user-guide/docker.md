@@ -11,7 +11,7 @@ There are two distinct ways Docker intersects with Alice Agent:
 1. **Running Alice IN Docker** — the agent itself runs inside a container (this page's primary focus)
 2. **Docker as a terminal backend** — the agent runs on your host but executes every command inside a single, persistent Docker sandbox container that survives across tool calls, `/new`, and subagents for the life of the Alice process (see [Configuration → Docker Backend](./configuration.md#docker-backend))
 
-This page covers option 1. The container stores all user data (config, API keys, sessions, skills, memories) in a single directory mounted from the host at `/opt/data`. The image itself is stateless and can be upgraded by pulling a new version without losing any configuration.
+This page covers option 1. The container stores all user data (config, API keys, sessions, skills, memories) in a single directory mounted from the host at `/opt/data`. The image itself is stateless: build it from the repository's `Dockerfile`, and rebuild it to upgrade without losing any configuration.
 
 ## Quick start
 
@@ -30,11 +30,22 @@ instead of pasting, and double-check every `:`, `@`, `=`, and `/` in the
 result before hitting Enter.
 :::
 
+The image is not published to a registry. Build it from the repository first:
+
+```sh
+git clone https://github.com/Stuko0/alice-agent.git
+cd alice-agent
+docker build -t alice-agent .
+```
+
+Then create a data directory and start the container interactively to run
+the setup wizard:
+
 ```sh
 mkdir -p ~/.alice
 docker run -it --rm \
   -v ~/.alice:/opt/data \
-  nousresearch/alice-agent setup
+  alice-agent setup
 ```
 
 This drops you into the setup wizard, which will prompt you for your API keys and write them to `~/.alice/.env`. You only need to do this once. It is highly recommended to set up a chat system for the gateway to work with at this point.
@@ -53,13 +64,13 @@ docker run -d \
   --restart unless-stopped \
   -v ~/.alice:/opt/data \
   -p 8642:8642 \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 Port 8642 exposes the gateway's [OpenAI-compatible API server](./features/api-server.md) and health endpoint. It's optional if you only use chat platforms (Telegram, Discord, etc.), but required if you want the dashboard or external tools to reach the gateway.
 
 :::tip Gateway runs supervised
-Inside the official Docker image, `gateway run` is **automatically supervised by s6-overlay**: if the gateway process crashes it's restarted within a couple of seconds without losing the container, and the dashboard (when `ALICE_DASHBOARD=1` is set) is supervised alongside it. The `gateway run` CMD process itself is a `sleep infinity` heartbeat that keeps the container alive while s6 manages the actual gateway process — so `docker stop` still shuts everything down cleanly, but `docker logs` shows the supervised gateway's output.
+Inside the Docker image, `gateway run` is **automatically supervised by s6-overlay**: if the gateway process crashes it's restarted within a couple of seconds without losing the container, and the dashboard (when `ALICE_DASHBOARD=1` is set) is supervised alongside it. The `gateway run` CMD process itself is a `sleep infinity` heartbeat that keeps the container alive while s6 manages the actual gateway process — so `docker stop` still shuts everything down cleanly, but `docker logs` shows the supervised gateway's output.
 
 You'll see a one-line breadcrumb in `docker logs` confirming the upgrade. To opt out — and get the historical "gateway is the container's main process, container exit = gateway exit" semantics — pass `--no-supervise` or set `ALICE_GATEWAY_NO_SUPERVISE=1`. The opt-out is useful for CI smoke tests that want the container to exit with the gateway's status code; for production deployments the supervised default is strictly better.
 
@@ -94,7 +105,7 @@ docker run -d \
   -e API_SERVER_HOST=0.0.0.0 \
   -e API_SERVER_KEY="$(openssl rand -hex 32)" \
   -e API_SERVER_CORS_ORIGINS='*' \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 Opening any port on an internet facing machine is a security risk. You should not do it unless you understand the risks.
@@ -111,7 +122,7 @@ docker run -d \
   -p 8642:8642 \
   -p 9119:9119 \
   -e ALICE_DASHBOARD=1 \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 The dashboard is supervised by s6 — if it crashes, `s6-supervise` restarts it automatically after a short backoff. Dashboard stdout/stderr is forwarded to `docker logs <container>` (no prefix; the gateway's own output now lives in a per-profile s6-log file — see [Where the logs go](#where-the-logs-go) below — so the two streams don't clash).
@@ -153,7 +164,7 @@ To open an interactive chat session against a running data directory:
 ```sh
 docker run -it --rm \
   -v ~/.alice:/opt/data \
-  nousresearch/alice-agent
+  alice-agent
 ```
 
 Or if you have already opened a terminal in your running container (via Docker Desktop for instance), just run:
@@ -198,7 +209,7 @@ Never run two Alice **gateway** containers against the same data directory simul
 
 ## Multi-profile support
 
-Alice supports [multiple profiles](../reference/profile-commands.md) — separate `~/.alice/` subdirectories that let you run independent agents (different SOUL, skills, memory, sessions, credentials) from a single installation. **Inside the official Docker image, the s6 supervision tree treats each profile as a first-class supervised service**, so the recommended deployment is **one container hosting all profiles**.
+Alice supports [multiple profiles](../reference/profile-commands.md) — separate `~/.alice/` subdirectories that let you run independent agents (different SOUL, skills, memory, sessions, credentials) from a single installation. **Inside the Docker image, the s6 supervision tree treats each profile as a first-class supervised service**, so the recommended deployment is **one container hosting all profiles**.
 
 Each profile created with `alice profile create <name>` gets:
 
@@ -270,7 +281,7 @@ The default profile (`default`) is always registered on first boot, so a fresh c
 Profile-in-container is the default. Run a separate container per profile only when you have a specific reason:
 
 - **Resource isolation per workload** — e.g. a runaway browser-tool session in profile A shouldn't be able to OOM profile B. Containers give you `--memory` / `--cpus` per profile.
-- **Independent image pinning** — different upstream image tags per workload.
+- **Independent image pinning** — different image tags per workload.
 - **Network segmentation** — distinct Docker networks per profile (e.g. one customer-facing, one internal).
 - **Compliance / blast radius** — distinct credentials never share an OS-level process tree.
 
@@ -279,7 +290,7 @@ In those cases, declare one service per profile with distinct `container_name`, 
 ```yaml
 services:
   alice-work:
-    image: nousresearch/alice-agent:latest
+    image: alice-agent:latest
     container_name: alice-work
     restart: unless-stopped
     command: gateway run
@@ -289,7 +300,7 @@ services:
       - ~/.alice-work:/opt/data
 
   alice-personal:
-    image: nousresearch/alice-agent:latest
+    image: alice-agent:latest
     container_name: alice-personal
     restart: unless-stopped
     command: gateway run
@@ -326,7 +337,7 @@ docker run -it --rm \
   -v ~/.alice:/opt/data \
   -e ANTHROPIC_API_KEY="sk-ant-..." \
   -e OPENAI_API_KEY="sk-..." \
-  nousresearch/alice-agent
+  alice-agent
 ```
 
 Direct `-e` flags override values from `.env`. This is useful for CI/CD or secrets-manager integrations where you don't want keys on disk.
@@ -342,7 +353,8 @@ For persistent deployment with both the gateway and dashboard, a `docker-compose
 ```yaml
 services:
   alice:
-    image: nousresearch/alice-agent:latest
+    build: .
+    image: alice-agent:latest
     container_name: alice
     restart: unless-stopped
     command: gateway run
@@ -397,7 +409,7 @@ ctl.!default {
 Then build a small derived image with the ALSA PulseAudio plugin installed:
 
 ```dockerfile title="Dockerfile.audio"
-FROM nousresearch/alice-agent:latest
+FROM alice-agent:latest
 
 USER root
 RUN apt-get update \
@@ -464,12 +476,12 @@ docker run -d \
   --restart unless-stopped \
   --memory=4g --cpus=2 \
   -v ~/.alice:/opt/data \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 ## What the Dockerfile does
 
-The official image is based on `debian:13.4` and includes:
+The image is based on `debian:13.4` and includes:
 
 - Python 3.13 with dependencies synced from the lockfile via `uv sync --frozen --no-install-project` for the baked extras (`all`, `messaging`, Anthropic/Bedrock/Azure identity, Hindsight, Matrix), followed by a no-dependency editable install of Alice itself.
 - Node.js 22 + npm (for browser automation, WhatsApp bridge, TUI/Desktop bundles, and workspace build tooling)
@@ -497,7 +509,7 @@ The container ENTRYPOINT is now `/init` (s6-overlay), not `/usr/bin/tini`. All f
 :::
 
 :::warning Privilege model
-Do not override the image entrypoint unless you keep `/init` (or, equivalently, the legacy `docker/entrypoint.sh` shim that forwards to the stage2 hook) in the command chain. s6-overlay's `/init` runs as root so it can chown the volume on first boot, then drops to the `alice` user via `s6-setuidgid` for every supervised service AND for the main program. Starting `alice gateway run` as root inside the official image is refused by default because it can leave root-owned files in `/opt/data` and break later dashboard or gateway starts. Set `ALICE_ALLOW_ROOT_GATEWAY=1` only when you intentionally accept that risk.
+Do not override the image entrypoint unless you keep `/init` (or, equivalently, the legacy `docker/entrypoint.sh` shim that forwards to the stage2 hook) in the command chain. s6-overlay's `/init` runs as root so it can chown the volume on first boot, then drops to the `alice` user via `s6-setuidgid` for every supervised service AND for the main program. Starting `alice gateway run` as root inside the image is refused by default because it can leave root-owned files in `/opt/data` and break later dashboard or gateway starts. Set `ALICE_ALLOW_ROOT_GATEWAY=1` only when you intentionally accept that risk.
 :::
 
 ### `docker exec` automatically drops to the `alice` user
@@ -527,26 +539,27 @@ Each profile created with `alice profile create <name>` automatically gets an s6
 
 ## Upgrading
 
-Pull the latest image and recreate the container. Your data directory is
-preserved, and the container runs non-interactive config-schema migrations
-against the mounted `$ALICE_HOME/config.yaml` before starting the gateway.
-When a migration is needed, Alice writes timestamped backups next to
-`config.yaml` and `.env` first.
+Pull the latest source, rebuild the image, and recreate the container. Your
+data directory is preserved, and the container runs non-interactive
+config-schema migrations against the mounted `$ALICE_HOME/config.yaml`
+before starting the gateway. When a migration is needed, Alice writes
+timestamped backups next to `config.yaml` and `.env` first.
 
 ```sh
-docker pull nousresearch/alice-agent:latest
+git pull
+docker build -t alice-agent .
 docker rm -f alice
 docker run -d \
   --name alice \
   --restart unless-stopped \
   -v ~/.alice:/opt/data \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
-Or with Docker Compose:
+Or with Docker Compose, using `build: .` in the service definition:
 
 ```sh
-docker compose pull
+docker compose build
 docker compose up -d
 ```
 
@@ -561,7 +574,7 @@ The same syncing happens for SSH and Modal backends — skills and credential fi
 
 ## Installing more tools in the container
 
-The official image ships with a curated set of utilities (see [What the Dockerfile does](#what-the-dockerfile-does)), but not every tool an agent might want is preinstalled. There are five recommended approaches, in increasing order of effort and durability.
+The image ships with a curated set of utilities (see [What the Dockerfile does](#what-the-dockerfile-does)), but not every tool an agent might want is preinstalled. There are five recommended approaches, in increasing order of effort and durability.
 
 ### npm or Python tools — use `npx` or `uvx`
 
@@ -577,10 +590,10 @@ This is a good fit for tools that are quick to install and used occasionally. Fo
 
 ### Durable installs — build a derived image
 
-When a tool must be available immediately on every container start with no re-install delay, build a new image that inherits from `nousresearch/alice-agent` and installs the tool in a layer:
+When a tool must be available immediately on every container start with no re-install delay, build a new image that inherits from `alice-agent` and installs the tool in a layer:
 
 ```dockerfile
-FROM nousresearch/alice-agent:latest
+FROM alice-agent:latest
 
 USER root
 RUN apt-get update \
@@ -589,7 +602,7 @@ RUN apt-get update \
 USER alice
 ```
 
-Build it and use it in place of the official image:
+Build it and use it in place of the base image:
 
 ```sh
 docker build -t my-alice:latest .
@@ -601,7 +614,7 @@ docker run -d \
   my-alice:latest gateway run
 ```
 
-The entrypoint script and `/opt/data` semantics are inherited unchanged, so the rest of this page still applies. Remember to rebuild the image when pulling a newer upstream `nousresearch/alice-agent`.
+The entrypoint script and `/opt/data` semantics are inherited unchanged, so the rest of this page still applies. Remember to rebuild the base image (`git pull && docker build -t alice-agent .`) when you update your checkout.
 
 ### Complex tools or multi-service stacks — run a sidecar container
 
@@ -610,7 +623,7 @@ For tools that bring their own service (a database, a web server, a queue, a hea
 ```yaml
 services:
   alice:
-    image: nousresearch/alice-agent:latest
+    image: alice-agent:latest
     container_name: alice
     restart: unless-stopped
     command: gateway run
@@ -637,7 +650,7 @@ From inside the Alice container, the sidecar is reachable at `http://my-tool:<po
 
 ### Broadly useful tools — open an issue or pull request
 
-If a tool is likely to be useful to most Alice Agent users, consider contributing it upstream rather than carrying it in a private derived image. Open an issue or pull request on the [alice-agent repository](https://github.com/Stuko0/alice-agent) describing the tool and its use case. Tools that get bundled into the official image benefit every user and avoid the maintenance overhead of a downstream fork.
+If a tool is likely to be useful to most Alice Agent users, consider contributing it upstream rather than carrying it in a private derived image. Open an issue or pull request on the [alice-agent repository](https://github.com/Stuko0/alice-agent) describing the tool and its use case. Tools that get bundled into the image build benefit every user and avoid the maintenance overhead of a downstream fork.
 
 ## Connecting to local inference servers (vLLM, Ollama, etc.)
 
@@ -668,7 +681,7 @@ services:
             - capabilities: [gpu]
 
   alice:
-    image: nousresearch/alice-agent:latest
+    image: alice-agent:latest
     container_name: alice
     restart: unless-stopped
     command: gateway run
@@ -712,7 +725,7 @@ docker run -d \
   --name alice \
   -v ~/.alice:/opt/data \
   -p 8642:8642 \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 ```yaml
@@ -731,7 +744,7 @@ docker run -d \
   --name alice \
   --network host \
   -v ~/.alice:/opt/data \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 ```yaml
@@ -795,7 +808,7 @@ docker run -d \
   --name alice \
   -e PUID=1000 -e PGID=10 \
   -v /volume1/docker/alice:/opt/data \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 `docker exec alice <cmd>` automatically drops to UID 10000 too — see [`docker exec` automatically drops to the `alice` user](#docker-exec-automatically-drops-to-the-alice-user) for details and the per-invocation opt-out.
@@ -809,7 +822,7 @@ docker run -d \
   --name alice \
   --shm-size=1g \
   -v ~/.alice:/opt/data \
-  nousresearch/alice-agent gateway run
+  alice-agent gateway run
 ```
 
 ### Gateway not reconnecting after network issues
@@ -824,6 +837,6 @@ docker restart alice
 
 ```sh
 docker logs --tail 50 alice          # Recent logs
-docker run -it --rm nousresearch/alice-agent:latest version     # Verify version
+docker run -it --rm alice-agent:latest version     # Verify version
 docker stats alice                    # Resource usage
 ```

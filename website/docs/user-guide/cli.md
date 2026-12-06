@@ -9,7 +9,7 @@ description: "Master the Alice Agent terminal interface — commands, keybinding
 Alice Agent's CLI is a full terminal user interface (TUI) — not a web UI. It features multiline editing, slash-command autocomplete, conversation history, interrupt-and-redirect, and streaming tool output. Built for people who live in the terminal.
 
 :::tip First-time setup
-One command — `alice setup --portal` — and you're ready to `alice chat`. See [Nous Portal](/integrations/nous-portal).
+Run `alice setup` (Quick Setup signs you in with GitHub) or `alice model` to pick a provider, then start `alice chat`. See [AI Providers](/integrations/providers).
 :::
 
 :::tip
@@ -29,8 +29,8 @@ alice chat -q "Hello"
 alice chat --model "anthropic/claude-sonnet-4"
 
 # With a specific provider
-alice chat --provider nous        # Use Nous Portal
 alice chat --provider openrouter  # Force OpenRouter
+alice chat --provider anthropic   # Force Anthropic
 
 # With specific toolsets
 alice chat --toolsets "web,terminal,skills"

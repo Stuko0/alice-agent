@@ -21,7 +21,7 @@ Migrate a user's OpenClaw customization footprint into Alice Agent. Imports Alic
 | License | MIT |
 | Platforms | linux, macos, windows |
 | Tags | `Migration`, `OpenClaw`, `Alice`, `Memory`, `Persona`, `Import` |
-| Related skills | [`alice-agent`](/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-alice-agent) |
+| Related skills | [`alice-agent`](/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-alice-agent) |
 
 ## Reference: full SKILL.md
 

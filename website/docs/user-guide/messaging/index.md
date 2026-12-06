@@ -11,7 +11,7 @@ Chat with Alice from Telegram, Discord, Slack, WhatsApp, Signal, SMS, Email, Hom
 For the full voice feature set — including CLI microphone mode, spoken replies in messaging, and Discord voice-channel conversations — see [Voice Mode](/user-guide/features/voice-mode) and [Use Voice Mode with Alice](/guides/use-voice-mode-with-alice).
 
 :::tip
-Bots need both a model provider and tool providers (TTS, web). A [Nous Portal](/integrations/nous-portal) subscription bundles all of them.
+Bots need both a model provider and tool backends (TTS, web). Configure the model with `alice model`, then pick each tool backend with `alice native` — see [Tool Backends](../features/tool-backends.md).
 :::
 
 ## Platform Comparison

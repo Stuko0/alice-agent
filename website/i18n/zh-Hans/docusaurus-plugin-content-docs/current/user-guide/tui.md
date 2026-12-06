@@ -6,7 +6,7 @@ description: "启动 Alice 的现代终端 UI——支持鼠标操作、丰富�
 
 # TUI
 
-TUI 是 Alice 的现代前端——一个终端 UI（用户界面），与 [Classic CLI](cli.md) 共享同一 Python 运行时。相同的 agent、相同的会话、相同的斜杠命令；交互界面更简洁、响应更流畅。
+TUI 是 Alice 的现代前端——一个终端 UI（用户界面），与 [Classic CLI](/user-guide/cli) 共享同一 Python 运行时。相同的 agent、相同的会话、相同的斜杠命令；交互界面更简洁、响应更流畅。
 
 这是以交互方式运行 Alice 的推荐方式。
 
@@ -36,7 +36,7 @@ alice          # 现在使用 TUI
 alice chat     # 同上
 ```
 
-Classic CLI 仍作为默认方式保留。[CLI 界面](cli.md)中记录的所有内容——斜杠命令、快捷命令、skill 预加载、personality、多行输入、中断——在 TUI 中均完全一致。
+Classic CLI 仍作为默认方式保留。[CLI 界面](/user-guide/cli)中记录的所有内容——斜杠命令、快捷命令、skill 预加载、personality、多行输入、中断——在 TUI 中均完全一致。
 
 ## 为什么选择 TUI
 
@@ -83,7 +83,7 @@ alice --tui
 
 ## 快捷键
 
-快捷键与 [Classic CLI](cli.md#keybindings) 完全一致。仅有以下行为差异：
+快捷键与 [Classic CLI](/user-guide/cli#keybindings) 完全一致。仅有以下行为差异：
 
 - **鼠标拖拽** — 以统一选区背景色高亮文本。
 - **`Cmd+V` / `Ctrl+V`** — 优先尝试普通文本粘贴，然后回退到 OSC52/原生剪贴板读取，最后在剪贴板或粘贴内容解析为图片时进行图片附件操作。
@@ -108,7 +108,7 @@ alice --tui
 | `/reload` | 将 `~/.alice/.env` 重新读入运行中的 TUI 进程，使新添加的 API 密钥无需重启即可生效 |
 | `/mouse [on\|off\|toggle\|wheel\|buttons\|all]` | 在运行时选择鼠标跟踪预设（同时持久化到 `config.yaml` 的 `display.mouse_tracking`）。`wheel`（1000+1006）保留滚轮滚动而不产生悬停事件，避免在 tmux 中向 prompt 行发送"No image in clipboard"垃圾信息；`buttons` 添加 1002 以支持终端侧拖拽选择；`all` 是带悬停 UI 的默认值。 |
 
-其他所有斜杠命令（包括已安装的 skill、快捷命令和 personality 切换）与 classic CLI 完全一致。请参阅[斜杠命令参考](../reference/slash-commands.md)。
+其他所有斜杠命令（包括已安装的 skill、快捷命令和 personality 切换）与 classic CLI 完全一致。请参阅[斜杠命令参考](/reference/slash-commands)。
 
 ## LaTeX 数学渲染
 
@@ -247,8 +247,8 @@ TUI 附带有主见的按区块默认值，将轮次以实时转录形式流式�
 
 ## 另请参阅
 
-- [CLI 界面](cli.md) — 完整的斜杠命令和快捷键参考（共享）
+- [CLI 界面](/user-guide/cli) — 完整的斜杠命令和快捷键参考（共享）
 - [会话](sessions.md) — 恢复、分支和历史记录
 - [Skins & Themes](features/skins.md) — 自定义 banner、状态栏和浮层主题
-- [语音模式](features/voice-mode.md) — 在两种界面中均可使用
-- [配置](configuration.md) — 所有配置键
+- [语音模式](/user-guide/features/voice-mode) — 在两种界面中均可使用
+- [配置](/user-guide/configuration) — 所有配置键

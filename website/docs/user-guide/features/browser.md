@@ -33,8 +33,8 @@ Key capabilities:
 
 ## Setup
 
-:::tip Nous Subscribers
-If you have a paid [Nous Portal](https://stuko.dev) subscription, you can use browser automation through the **[Tool Gateway](tool-gateway.md)** without any separate API keys. New installs can run `alice setup --portal` to log in and turn on every gateway tool at once; existing installs can pick **Nous Subscription** as the browser provider via `alice model` or `alice native`.
+:::tip Choose a browser backend
+Local Chromium needs no account. For managed cloud browsers, set `BROWSERBASE_API_KEY` + `BROWSERBASE_PROJECT_ID` (Browserbase) or `BROWSER_USE_API_KEY` (Browser Use), then pick the provider with `alice native` → **Browser**. See [Tool Backends](tool-backends.md).
 :::
 
 ### Browserbase cloud mode

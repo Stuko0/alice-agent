@@ -76,7 +76,7 @@ alice auth spotify
 ssh -N -L 43827:127.0.0.1:43827 user@remote-host
 ```
 
-关于跳板机/堡垒机设置及其他注意事项（mosh、tmux、端口冲突），请参阅 [OAuth over SSH / Remote Hosts](../../guides/oauth-over-ssh.md)。
+关于跳板机/堡垒机设置及其他注意事项（mosh、tmux、端口冲突），请参阅 [OAuth over SSH / Remote Hosts](/guides/oauth-over-ssh)。
 
 ## 验证
 

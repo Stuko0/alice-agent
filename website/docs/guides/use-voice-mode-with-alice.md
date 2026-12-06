@@ -11,7 +11,7 @@ This guide is the practical companion to the [Voice Mode feature reference](/use
 If the feature page explains what voice mode can do, this guide shows how to actually use it well.
 
 :::tip
-[Nous Portal](/integrations/nous-portal) bundles both the LLM and TTS through one OAuth — voice mode works end-to-end with no extra credentials.
+Voice mode needs both an LLM and a TTS provider. Configure the LLM with `alice model`, then pick a TTS backend (Edge TTS is free and needs no key) with `alice native` — see [Voice & TTS](../user-guide/features/tts.md).
 :::
 
 ## What voice mode is good for

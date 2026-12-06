@@ -44,7 +44,7 @@ alice setup
 alice chat
 ```
 
-执行 `nix profile install` 后，`alice`、`alice-agent` 和 `alice-acp` 将出现在你的 PATH 中。之后的工作流与[标准安装](./installation.md)完全相同——`alice setup` 引导你完成提供商选择，`alice gateway install` 设置 launchd（macOS）或 systemd 用户服务，配置存放在 `~/.alice/`。
+执行 `nix profile install` 后，`alice`、`alice-agent` 和 `alice-acp` 将出现在你的 PATH 中。之后的工作流与[标准安装](/getting-started/installation)完全相同——`alice setup` 引导你完成提供商选择，`alice gateway install` 设置 launchd（macOS）或 systemd 用户服务，配置存放在 `~/.alice/`。
 
 <details>
 <summary><strong>从本地克隆构建</strong></summary>

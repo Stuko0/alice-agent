@@ -177,12 +177,12 @@ alice-agent/
 1. **本页** — 整体定位
 2. **[Agent 循环内部机制](./agent-loop.md)** — AIAgent 的工作原理
 3. **[Prompt 组装](./prompt-assembly.md)** — 系统 prompt 的构建过程
-4. **[Provider 运行时解析](./provider-runtime.md)** — provider 的选择方式
-5. **[添加 Provider](./adding-providers.md)** — 新增 provider 的实践指南
+4. **[Provider 运行时解析](/developer-guide/provider-runtime)** — provider 的选择方式
+5. **[添加 Provider](/developer-guide/adding-providers)** — 新增 provider 的实践指南
 6. **[工具运行时](./tools-runtime.md)** — 工具注册表、分发、环境
 7. **[会话存储](./session-storage.md)** — SQLite schema、FTS5、会话血缘
 8. **[Gateway 内部机制](./gateway-internals.md)** — 消息平台 gateway
-9. **[上下文压缩与 Prompt 缓存](./context-compression-and-caching.md)** — 压缩与缓存
+9. **[上下文压缩与 Prompt 缓存](/developer-guide/context-compression-and-caching)** — 压缩与缓存
 10. **[ACP 内部机制](./acp-internals.md)** — IDE 集成
 
 ## 主要子系统
@@ -201,13 +201,13 @@ alice-agent/
 - **`prompt_caching.py`** — 为前缀缓存应用 Anthropic 缓存断点
 - **`context_compressor.py`** — 当上下文超出阈值时对中间对话轮次进行摘要
 
-→ [Prompt 组装](./prompt-assembly.md)，[上下文压缩与 Prompt 缓存](./context-compression-and-caching.md)
+→ [Prompt 组装](./prompt-assembly.md)，[上下文压缩与 Prompt 缓存](/developer-guide/context-compression-and-caching)
 
 ### Provider 解析
 
 CLI、gateway、cron、ACP 及辅助调用共用的运行时解析器。将 `(provider, model)` 元组映射为 `(api_mode, api_key, base_url)`。支持 18+ 个 provider、OAuth 流程、凭据池和别名解析。
 
-→ [Provider 运行时解析](./provider-runtime.md)
+→ [Provider 运行时解析](/developer-guide/provider-runtime)
 
 ### 工具系统
 

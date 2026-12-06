@@ -21,7 +21,7 @@ Modify, debug, or extend the s6-overlay supervision tree inside the Alice Agent 
 | License | MIT |
 | Platforms | linux |
 | Tags | `docker`, `s6`, `supervision`, `gateway`, `profiles` |
-| Related skills | [`alice-agent`](/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-alice-agent), `alice-agent-dev` |
+| Related skills | [`alice-agent`](/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-alice-agent), `alice-agent-dev` |
 
 ## Reference: full SKILL.md
 

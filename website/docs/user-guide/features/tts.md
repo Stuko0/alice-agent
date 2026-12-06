@@ -8,8 +8,8 @@ description: "Text-to-speech and voice message transcription across all platform
 
 Alice Agent supports both text-to-speech output and voice message transcription across all messaging platforms.
 
-:::tip Nous Subscribers
-If you have a paid [Nous Portal](https://stuko.dev) subscription, OpenAI TTS is available through the **[Tool Gateway](tool-gateway.md)** without a separate OpenAI API key. New installs can run `alice setup --portal` to log in and turn on every gateway tool at once; existing installs can pick **Nous Subscription** for just TTS via `alice model` or `alice native`.
+:::tip Pick a TTS backend
+Edge TTS is free and needs no key. For premium voices, set `ELEVENLABS_API_KEY` or `OPENAI_API_KEY` and select the provider with `alice native` → **Text-to-Speech**. See [Tool Backends](tool-backends.md) for the full provider table.
 :::
 
 ## Text-to-Speech

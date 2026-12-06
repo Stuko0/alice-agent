@@ -4,7 +4,7 @@ sidebar_position: 7
 
 # Profile 命令参考
 
-本页涵盖所有与 [Alice profiles](../user-guide/profiles.md) 相关的命令。通用 CLI 命令请参阅 [CLI 命令参考](./cli-commands.md)。
+本页涵盖所有与 [Alice profiles](../user-guide/profiles.md) 相关的命令。通用 CLI 命令请参阅 [CLI 命令参考](/reference/cli-commands)。
 
 ## `alice profile`
 
@@ -463,5 +463,5 @@ source ~/.bashrc
 ## 另请参阅
 
 - [Profiles 用户指南](../user-guide/profiles.md)
-- [CLI 命令参考](./cli-commands.md)
-- [FAQ — Profiles 章节](./faq.md#profiles)
+- [CLI 命令参考](/reference/cli-commands)
+- [FAQ — Profiles 章节](/reference/faq#profiles)

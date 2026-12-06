@@ -9,7 +9,7 @@ description: "Practical advice to get the most out of Alice Agent — prompt tip
 A quick-wins collection of practical tips that make you immediately more effective with Alice Agent. Each section targets a different aspect — scan the headers and jump to what's relevant.
 
 :::tip Confused which model to pick?
-Run `alice setup --portal` — you get 300+ models including Claude, GPT-5, and Gemini under one subscription. See [Nous Portal](/integrations/nous-portal).
+Run `alice model` and pick a provider — OpenRouter is a good default because one API key unlocks Claude, GPT, Gemini, and hundreds of other models. See [AI Providers](/integrations/providers).
 :::
 
 ---

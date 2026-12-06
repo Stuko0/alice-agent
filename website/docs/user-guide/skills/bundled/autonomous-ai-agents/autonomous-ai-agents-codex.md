@@ -21,7 +21,7 @@ Delegate coding to OpenAI Codex CLI (features, PRs).
 | License | MIT |
 | Platforms | linux, macos, windows |
 | Tags | `Coding-Agent`, `Codex`, `OpenAI`, `Code-Review`, `Refactoring` |
-| Related skills | [`claude-code`](/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-claude-code), [`alice-agent`](/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-alice-agent) |
+| Related skills | [`claude-code`](/docs/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-claude-code), [`alice-agent`](/user-guide/skills/bundled/autonomous-ai-agents/autonomous-ai-agents-alice-agent) |
 
 ## Reference: full SKILL.md
 

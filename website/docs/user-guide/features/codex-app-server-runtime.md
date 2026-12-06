@@ -10,7 +10,7 @@ Alice can optionally hand `openai/*` and `openai-codex/*` turns to the [Codex CL
 This is **opt-in only**. Default Alice behavior is unchanged unless you flip the flag. Alice never auto-routes you onto this runtime.
 
 :::tip
-Not using OpenAI Codex? `alice setup --portal` configures a non-Codex backend with Claude/Gemini/etc. in one step. See [Nous Portal](/integrations/nous-portal).
+Not using OpenAI Codex? Run `alice model` to configure a different provider — OpenRouter, Anthropic, Gemini, and others all work. See [AI Providers](/integrations/providers).
 :::
 
 ## Why

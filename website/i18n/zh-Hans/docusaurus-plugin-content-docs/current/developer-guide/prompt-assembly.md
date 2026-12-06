@@ -265,6 +265,6 @@ def build_context_files_prompt(cwd=None, skip_soul=False):
 
 ## 相关文档
 
-- [上下文压缩与 Prompt 缓存](./context-compression-and-caching.md)
+- [上下文压缩与 Prompt 缓存](/developer-guide/context-compression-and-caching)
 - [会话存储](./session-storage.md)
 - [Gateway 内部机制](./gateway-internals.md)

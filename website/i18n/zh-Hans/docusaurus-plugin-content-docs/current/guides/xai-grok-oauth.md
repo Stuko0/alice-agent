@@ -80,7 +80,7 @@ alice auth add xai-oauth --no-browser
 
 通过跳板机 / 堡垒机：添加 `-J jump-user@jump-host`。
 
-完整步骤（包括 ProxyJump 链、mosh/tmux 和 ControlMaster 注意事项）请参阅 [OAuth over SSH / Remote Hosts](./oauth-over-ssh.md)。
+完整步骤（包括 ProxyJump 链、mosh/tmux 和 ControlMaster 注意事项）请参阅 [OAuth over SSH / Remote Hosts](/guides/oauth-over-ssh)。
 
 ### 仅限浏览器的远程环境（Cloud Shell、Codespaces、EC2 Instance Connect）
 
@@ -92,7 +92,7 @@ alice auth add xai-oauth --manual-paste
 alice model --manual-paste
 ```
 
-完整操作说明请参阅 [OAuth over SSH / Remote Hosts](./oauth-over-ssh.md#browser-only-remote-cloud-shell--codespaces--ec2-instance-connect)。此为 [#26923](https://github.com/Stuko0/alice-agent/issues/26923) 的回归修复。
+完整操作说明请参阅 [OAuth over SSH / Remote Hosts](/guides/oauth-over-ssh#browser-only-remote-cloud-shell--codespaces--ec2-instance-connect)。此为 [#26923](https://github.com/Stuko0/alice-agent/issues/26923) 的回归修复。
 
 ## 登录流程说明
 
@@ -229,7 +229,7 @@ ssh -N -L 56121:127.0.0.1:56121 user@remote-host
 alice auth add xai-oauth --no-browser
 ```
 
-完整操作说明（跳板机、mosh/tmux、端口冲突）：[OAuth over SSH / Remote Hosts](./oauth-over-ssh.md)。
+完整操作说明（跳板机、mosh/tmux、端口冲突）：[OAuth over SSH / Remote Hosts](/guides/oauth-over-ssh)。
 
 ### 登录成功后 HTTP 403（套餐 / 权限问题）
 
@@ -264,8 +264,8 @@ alice auth logout xai-oauth
 
 ## 另请参阅
 
-- [OAuth over SSH / Remote Hosts](./oauth-over-ssh.md) — 如果 Alice 与浏览器不在同一台机器上，必读
-- [AI Providers 参考](../integrations/providers.md)
-- [环境变量](../reference/environment-variables.md)
-- [配置](../user-guide/configuration.md)
-- [语音与 TTS](../user-guide/features/tts.md)
+- [OAuth over SSH / Remote Hosts](/guides/oauth-over-ssh) — 如果 Alice 与浏览器不在同一台机器上，必读
+- [AI Providers 参考](/integrations/providers)
+- [环境变量](/reference/environment-variables)
+- [配置](/user-guide/configuration)
+- [语音与 TTS](/user-guide/features/tts)

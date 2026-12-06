@@ -11,10 +11,8 @@ Alice uses two kinds of model slots:
 
 This page covers configuring both from the dashboard. If you prefer config files or the CLI, jump to [Alternative methods](#alternative-methods) at the bottom.
 
-:::tip Fastest path: Nous Portal
-[Nous Portal](/user-guide/features/tool-gateway) provides 300+ models under one subscription. On a fresh install, run `alice setup --portal` to log in and set Nous as your provider in one command. Inspect what's wired up with `alice portal info`.
-
-- Portal subscribers also get **10% off token-billed providers**.
+:::tip Fastest path
+On a fresh install, run `alice setup` and pick **Quick Setup (GitHub Copilot)** for a no-API-key start, or `alice model` and pick OpenRouter to unlock models from many providers with one key. The dashboard's model picker writes to the same `config.yaml`. See [AI Providers](/integrations/providers).
 :::
 
 :::note `model:` schema — empty string vs. mapping

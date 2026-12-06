@@ -232,8 +232,8 @@ agent 通过 `IterationBudget` 追踪迭代次数：
 
 ## 相关文档
 
-- [Provider 运行时解析](./provider-runtime.md)
+- [Provider 运行时解析](/developer-guide/provider-runtime)
 - [Prompt 组装](./prompt-assembly.md)
-- [上下文压缩与 Prompt 缓存](./context-compression-and-caching.md)
+- [上下文压缩与 Prompt 缓存](/developer-guide/context-compression-and-caching)
 - [工具运行时](./tools-runtime.md)
 - [架构概览](./architecture.md)

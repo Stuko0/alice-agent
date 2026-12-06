@@ -141,4 +141,4 @@ ALICE_COMPUTER_USE_BACKEND=noop   # records calls, no side effects
 
 - [通用技能：`macos-computer-use`](https://github.com/Stuko0/alice-agent/blob/main/skills/apple/macos-computer-use/SKILL.md)
 - [cua-driver 源码（trycua/cua）](https://github.com/trycua/cua)
-- 跨平台 Web 任务请参阅[浏览器自动化](./browser.md)。
+- 跨平台 Web 任务请参阅[浏览器自动化](/user-guide/features/browser)。

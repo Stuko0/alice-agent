@@ -12,7 +12,7 @@ Alice 可在 Windows 10 和 Windows 11 上原生运行——无需 WSL、Cygwin 
 如果你只是想安装，[首页](/) 或[安装页面](../getting-started/installation#windows原生powershell)上的一行命令就够了。遇到意外情况时再回来查阅本页。
 
 :::tip 想用 WSL？
-如果你更倾向于真正的 POSIX 环境（用于 dashboard 内嵌终端、`fork` 语义、Linux 风格文件监视器等），请参阅 **[Windows（WSL2）指南](./windows-wsl-quickstart.md)**。两者可以干净共存：原生数据存放在 `%LOCALAPPDATA%\alice`，WSL 数据存放在 `~/.alice`。
+如果你更倾向于真正的 POSIX 环境（用于 dashboard 内嵌终端、`fork` 语义、Linux 风格文件监视器等），请参阅 **[Windows（WSL2）指南](/user-guide/windows-wsl-quickstart)**。两者可以干净共存：原生数据存放在 `%LOCALAPPDATA%\alice`，WSL 数据存放在 `~/.alice`。
 :::
 
 ## 快速安装
@@ -79,7 +79,7 @@ iex (irm https://alice-agent.stuko.dev/install.ps1)
 10. **运行 `alice setup`** — 正常的首次运行向导（模型、提供商、工具集）。使用 `-SkipSetup` 跳过。
 
 :::tip 在 Windows 上跳过繁琐的提供商配置
-在 Windows 上，逐个配置工具 API key（Firecrawl、FAL、Browser Use、OpenAI TTS）是获得可用 agent 摩擦最大的部分。[Nous Portal](/user-guide/features/tool-gateway) 订阅通过一次 OAuth 登录即可覆盖模型**以及**所有这些工具。安装程序完成后，运行 `alice setup --portal` 完成配置。
+在 Windows 上，逐个配置工具 API key（Firecrawl、FAL、Browser Use、OpenAI TTS）是获得可用 agent 摩擦最大的部分。[OpenRouter](/integrations/providers) 订阅通过一次 OAuth 登录即可覆盖模型**以及**所有这些工具。安装程序完成后，运行 `alice setup model` 完成配置。
 :::
 
 ## 功能矩阵
@@ -318,8 +318,8 @@ UTF-8 stdio 垫片未激活。检查 `ALICE_DISABLE_WINDOWS_UTF8` 是否**未**�
 
 ## 下一步
 
-- **[安装](../getting-started/installation.md)** — 完整安装页面，包括 Linux/macOS/WSL2/Termux。
-- **[Windows（WSL2）指南](./windows-wsl-quickstart.md)** — 如果你需要 POSIX 语义或 dashboard 终端面板。
-- **[CLI 参考](../reference/cli-commands.md)** — 所有 `alice` 子命令。
-- **[FAQ](../reference/faq.md)** — 常见的非 Windows 专属问题。
+- **[安装](/getting-started/installation)** — 完整安装页面，包括 Linux/macOS/WSL2/Termux。
+- **[Windows（WSL2）指南](/user-guide/windows-wsl-quickstart)** — 如果你需要 POSIX 语义或 dashboard 终端面板。
+- **[CLI 参考](/reference/cli-commands)** — 所有 `alice` 子命令。
+- **[FAQ](/reference/faq)** — 常见的非 Windows 专属问题。
 - **[消息 Gateway](./messaging/index.md)** — 在 Windows 上运行 Telegram/Discord/Slack。

@@ -25,7 +25,7 @@ description: "如何为 Alice Agent 做贡献 — 开发环境配置、代码风
 - 构建自定义/本地工具而不修改 Alice 核心？从 [构建 Alice 插件](../guides/build-a-alice-plugin.md) 开始
 - 为 Alice 本身构建新的内置核心工具？从 [添加工具](./adding-tools.md) 开始
 - 构建新的 skill？从 [创建 Skill](./creating-skills.md) 开始
-- 构建新的推理提供商？从 [添加提供商](./adding-providers.md) 开始
+- 构建新的推理提供商？从 [添加提供商](/developer-guide/adding-providers) 开始
 
 ## 开发环境配置
 

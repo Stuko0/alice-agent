@@ -460,7 +460,7 @@ launchd plist 是静态的——如果你在配置网关后安装了新工具（
 
 `/platform list` 显示每个适配器是 `running`（运行中）、`paused`（手动暂停）还是 `paused-by-breaker`（见下文）。暂停会保持适配器加载状态及其后台循环——传入消息被丢弃，但连接本身保持开启，因此恢复是即时的。
 
-另请参阅更广泛的状态汇总命令 [`/platforms`](../../reference/slash-commands.md#info)。
+另请参阅更广泛的状态汇总命令 [`/platforms`](/reference/slash-commands#info)。
 
 ### 自动熔断器
 

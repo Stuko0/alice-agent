@@ -40,6 +40,20 @@ GIT_USER=<Your GitHub username> yarn deploy
 
 If you are using GitHub pages for hosting, this command is a convenient way to build the website and push to the `gh-pages` branch.
 
+## Regenerating dashboard screenshots
+
+The dashboard/model/Kanban screenshots are generated from the real Alice UI
+against a throw-away `ALICE_HOME` (never your own profile):
+
+```bash
+.venv/bin/python website/scripts/capture_screenshots.py \
+  --landing-img-dir <path-to-alice-web>/public/img
+```
+
+It seeds a small board and a few sessions, starts `alice dashboard`, captures
+the 25 images under `static/img/`, and removes the temp home. Requires
+Playwright + Chromium (`python -m playwright install chromium`).
+
 ## Diagram Linting
 
 CI runs `ascii-guard` to lint docs for ASCII box diagrams. Use Mermaid (````mermaid`) or plain lists/tables instead of ASCII boxes to avoid CI failures.

@@ -71,14 +71,12 @@ alice config set     # Set individual config values
 alice setup          # Or run the full setup wizard to configure everything at once
 ```
 
-:::tip Fastest path: Nous Portal
-One subscription covers 300+ models plus the [Tool Gateway](/user-guide/features/tool-gateway) (web search, image generation, TTS, cloud browser). Skip the per-tool key juggling:
+:::tip Fastest path: Quick Setup
+On a fresh install, `alice setup` → **Quick Setup (GitHub Copilot)** signs you in with a GitHub account and needs no API keys. It configures a model provider and a minimal working toolset in one step:
 
 ```bash
-alice setup --portal
+alice setup
 ```
-
-That logs you in, sets Nous as your provider, and turns on the Tool Gateway in one command.
 :::
 
 ---

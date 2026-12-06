@@ -22,8 +22,8 @@ Before using voice features, make sure you have:
 The `~/.alice/` directory and default `config.yaml` are created automatically the first time you run `alice`. You only need to create `~/.alice/.env` manually for API keys.
 :::
 
-:::tip Nous Portal covers both
-A paid [Nous Portal](/user-guide/features/tool-gateway) subscription supplies the LLM (step 2) **and** OpenAI TTS via the Tool Gateway — no separate OpenAI key needed. On a fresh install, `alice setup --portal` wires both up at once.
+:::tip You need both an LLM and TTS
+Voice mode uses your main chat model for reasoning and a separate TTS backend for speech. Run `alice model` for the LLM, then pick a TTS provider with `alice native` — Edge TTS is free and needs no key. See [Voice & TTS](tts.md).
 :::
 
 ## Overview

@@ -97,8 +97,27 @@ const config: Config = {
             to: '/guides/automation-blueprints',
           },
           {
+            // Retired hosted-portal pages → provider setup
             from: '/guides/run-alice-with-nous-portal',
-            to: '/guides/run-alice-with-nous-portal',
+            to: '/integrations/providers',
+          },
+          {
+            from: '/integrations/nous-portal',
+            to: '/integrations/providers',
+          },
+          {
+            from: '/guides/run-nemotron-3-ultra-free',
+            to: '/integrations/providers',
+          },
+          {
+            // Renamed Tool Gateway page → generic tool backend setup
+            from: '/user-guide/features/tool-gateway',
+            to: '/user-guide/features/tool-backends',
+          },
+          {
+            // Retired user stories page
+            from: '/user-stories',
+            to: '/',
           },
           {
             from: '/guides/build-a-alice-plugin',

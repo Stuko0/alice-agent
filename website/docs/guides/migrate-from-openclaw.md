@@ -9,7 +9,7 @@ description: "Complete guide to migrating your OpenClaw / Clawdbot setup to Alic
 `alice claw migrate` imports your OpenClaw (or legacy Clawdbot/Moldbot) setup into Alice. This guide covers exactly what gets migrated, the config key mappings, and what to verify after migration.
 
 :::tip
-If your OpenClaw setup was multi-provider, `alice setup --portal` collapses it to one OAuth — 300+ models plus the Tool Gateway in a single login. See [Nous Portal](/integrations/nous-portal).
+If your OpenClaw setup used several provider keys, run `alice model` after migration to confirm the provider Alice will use. Everything else (tools, gateway, memory) is remapped by the migration itself; see [AI Providers](/integrations/providers).
 :::
 
 ## Quick start

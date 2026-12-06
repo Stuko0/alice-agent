@@ -14,7 +14,6 @@ You need at least one way to connect to an LLM. Use `alice model` to switch prov
 
 | Provider | Setup |
 |----------|-------|
-| **Nous Portal** | `alice model` (OAuth, subscription-based) |
 | **OpenAI Codex** | `alice model` (ChatGPT OAuth, uses Codex models) |
 | **GitHub Copilot** | `alice model` (OAuth device code flow, `COPILOT_GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`) |
 | **GitHub Copilot ACP** | `alice model` (spawns local `copilot --acp --stdio`) |
@@ -58,23 +57,31 @@ In the `model:` config section, you can use either `default:` or `model:` as the
 :::
 
 
-### Nous Portal
+### OpenRouter (recommended default)
 
-[Nous Portal](https://stuko.dev) is Stuko's unified subscription gateway and **the recommended way to run Alice Agent**. One OAuth login covers 300+ frontier agentic models (Claude, GPT, Gemini, DeepSeek, Qwen, Kimi, GLM, MiniMax, Grok, ...) plus the [Tool Gateway](/user-guide/features/tool-gateway) (web search, image generation, TTS, browser automation) plus [Nous Chat](https://chat.nousresearch.com) — billed against your Nous subscription instead of separate per-provider accounts.
+[OpenRouter](https://openrouter.ai) is a single API that routes to Claude, GPT,
+Gemini, DeepSeek, Qwen, Kimi, GLM, MiniMax, Grok, and hundreds of other
+models. It is **the simplest way to get Alice running**: one API key, no
+per-provider accounts, and model switching without reconfiguring auth.
 
 ```bash
-alice setup --portal     # fresh install — OAuth + provider + gateway in one command
-alice model              # existing install — pick "Nous Portal" from the list
-alice portal info        # inspect login + routing at any time
+alice model              # existing install — pick "OpenRouter" from the list
 ```
 
-Don't have a subscription yet? Get one at [stuko.dev/manage-subscription](https://stuko.dev/manage-subscription).
+Or set the key directly in `~/.alice/.env`:
 
-**For full details:** see the dedicated [Nous Portal integration page](/integrations/nous-portal) (what's in the subscription, model catalog, troubleshooting) and the step-by-step [Run Alice Agent with Nous Portal guide](/guides/run-alice-with-nous-portal).
+```bash
+OPENROUTER_API_KEY=sk-or-...
+```
 
-**Client identification.** Every Portal request from Alice Agent carries a `client=alice-client-v<version>` tag (e.g. `client=alice-client-v0.13.0`) auto-aligned to your installed release. This is sent on all Portal pathways — main chat loop, auxiliary calls, compression summarizer, web extraction — and lets Portal-side telemetry distinguish Alice traffic from other clients. No config required; the tag updates automatically when you `alice update`.
+```yaml
+model:
+  provider: openrouter
+  default: anthropic/claude-sonnet-4
+```
 
-**JWT auth (automatic).** Alice prefers scoped `inference:invoke` JWTs for Portal requests with the legacy opaque session-key path as a fallback. No configuration is required — credentials are managed by the OAuth flow and rotate transparently. Revoked refresh tokens are quarantined to avoid replay loops.
+Tool backends (web search, image generation, TTS, browsers) are configured
+separately with their own provider keys — see [Tool Backends](/user-guide/features/tool-backends).
 
 
 :::info Codex Note
@@ -84,11 +91,13 @@ If a token refresh fails with a terminal error (HTTP 4xx, `invalid_grant`, revok
 :::
 
 :::warning
-Even when using Nous Portal, Codex, or a custom endpoint, some tools (vision, web summarization, MoA) use a separate "auxiliary" model. By default (`auxiliary.*.provider: "auto"`), Alice routes these tasks to your **main chat model** — the same model you picked in `alice model`. You can override each task individually to route it to a cheaper/faster model (e.g. Gemini Flash on OpenRouter) — see [Auxiliary Models](/user-guide/configuration#auxiliary-models).
+Even when using OpenRouter, Codex, or a custom endpoint, some tools (vision, web summarization, MoA) use a separate "auxiliary" model. By default (`auxiliary.*.provider: "auto"`), Alice routes these tasks to your **main chat model** — the same model you picked in `alice model`. You can override each task individually to route it to a cheaper/faster model (e.g. Gemini Flash on OpenRouter) — see [Auxiliary Models](/user-guide/configuration#auxiliary-models).
 :::
 
-:::tip Nous Tool Gateway
-Paid Nous Portal subscribers also get access to the **[Tool Gateway](/user-guide/features/tool-gateway)** — web search, image generation, TTS, and browser automation routed through your subscription. No extra API keys needed. On a fresh install, `alice setup --portal` logs you in, sets Nous as your provider, and turns the gateway on in one command. Existing users can enable it from `alice model` or per-tool from `alice native`. Inspect routing at any time with `alice portal info`.
+:::tip Tool backends are independent
+Web search, image generation, TTS, and browser automation are configured
+separately from your inference provider. Pick each backend and its API key
+with `alice native` — see [Tool Backends](/user-guide/features/tool-backends).
 :::
 
 ### Two Commands for Model Management
@@ -1111,9 +1120,8 @@ Alice uses a multi-source resolution chain to detect the correct context window 
 4. **Endpoint `/models`** — queries your server's API (local/custom endpoints)
 5. **Anthropic `/v1/models`** — queries Anthropic's API for `max_input_tokens` (API-key users only)
 6. **OpenRouter API** — live model metadata from OpenRouter
-7. **Nous Portal** — suffix-matches Nous model IDs against OpenRouter metadata
-8. **[models.dev](https://models.dev)** — community-maintained registry with provider-specific context lengths for 3800+ models across 100+ providers
-9. **Fallback defaults** — broad model family patterns (128K default)
+7. **[models.dev](https://models.dev)** — community-maintained registry with provider-specific context lengths for 3800+ models across 100+ providers
+8. **Fallback defaults** — broad model family patterns (128K default)
 
 For most setups this works out of the box. The system is provider-aware — the same model can have different context limits depending on who serves it (e.g., `claude-opus-4.6` is 1M on Anthropic direct but 128K on GitHub Copilot).
 
@@ -1333,7 +1341,7 @@ model:
 
 | Use Case | Recommended |
 |----------|-------------|
-| **Just want it to work** | OpenRouter (default) or Nous Portal |
+| **Just want it to work** | OpenRouter (default) |
 | **Local models, easy setup** | Ollama |
 | **Production GPU serving** | vLLM or SGLang |
 | **Mac / no GPU** | Ollama or llama.cpp |
@@ -1446,7 +1454,7 @@ fallback_model:
 
 When activated, the fallback swaps the model and provider mid-session without losing your conversation. The chain is tried entry-by-entry; activation is one-shot per session.
 
-Supported providers: `openrouter`, `nous`, `novita`, `openai-codex`, `copilot`, `copilot-acp`, `anthropic`, `gemini`, `qwen-oauth`, `huggingface`, `zai`, `kimi-coding`, `kimi-coding-cn`, `minimax`, `minimax-cn`, `minimax-oauth`, `deepseek`, `nvidia`, `xai`, `xai-oauth`, `ollama-cloud`, `bedrock`, `azure-foundry`, `opencode-zen`, `opencode-go`, `kilocode`, `xiaomi`, `arcee`, `gmi`, `stepfun`, `lmstudio`, `alibaba`, `alibaba-coding-plan`, `tencent-tokenhub`, `custom`.
+Supported providers: `openrouter`, `novita`, `openai-codex`, `copilot`, `copilot-acp`, `anthropic`, `gemini`, `qwen-oauth`, `huggingface`, `zai`, `kimi-coding`, `kimi-coding-cn`, `minimax`, `minimax-cn`, `minimax-oauth`, `deepseek`, `nvidia`, `xai`, `xai-oauth`, `ollama-cloud`, `bedrock`, `azure-foundry`, `opencode-zen`, `opencode-go`, `kilocode`, `xiaomi`, `arcee`, `gmi`, `stepfun`, `lmstudio`, `alibaba`, `alibaba-coding-plan`, `tencent-tokenhub`, `custom`.
 
 :::tip
 Fallback is configured exclusively through `config.yaml` — or interactively via `alice fallback`. For full details on when it triggers, how the chain advances, and how it interacts with auxiliary tasks and delegation, see [Fallback Providers](/user-guide/features/fallback-providers).

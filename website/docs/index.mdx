@@ -48,7 +48,7 @@ The self-improving AI agent built by [Stuko](https://stuko.dev). The only agent 
     Download Desktop
   </a>
   <a
-    href="https://github.com/Stuko/alice-agent"
+    href="https://github.com/Stuko0/alice-agent"
     style={{
       display: "inline-block",
       padding: "0.6rem 1.2rem",
@@ -88,7 +88,7 @@ iex (irm https://alice-agent.stuko.dev/install.ps1)
 See the full **[Installation Guide](/getting-started/installation)** for what the installer does, the per-user vs root layout, and Windows-specific notes. For the complete platform support matrix, see **[Platform Support](/getting-started/platform-support)**.
 
 :::tip Fastest path to a working agent
-After installing, run `alice setup --portal` — one OAuth covers a model plus all four Tool Gateway tools (web search, image generation, TTS, browser). See [Nous Portal](/integrations/nous-portal).
+After installing, run `alice setup` and pick **Quick Setup (GitHub Copilot)** — free with a GitHub account, no API keys needed. Add tool backends (web search, image generation, TTS, browser) with `alice native` whenever you need them. See [Tool Backends](/user-guide/features/tool-backends).
 :::
 
 ## What is Alice Agent?
@@ -123,11 +123,11 @@ It's not a coding copilot tethered to an IDE or a chatbot wrapper around a singl
 - **A closed learning loop** — Agent-curated memory with periodic nudges, autonomous skill creation, skill self-improvement during use, FTS5 cross-session recall with LLM summarization, and [Honcho](https://github.com/plastic-labs/honcho) dialectic user modeling
 - **Runs anywhere, not just your laptop** — 6 terminal backends: local, Docker, SSH, Daytona, Singularity, Modal. Daytona and Modal offer serverless persistence — your environment hibernates when idle, costing nearly nothing
 - **Lives where you do** — CLI, Telegram, Discord, Slack, WhatsApp, Signal, Matrix, Mattermost, Email, SMS, DingTalk, Feishu, WeCom, Weixin, QQ Bot, Yuanbao, BlueBubbles, Home Assistant, Microsoft Teams, Google Chat, and more — 20+ platforms from one gateway
-- **Built by model trainers** — Created by [Stuko](https://stuko.dev), the lab behind Alice, Nomos, and Psyche. Works with [Nous Portal](https://stuko.dev), [OpenRouter](https://openrouter.ai), OpenAI, or any endpoint
+- **Built by model trainers** — Created by [Stuko](https://stuko.dev), the lab behind Alice, Nomos, and Psyche. Works with [OpenRouter](https://openrouter.ai), OpenAI, Anthropic, Google, or any endpoint
 - **Scheduled automations** — Built-in cron with delivery to any platform
 - **Delegates & parallelizes** — Spawn isolated subagents for parallel workstreams. Programmatic Tool Calling via `execute_code` collapses multi-step pipelines into single inference calls
 - **Open standard skills** — Compatible with [agentskills.io](https://agentskills.io). Skills are portable, shareable, and community-contributed via the Skills Hub
-- **Full web control** — Search, extract, browse, vision, image generation, TTS — one subscription via [Nous Portal](/integrations/nous-portal) bundles all of them
+- **Full web control** — Search, extract, browse, vision, image generation, and TTS, each with your choice of [tool backend](/user-guide/features/tool-backends)
 - **MCP support** — Connect to any MCP server for extended tool capabilities
 - **Research-ready** — Batch processing, trajectory export, RL training with Atropos. Built by [Stuko](https://stuko.dev) — the lab behind Alice, Nomos, and Psyche models
 

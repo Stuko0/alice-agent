@@ -271,5 +271,5 @@ alice model
 ## 另请参阅
 
 - [ACP 内部机制](../../developer-guide/acp-internals.md)
-- [Provider 运行时解析](../../developer-guide/provider-runtime.md)
+- [Provider 运行时解析](/developer-guide/provider-runtime)
 - [工具运行时](../../developer-guide/tools-runtime.md)

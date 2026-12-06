@@ -222,7 +222,7 @@ alice auth logout minimax-oauth
 
 ## 另请参阅
 
-- [AI Providers 参考](../integrations/providers.md)
-- [环境变量](../reference/environment-variables.md)
-- [配置](../user-guide/configuration.md)
-- [alice doctor](../reference/cli-commands.md)
+- [AI Providers 参考](/integrations/providers)
+- [环境变量](/reference/environment-variables)
+- [配置](/user-guide/configuration)
+- [alice doctor](/reference/cli-commands)

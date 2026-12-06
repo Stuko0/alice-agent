@@ -13,7 +13,7 @@ If you haven't installed Alice Agent yet, begin with the [Installation guide](/g
 :::
 
 :::tip First-time provider setup
-First-time users almost always want `alice setup --portal` — one OAuth covers a model plus the four Tool Gateway tools (search/image/TTS/browser). See [Nous Portal](/integrations/nous-portal).
+First-time users almost always want `alice setup` → **Quick Setup (GitHub Copilot)**, which uses a GitHub account and needs no API keys. For a different provider, run `alice model` and pick one — see [AI Providers](/integrations/providers).
 :::
 
 ## How to Use This Page

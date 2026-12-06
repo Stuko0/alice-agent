@@ -98,7 +98,7 @@ alice chat [flags]
   -q, --query TEXT          Single query, non-interactive
   -m, --model MODEL         Model (e.g. anthropic/claude-sonnet-4)
   -t, --toolsets LIST       Comma-separated toolsets
-  --provider PROVIDER       Force provider (openrouter, anthropic, nous, etc.)
+  --provider PROVIDER       Force provider (openrouter, anthropic, etc.)
   -v, --verbose             Verbose output
   -Q, --quiet               Suppress banner, spinner, tool previews
   --checkpoints             Enable filesystem checkpoints (/rollback)
@@ -118,7 +118,7 @@ alice config env-path      Print .env path
 alice config check         Check for missing/outdated config
 alice config migrate       Update config with new options
 alice auth                 Interactive credential manager
-alice auth add PROVIDER    Add OAuth or API-key credential (e.g. nous, openai-codex, qwen-oauth)
+alice auth add PROVIDER    Add OAuth or API-key credential (e.g. openai-codex, qwen-oauth)
 alice auth list            List stored credentials
 alice auth remove PROVIDER Remove a stored credential
 alice doctor [--fix]       Check dependencies and config
@@ -398,7 +398,7 @@ Full config reference: https://alice-agent.stuko.dev/docs/user-guide/configurati
 |----------|------|-------------|
 | OpenRouter | API key | `OPENROUTER_API_KEY` |
 | Anthropic | API key | `ANTHROPIC_API_KEY` |
-| Nous Portal | OAuth | `alice auth` |
+| xAI Grok OAuth | OAuth | `alice auth add xai-oauth --type oauth` |
 | OpenAI Codex | OAuth | `alice auth` |
 | GitHub Copilot | Token | `COPILOT_GITHUB_TOKEN` |
 | Google Gemini | API key | `GOOGLE_API_KEY` or `GEMINI_API_KEY` |

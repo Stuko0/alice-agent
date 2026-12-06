@@ -12,7 +12,7 @@ When using [OpenRouter](https://openrouter.ai) as your LLM provider, Alice Agent
 OpenRouter routes requests to many providers (e.g., Anthropic, Google, AWS Bedrock, Together AI). Provider routing lets you optimize for cost, speed, quality, or enforce specific provider requirements.
 
 :::tip
-Traffic routed through [Nous Portal](/integrations/nous-portal) still respects per-model routing and priority configs — and Portal subscribers get 10% off token-billed providers.
+Per-model routing, provider allow/deny lists, and priority ordering apply whenever the active backend is OpenRouter, regardless of how you authenticate. See [OpenRouter Provider Routing](/integrations/providers#openrouter-provider-routing).
 :::
 
 ## Configuration

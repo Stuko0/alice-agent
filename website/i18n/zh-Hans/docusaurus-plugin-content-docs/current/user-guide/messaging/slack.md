@@ -376,7 +376,7 @@ SLACK_ALLOWED_CHANNELS="C0123456789,C0987654321"
 - 非空 → 频道 ID 必须在列表中，否则消息在任何其他门控（提及要求、`free_response_channels` 等）运行之前被丢弃。
 - Slack 频道 ID 以 `C`（公开）、`G`（私有）或 `D`（私信）开头。可通过 Slack UI 的"打开频道详情"→"关于"面板或 API 查找。
 
-另见：[管理员/用户斜杠命令分离](../../reference/slash-commands.md#permissions-and-adminuser-split)。
+另见：[管理员/用户斜杠命令分离](/reference/slash-commands#permissions-and-adminuser-split)。
 
 ### 未授权用户处理
 

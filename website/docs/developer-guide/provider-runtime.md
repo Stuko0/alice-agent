@@ -43,7 +43,6 @@ That ordering matters because Alice treats the saved model/provider choice as th
 Current provider families include (see `plugins/model-providers/` for the complete bundled set):
 
 - OpenRouter
-- Nous Portal
 - OpenAI Codex
 - Copilot / Copilot ACP
 - Anthropic (native)

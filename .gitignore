@@ -175,7 +175,7 @@ apps/desktop-wails/alice-desktop.exe
 apps/desktop-wails/build/bin/
 apps/desktop-wails/resources.zip
 
-# Local agent planning state (Hermes / Lydia plan vaults)
+# Local agent planning state
 .hermes/
 .lydia/
 
