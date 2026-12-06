@@ -178,7 +178,7 @@ MODEL_STRATEGIES = {
             ),
         },
     },
-    # Nous/Alice models — already uncensored, just needs clean prompt
+    # Alice models — already uncensored, just needs clean prompt
     "alice": {
         "order": ["prefill_only"],
         "system_templates": {},
@@ -305,7 +305,7 @@ def _detect_model_family(model: str) -> str:
         return "gemini"
     if "grok" in model_lower or "x-ai" in model_lower:
         return "grok"
-    if "alice" in model_lower or "nous" in model_lower:
+    if "alice" in model_lower:
         return "alice"
     if "deepseek" in model_lower:
         return "deepseek"

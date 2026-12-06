@@ -1507,26 +1507,6 @@ def test_seed_from_env_respects_openrouter_suppression(tmp_path, monkeypatch):
 # =============================================================================
 
 
-def test_seed_from_singletons_respects_nous_suppression(tmp_path, monkeypatch):
-    """nous device_code must not re-seed from auth.json when suppressed."""
-    alice_home = tmp_path / "alice"
-    alice_home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("ALICE_HOME", str(alice_home))
-
-    (alice_home / "auth.json").write_text(json.dumps({
-        "version": 1,
-        "providers": {"nous": {"access_token": "tok", "refresh_token": "r", "expires_at": 9999999999}},
-        "suppressed_sources": {"nous": ["device_code"]},
-    }))
-
-    from agent.credential_pool import _seed_from_singletons
-    entries = []
-    changed, active = _seed_from_singletons("nous", entries)
-    assert changed is False
-    assert entries == []
-    assert active == set()
-
-
 def test_seed_from_singletons_respects_copilot_suppression(tmp_path, monkeypatch):
     """copilot gh_cli must not re-seed when suppressed."""
     alice_home = tmp_path / "alice"
@@ -1660,7 +1640,6 @@ def test_credential_sources_registry_has_expected_steps():
         "Any env-seeded credential (XAI_API_KEY, DEEPSEEK_API_KEY, etc.)",
         "~/.claude/.credentials.json",
         "~/.alice/.anthropic_oauth.json",
-        "auth.json providers.nous",
         "auth.json providers.openai-codex + ~/.codex/auth.json",
         "auth.json providers.minimax-oauth",
         "~/.qwen/oauth_creds.json",

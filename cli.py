@@ -6101,10 +6101,10 @@ class AliceCLI(CLIAgentSetupMixin, CLICommandsMixin):
                 )
 
         # Warn if the configured model is a Alice LLM (not agentic)
-        from alice_cli.model_switch import is___PROT_NOUS_ALICE___non_agentic
+        from alice_cli.model_switch import is_alice_non_agentic
 
         model_name = getattr(self, "model", "") or ""
-        if is___PROT_NOUS_ALICE___non_agentic(model_name):
+        if is_alice_non_agentic(model_name):
             self._console_print()
             self._console_print(
                 "[bold yellow]⚠  Stuko __PROT_ALICE_MODEL__ & 4 models are NOT agentic and are not "

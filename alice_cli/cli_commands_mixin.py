@@ -2452,22 +2452,15 @@ class CLICommandsMixin:
     def _handle_debug_command(self, cmd_original: str = ""):
         """Handle /debug — upload debug report + logs and print share URLs.
 
-        Accepts optional destination words after the command:
-
-        - ``/debug``        → upload to the public paste service (default)
-        - ``/debug nous``   → upload to Nous-internal storage (private, staff-only)
-        - ``/debug local``  → render the report to stdout, no upload
-
-        ``nous`` and ``local`` are mutually exclusive; if both are given,
-        ``local`` wins (it never touches the network).
+        Accepts an optional ``/debug local`` destination word to render the
+        report to stdout instead of uploading it.
         """
         from alice_cli.debug import run_debug_share
         from types import SimpleNamespace
 
         words = {w.lower() for w in cmd_original.split()[1:]}
         local = "local" in words
-        nous = "nous" in words and not local
-        args = SimpleNamespace(lines=200, expire=7, local=local, nous=nous)
+        args = SimpleNamespace(lines=200, expire=7, local=local)
         run_debug_share(args)
 
     def _handle_update_command(self) -> bool:

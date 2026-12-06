@@ -89,13 +89,13 @@ _ALICE_MODEL_WARNING = (
 #   __PROT_NR_ALICE__-3-Llama-3.1-70B, alice-4-405b, openrouter/alice3:70b
 # Negative examples it must NOT match:
 #   alice-brain:qwen3-14b-ctx16k, qwen3:14b, claude-opus-4-6
-___PROT_NOUS_ALICE___NON_AGENTIC_RE = re.compile(
+_ALICE_NON_AGENTIC_RE = re.compile(
     r"(?:^|[/:])alice[-_ ]?[34](?:[-_.:]|$)",
     re.IGNORECASE,
 )
 
 
-def is___PROT_NOUS_ALICE___non_agentic(model_name: str) -> bool:
+def is_alice_non_agentic(model_name: str) -> bool:
     """Return True if *model_name* is a real Alice 3/4 chat model.
 
     Used to decide whether to surface the non-agentic warning at startup.
@@ -104,12 +104,12 @@ def is___PROT_NOUS_ALICE___non_agentic(model_name: str) -> bool:
     """
     if not model_name:
         return False
-    return bool(___PROT_NOUS_ALICE___NON_AGENTIC_RE.search(model_name))
+    return bool(_ALICE_NON_AGENTIC_RE.search(model_name))
 
 
 def _check_alice_model_warning(model_name: str) -> str:
     """Return a warning string if *model_name* is a Alice 3/4 chat model."""
-    if is___PROT_NOUS_ALICE___non_agentic(model_name):
+    if is_alice_non_agentic(model_name):
         return _ALICE_MODEL_WARNING
     return ""
 

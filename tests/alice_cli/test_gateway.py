@@ -284,7 +284,7 @@ def test_running_under_gateway_supervisor_markers(monkeypatch):
     _clear_supervisor_markers(monkeypatch)
     assert gateway._running_under_gateway_supervisor() is False
 
-    monkeypatch.setenv("XPC_SERVICE_NAME", "org.nousresearch.alice.gateway")
+    monkeypatch.setenv("XPC_SERVICE_NAME", "org.alice.gateway")
     assert gateway._running_under_gateway_supervisor() is True
 
     monkeypatch.setenv("XPC_SERVICE_NAME", "0")
@@ -306,7 +306,6 @@ def test_gateway_run_force_flag_survives_parser_extraction():
         subparsers,
         cmd_gateway=lambda _args: None,
         cmd_proxy=lambda _args: None,
-        cmd_gateway_enroll=lambda _args: None,
     )
 
     args = parser.parse_args(["gateway", "run", "--force"])
