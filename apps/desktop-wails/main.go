@@ -63,7 +63,11 @@ func main() {
 		BackgroundColour: &options.RGBA{R: 27, G: 27, B: 27, A: 1},
 		OnStartup: func(ctx context.Context) {
 			app.startup(ctx)
-			browserService.startup(ctx)
+			// The Workbench Browser uses the agent-browser CDP surface (see
+			// apps/desktop/src/app/browser). Starting the native WebKit view
+			// here would create a hidden second browser that nothing mounts;
+			// the service stays bound for a future native-only mode.
+			// browserService.startup(ctx)
 			// Wire the runtime context BEFORE StartGateway so boot-progress
 			// and backend-exit events emitted during spawn reach the renderer.
 			pm.SetContext(ctx)
