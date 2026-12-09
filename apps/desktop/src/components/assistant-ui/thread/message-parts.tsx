@@ -15,6 +15,7 @@ import { lazyReasoningId } from '@/lib/chat-messages'
 import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 import { $selectedStoredSessionId, $sessions } from '@/store/session'
+import { $toolViewMode } from '@/store/tool-view'
 
 const ImageGenerateTool: FC<ToolCallMessagePartProps> = ({ args, result }) => {
   const aspectRatio = typeof args?.aspect_ratio === 'string' ? args.aspect_ratio : undefined
@@ -56,12 +57,13 @@ const ThinkingDisclosure: FC<{
   // explicit toggle wins from then on.
   const [userOpen, setUserOpen] = useState<boolean | null>(null)
   const elapsed = useElapsedSeconds(pending, timerKey)
+  const technical = useStore($toolViewMode) === 'technical'
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const contentRef = useRef<HTMLDivElement | null>(null)
   const enterRef = useEnterAnimation(messageRunning, timerKey)
 
-  const open = userOpen ?? pending
-  const isPreview = pending && userOpen === null
+  const open = userOpen ?? (pending && technical)
+  const isPreview = pending && userOpen === null && technical
 
   // While the preview is live, pin the scroll container to the bottom on
   // every content growth so the latest tokens are always visible. Combined
@@ -108,7 +110,7 @@ const ThinkingDisclosure: FC<{
           >
             {t.assistant.thread.thinking}
           </span>
-          {pending && (
+          {pending && technical && (
             <ActivityTimerText
               className="text-[length:var(--conversation-caption-font-size)] tabular-nums text-(--ui-text-tertiary)"
               seconds={elapsed}

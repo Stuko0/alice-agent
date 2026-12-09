@@ -1,4 +1,4 @@
-import { type CSSProperties, useState } from 'react'
+import { useState } from 'react'
 
 import introCopyJsonl from './intro-copy.jsonl?raw'
 
@@ -160,22 +160,20 @@ export function Intro({ personality, seed }: IntroProps) {
 
   return (
     <div
-      className="pointer-events-none flex w-full min-w-0 flex-col items-center justify-center px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8"
+      className="pointer-events-none flex w-full min-w-0 flex-col items-center justify-center px-4 py-8 text-center text-muted-foreground sm:px-6"
       data-slot="aui_intro"
     >
-      <div className="w-full min-w-0">
+      <div className="flex w-full min-w-0 max-w-[32rem] flex-col items-center gap-3">
         <p
           aria-label={WORDMARK}
-          className="fit-text mx-auto mb-1 w-[calc(100%-1rem)] font-bold uppercase leading-[0.9] tracking-[0.06em] text-midground mix-blend-plus-lighter [font-family:var(--font-display)] dark:text-foreground/90"
-          style={{ '--fit-min': '2.75rem' } as CSSProperties}
+          className="m-0 text-[0.62rem] font-semibold uppercase tracking-[0.42em] text-midground/70 [font-family:var(--font-display)]"
         >
-          <span>
-            <span>{WORDMARK}</span>
-          </span>
-          <span aria-hidden="true">{WORDMARK}</span>
+          {WORDMARK}
         </p>
 
-        <p className="m-0 text-center leading-normal tracking-tight">{copy.body}</p>
+        <p className="m-0 max-w-[30rem] text-center text-sm leading-6 tracking-tight text-muted-foreground/80">
+          {copy.body}
+        </p>
       </div>
     </div>
   )

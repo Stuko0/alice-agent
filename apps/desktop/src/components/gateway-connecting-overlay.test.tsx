@@ -49,11 +49,12 @@ function resetStores() {
 beforeEach(resetStores)
 afterEach(cleanup)
 
-// The connecting overlay renders "CONN" + a scrambled tail inside one
+// The connecting overlay renders "ALICE IS" + a scrambled tail inside one
 // uppercase span; match that node specifically so the recovery overlay's
 // "Lost connection…" copy doesn't read as a false positive.
 const isConnectingShown = () =>
-  screen.queryAllByText((_, el) => /^CONN[/\\|\-_=+<>~:*A-Z]*$/.test(el?.textContent?.trim() ?? '')).length > 0
+  screen.queryAllByText((_, el) => /^ALICE IS[\s/\\|\-_=+<>~:*A-Z]*$/.test(el?.textContent?.trim() ?? ''))
+    .length > 0
 
 const isRecoveryShown = () =>
   Boolean(screen.queryByText(/use local gateway/i) || screen.queryByText(/retry/i) || screen.queryByText(/sign in/i))

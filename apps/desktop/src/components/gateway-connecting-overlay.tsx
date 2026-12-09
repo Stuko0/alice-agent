@@ -7,9 +7,9 @@ import { $gatewayState } from '@/store/session'
 
 // Static, always-legible prefix; only TAIL ever scrambles. Splitting them at
 // the render level means no timer logic (even a stale HMR one) can ever
-// scramble "CONN".
-const PREFIX = 'CONN'
-const TAIL = 'ECTING'
+// scramble "ALICE".
+const PREFIX = 'ALICE IS'
+const TAIL = 'FALLING'
 // Even-weight mono ascii so cycling glyphs don't jump width (matches the
 // download-button text-decode effect).
 const SCRAMBLE_CHARS = '/\\|-_=+<>~:*'
@@ -181,6 +181,7 @@ export function GatewayConnectingOverlay() {
         )}
       >
         {PREFIX}
+        {' '}
         {tail}
         <span
           aria-hidden="true"

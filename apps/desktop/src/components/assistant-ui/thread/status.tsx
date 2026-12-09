@@ -5,12 +5,13 @@ import { type FC, type ReactNode, useEffect, useState } from 'react'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { Codicon } from '@/components/ui/codicon'
-import { Loader } from '@/components/ui/loader'
+import { AliceLoader } from '@/components/ui/alice-loader'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { $backgroundResume } from '@/store/background-delegation'
 import { $compactionActive } from '@/store/compaction'
 import { $activeSessionAwaitingInput } from '@/store/prompts'
+import { $toolViewMode } from '@/store/tool-view'
 
 const StatusRow: FC<{ children: ReactNode; label: string } & React.ComponentPropsWithoutRef<'div'>> = ({
   children,
@@ -45,13 +46,10 @@ export const CenteredThreadSpinner: FC = () => {
       className="pointer-events-none absolute inset-0 z-1 grid place-items-center"
       role="status"
     >
-      <Loader
+      <AliceLoader
         aria-hidden="true"
         className="size-12 text-midground/70"
-        pathSteps={220}
         role="presentation"
-        strokeScale={0.72}
-        type="rose-curve"
       />
     </div>
   )
@@ -61,6 +59,7 @@ export const ResponseLoadingIndicator: FC = () => {
   const { t } = useI18n()
   const elapsed = useElapsedSeconds()
   const compacting = useStore($compactionActive)
+  const technical = useStore($toolViewMode) === 'technical'
 
   return (
     <StatusRow
@@ -69,7 +68,7 @@ export const ResponseLoadingIndicator: FC = () => {
     >
       <span aria-hidden="true" className="dither inline-block size-3 rounded-[2px] text-midground/80 animate-pulse" />
       {compacting && <CompactionHint />}
-      <ActivityTimerText seconds={elapsed} />
+      {technical && <ActivityTimerText seconds={elapsed} />}
     </StatusRow>
   )
 }
@@ -134,6 +133,7 @@ export const StreamStallIndicator: FC = () => {
 
   const [stalled, setStalled] = useState(false)
   const compacting = useStore($compactionActive)
+  const technical = useStore($toolViewMode) === 'technical'
   // A pending clarify / approval / sudo / secret means the turn is paused on the
   // user, not working — so don't resurrect the "thinking" timer while they
   // decide (matches the pet's awaitingInput pose taking priority over busy).
@@ -161,7 +161,7 @@ export const StreamStallIndicator: FC = () => {
     >
       <span aria-hidden="true" className="dither inline-block size-3 rounded-[2px] text-midground/80 animate-pulse" />
       {compacting && <CompactionHint />}
-      <ActivityTimerText seconds={elapsed} />
+      {technical && <ActivityTimerText seconds={elapsed} />}
     </StatusRow>
   )
 }

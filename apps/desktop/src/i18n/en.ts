@@ -63,11 +63,11 @@ export const en: Translations = {
     ready: 'Alice Desktop is ready',
     desktopBootFailedWithMessage: message => `Desktop boot failed: ${message}`,
     steps: {
-      connectingGateway: 'Connecting live desktop gateway',
+      connectingGateway: 'Opening the rabbit hole',
       loadingSettings: 'Loading Alice settings',
       loadingSessions: 'Loading recent sessions',
-      startingDesktopConnection: 'Starting desktop connection',
-      startingAliceDesktop: 'Starting Alice Desktop…'
+      startingDesktopConnection: 'Waking the gateway',
+      startingAliceDesktop: 'Falling into Wonderland…'
     },
     errors: {
       backgroundExited: 'Alice background process exited.',
@@ -1515,7 +1515,7 @@ export const en: Translations = {
     message: 'Message',
     wakingProfile: profile => `Waking up ${profile}…`,
     placeholderStarting: 'Starting Alice...',
-    placeholderReconnecting: 'Reconnecting to Alice…',
+    placeholderReconnecting: 'Alice is coming back…',
     placeholderFollowUp: 'Send follow-up',
     newSessionPlaceholders: [
       'What are we building?',
@@ -1998,7 +1998,7 @@ export const en: Translations = {
     gatewayMenu: {
       gateway: 'Gateway',
       connected: 'Connected',
-      connecting: 'Connecting',
+      connecting: 'Waking',
       offline: 'Offline',
       inferenceReady: 'Inference ready',
       inferenceNotReady: 'Inference not ready',
@@ -2030,7 +2030,7 @@ export const en: Translations = {
       gatewayReady: 'ready',
       gatewayNeedsSetup: 'needs setup',
       gatewayChecking: 'checking',
-      gatewayConnecting: 'connecting',
+      gatewayConnecting: 'waking',
       gatewayOffline: 'offline',
       gatewayRestarting: 'restarting…',
       gatewayTitle: 'Alice inference gateway status',

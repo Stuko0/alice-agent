@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { Thread } from '.'
 
+import { setToolViewMode } from '@/store/tool-view'
+
 const createdAt = new Date('2026-05-01T00:00:00.000Z')
 
 const resizeObservers = new Set<TestResizeObserver>()
@@ -73,6 +75,11 @@ afterEach(() => {
   }
 
   rafTimers.clear()
+  setToolViewMode('product')
+})
+
+beforeEach(() => {
+  setToolViewMode('technical')
 })
 
 Element.prototype.scrollTo = function scrollTo() {}
