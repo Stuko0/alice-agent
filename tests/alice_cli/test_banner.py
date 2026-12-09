@@ -204,12 +204,12 @@ def test_build_welcome_banner_configured_mcp_is_not_failed():
 
 def test_banner_hides_toolsets_not_enabled_for_platform():
     """A globally-registered toolset that isn't enabled for this agent (e.g.
-    discord / feishu on a CLI session) must NOT appear in 'Available Tools'.
+    discord / spotify on a CLI session) must NOT appear in 'Available Tools'.
 
     Regression: check_tool_availability() walks the global registry, so the
     banner used to merge in every unavailable toolset regardless of whether it
     was part of this platform's set. On a Blank Slate CLI (file + terminal only)
-    that surfaced discord/feishu tools the agent was never given.
+    that surfaced discord/spotify tools the agent was never given.
     """
     with (
         patch.object(
@@ -219,7 +219,7 @@ def test_banner_hides_toolsets_not_enabled_for_platform():
                 ["file", "terminal"],
                 [
                     {"name": "discord", "tools": ["discord_fetch_messages"]},
-                    {"name": "feishu_doc", "tools": ["feishu_doc_read"]},
+                    {"name": "spotify", "tools": ["spotify_play"]},
                 ],
             ),
         ),
@@ -239,7 +239,7 @@ def test_banner_hides_toolsets_not_enabled_for_platform():
 
     output = console.export_text()
     assert "discord" not in output
-    assert "feishu" not in output
+    assert "spotify" not in output
 
 
 def test_banner_skills_section_reflects_disabled_skills_toolset():

@@ -90,7 +90,7 @@ async def test_draining_rejects_new_session_messages():
 
 
 def test_load_busy_input_mode_prefers_env_then_config_then_default(tmp_path, monkeypatch):
-    monkeypatch.setattr(gateway_run, "_alice_home", tmp_path)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", tmp_path)
     monkeypatch.delenv("ALICE_GATEWAY_BUSY_INPUT_MODE", raising=False)
 
     assert gateway_run.GatewayRunner._load_busy_input_mode() == "interrupt"
@@ -117,7 +117,7 @@ def test_load_busy_input_mode_prefers_env_then_config_then_default(tmp_path, mon
 
 
 def test_load_busy_text_mode_follows_input_mode_and_honors_legacy(tmp_path, monkeypatch):
-    monkeypatch.setattr(gateway_run, "_alice_home", tmp_path)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", tmp_path)
     monkeypatch.delenv("ALICE_GATEWAY_BUSY_TEXT_MODE", raising=False)
     monkeypatch.delenv("ALICE_GATEWAY_BUSY_INPUT_MODE", raising=False)
 
@@ -152,7 +152,7 @@ def test_load_busy_text_mode_follows_input_mode_and_honors_legacy(tmp_path, monk
 def test_load_restart_drain_timeout_prefers_env_then_config_then_default(
     tmp_path, monkeypatch, caplog
 ):
-    monkeypatch.setattr(gateway_run, "_alice_home", tmp_path)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", tmp_path)
     monkeypatch.delenv("ALICE_RESTART_DRAIN_TIMEOUT", raising=False)
 
     assert (

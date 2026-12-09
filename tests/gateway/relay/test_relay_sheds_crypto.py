@@ -31,8 +31,6 @@ _RELAY_PKG = _REPO_ROOT / "gateway" / "relay"
 # Modules / symbols that mean "platform crypto re-validation". If the relay path
 # imports any of these it has re-coupled the gateway to a platform secret.
 _FORBIDDEN_MODULE_TOKENS = (
-    "wecom_crypto",
-    "wecom_callback",
     "webhook",  # gateway.platforms.webhook holds signature verification
 )
 _FORBIDDEN_SYMBOL_RE = re.compile(
@@ -85,7 +83,7 @@ def test_relay_package_imports_no_platform_crypto():
 def test_relay_package_calls_no_signature_verification():
     """No relay module references a PLATFORM signature/crypto-verification symbol.
 
-    Scoped to platform crypto (Discord ed25519, Twilio/WeCom HMAC, webhook
+    Scoped to platform crypto (Discord ed25519, Twilio HMAC, webhook
     signature checks). The connector⇄gateway channel authenticator (``auth.py``)
     is exempt: its HMAC is over the connector's own per-gateway/per-tenant
     secrets to authenticate the relay channel itself — the gateway holds NO

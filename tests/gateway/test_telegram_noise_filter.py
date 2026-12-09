@@ -18,12 +18,7 @@ CHAT_PLATFORMS = [
     "signal",
     "matrix",
     "mattermost",
-    "dingtalk",
-    "feishu",
-    "wecom",
-    "weixin",
     "bluebubbles",
-    "qqbot",
     "homeassistant",
     "sms",
 ]

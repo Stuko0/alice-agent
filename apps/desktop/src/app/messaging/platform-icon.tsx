@@ -1,15 +1,12 @@
 import {
   SiApple,
-  SiBilibili,
   SiDiscord,
   SiGmail,
   SiHomeassistant,
   SiMatrix,
   SiMattermost,
-  SiQq,
   SiSignal,
   SiTelegram,
-  SiWechat,
   SiWhatsapp
 } from '@icons-pack/react-simple-icons'
 import type { ComponentType, SVGProps } from 'react'
@@ -18,9 +15,9 @@ import { Globe, Link as LinkIcon, MessageSquareText } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
 // We render simpleicons.org brand glyphs for platforms whose owners publish a
-// usable mark (telegram, discord, matrix, ...). A few brands — Slack, Dingtalk,
-// Feishu, WeCom — have been removed from Simple Icons at the brand owner's
-// request, so we fall back to a colored letter monogram for those.
+// usable mark (telegram, discord, matrix, ...). Slack has been removed from
+// Simple Icons at the brand owner's request, so we fall back to a colored
+// letter monogram for it.
 //
 // `iconColor` is the brand's hex from simpleicons.org so we can paint each
 // glyph in its native color on top of a soft tint. The fallback monogram uses
@@ -49,9 +46,6 @@ const PLATFORM_ICONS: Record<string, PlatformIconSpec> = {
   sms: { Icon: MessageSquareText, color: '#F43F5E', kind: 'generic' },
   webhook: { Icon: LinkIcon, color: '#71717A', kind: 'generic' },
   api_server: { Icon: Globe, color: '#64748B', kind: 'generic' },
-  weixin: { Icon: SiWechat, color: '#07C160', kind: 'brand' },
-  qqbot: { Icon: SiQq, color: '#EB1923', kind: 'brand' },
-  yuanbao: { Icon: SiBilibili, color: '#FB7299', kind: 'brand' }
 }
 
 interface PlatformAvatarProps {

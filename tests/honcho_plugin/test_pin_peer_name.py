@@ -458,14 +458,14 @@ class TestPeerResolutionOrder:
                 peer_name=None,
                 pin_peer_name=False,
                 user_peer_aliases={"union-user": "Igor"},
-                runtime_peer_prefix="feishu_",
+                runtime_peer_prefix="slack_",
             ),
             runtime_user_peer_name="open-id",
             runtime_user_peer_name_alt="union-user",
         )
         _patch_manager_for_resolution_test(mgr)
 
-        session = mgr.get_or_create("feishu:chat")
+        session = mgr.get_or_create("slack:chat")
         assert session.user_peer_id == "Igor"
 
     def test_alt_runtime_id_does_not_replace_primary_prefix_fallback(self):
@@ -475,15 +475,15 @@ class TestPeerResolutionOrder:
                 peer_name=None,
                 pin_peer_name=False,
                 user_peer_aliases={"other-union": "Igor"},
-                runtime_peer_prefix="feishu_",
+                runtime_peer_prefix="slack_",
             ),
             runtime_user_peer_name="open-id",
             runtime_user_peer_name_alt="union-user",
         )
         _patch_manager_for_resolution_test(mgr)
 
-        session = mgr.get_or_create("feishu:chat")
-        assert session.user_peer_id == "feishu_open-id"
+        session = mgr.get_or_create("slack:chat")
+        assert session.user_peer_id == "slack_open-id"
 
     def test_runtime_missing_falls_back_to_peer_name(self):
         """CLI-mode (no gateway runtime identity) uses config peer_name —

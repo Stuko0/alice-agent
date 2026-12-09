@@ -10,16 +10,13 @@ const SOURCE_LABELS: Record<string, string> = {
   local: 'Local',
   matrix: 'Matrix',
   mattermost: 'Mattermost',
-  qqbot: 'QQ',
   signal: 'Signal',
   slack: 'Slack',
   sms: 'SMS',
   telegram: 'Telegram',
   tui: 'TUI',
   webhook: 'Webhook',
-  weixin: 'WeChat',
   whatsapp: 'WhatsApp',
-  yuanbao: 'Yuanbao'
 }
 
 const SOURCE_ALIASES: Record<string, string[]> = {
@@ -27,10 +24,8 @@ const SOURCE_ALIASES: Record<string, string[]> = {
   cli: ['terminal'],
   desktop: ['app', 'gui'],
   local: ['machine'],
-  qqbot: ['qq'],
   telegram: ['tg'],
   tui: ['terminal'],
-  weixin: ['wechat'],
   whatsapp: ['wa']
 }
 
@@ -58,12 +53,6 @@ export const MESSAGING_SESSION_SOURCE_IDS = [
   'sms',
   'webhook',
   'api_server',
-  'weixin',
-  'wecom',
-  'qqbot',
-  'yuanbao',
-  'dingtalk',
-  'feishu'
 ]
 const MESSAGING_SOURCE_IDS = new Set(MESSAGING_SESSION_SOURCE_IDS)
 

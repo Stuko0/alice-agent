@@ -75,7 +75,7 @@ def _isolated_config(tmp_path, monkeypatch):
     alice_home = tmp_path / ".alice"
     alice_home.mkdir()
     (alice_home / "config.yaml").write_text("model:\n  default: gpt-x\n  provider: openrouter\nproviders: {}\n", encoding="utf-8")
-    monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
     return alice_home
 

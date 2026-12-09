@@ -623,7 +623,7 @@ class PhotonAdapter(BasePlatformAdapter):
         ctype = content.get("type")
         if ctype == "reaction":
             # Route only tapbacks on messages WE sent — those are implicitly
-            # addressed to the bot (feishu precedent: synthetic text event).
+            # addressed to the bot (synthetic text event).
             # Reactions on human↔human messages are not for us. Checked before
             # the mention gate: a tapback never carries a wake word.
             target_id = content.get("targetMessageId")

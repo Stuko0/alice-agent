@@ -52,7 +52,7 @@ class TestVerboseCommand:
         config_path = alice_home / "config.yaml"
         config_path.write_text("display:\n  tool_progress: all\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         result = await runner._handle_verbose_command(_make_event())
@@ -71,7 +71,7 @@ class TestVerboseCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         result = await runner._handle_verbose_command(_make_event())
@@ -95,7 +95,7 @@ class TestVerboseCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         result = await runner._handle_verbose_command(_make_event())
@@ -114,7 +114,7 @@ class TestVerboseCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         runner = _make_runner()
 
         # off -> new -> all -> verbose -> off
@@ -143,7 +143,7 @@ class TestVerboseCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         result = await runner._handle_verbose_command(_make_event())
@@ -170,7 +170,7 @@ class TestVerboseCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         runner = _make_runner()
 
         # Cycle on Telegram
@@ -196,7 +196,7 @@ class TestVerboseCommand:
         alice_home.mkdir()
         # No config.yaml
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         result = await runner._handle_verbose_command(_make_event())

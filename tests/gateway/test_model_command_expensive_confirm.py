@@ -77,7 +77,7 @@ def _setup_isolated_home(tmp_path, monkeypatch, *, warn):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
     monkeypatch.setattr(
         "alice_cli.model_switch.switch_model",

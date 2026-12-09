@@ -458,7 +458,7 @@ def pairing_target(host: str = "", port: int = 0, tls: bool = False) -> Dict[str
 
 def _print_qr(link: str) -> bool:
     try:
-        import qrcode  # optional extra ([messaging]/[feishu]/…)
+        import qrcode  # optional extra ([messaging])
     except Exception:
         return False
     try:

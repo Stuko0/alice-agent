@@ -29,14 +29,8 @@ Bots need both a model provider and tool backends (TTS, web). Configure the mode
 | Home Assistant | — | — | — | — | — | — | — |
 | Mattermost | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | Matrix | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| DingTalk | — | ✅ | ✅ | — | ✅ | — | ✅ |
-| Feishu/Lark | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| WeCom | ✅ | ✅ | ✅ | — | — | — | — |
-| WeCom Callback | — | — | — | — | — | — | — |
-| Weixin | ✅ | ✅ | ✅ | — | — | ✅ | ✅ |
 | BlueBubbles | — | ✅ | ✅ | — | ✅ | ✅ | — |
 | QQ | ✅ | ✅ | ✅ | — | — | ✅ | — |
-| Yuanbao | ✅ | ✅ | ✅ | — | — | ✅ | ✅ |
 | Microsoft Teams | — | ✅ | — | ✅ | — | ✅ | — |
 | LINE | — | ✅ | ✅ | — | — | ✅ | — |
 | ntfy | — | — | — | — | — | — | — |
@@ -515,14 +509,7 @@ Each platform has its own toolset:
 | Home Assistant | `alice-homeassistant` | Full tools + HA device control (ha_list_entities, ha_get_state, ha_call_service, ha_list_services) |
 | Mattermost | `alice-mattermost` | Full tools including terminal |
 | Matrix | `alice-matrix` | Full tools including terminal |
-| DingTalk | `alice-dingtalk` | Full tools including terminal |
-| Feishu/Lark | `alice-feishu` | Full tools including terminal |
-| WeCom | `alice-wecom` | Full tools including terminal |
-| WeCom Callback | `alice-wecom-callback` | Full tools including terminal |
-| Weixin | `alice-weixin` | Full tools including terminal |
 | BlueBubbles | `alice-bluebubbles` | Full tools including terminal |
-| QQBot | `alice-qqbot` | Full tools including terminal |
-| Yuanbao | `alice-yuanbao` | Full tools including terminal |
 | Microsoft Teams | `alice-teams` | Full tools including terminal |
 | API Server | `alice-api-server` | Full tools (drops `clarify`, `text_to_speech` — programmatic access doesn't have an interactive user) |
 | Webhooks | `alice-webhook` | Full tools including terminal |
@@ -659,14 +646,7 @@ Defaults to `false`. Only platforms whose adapter implements `delete_message` ho
 - [Home Assistant Integration](homeassistant.md)
 - [Mattermost Setup](mattermost.md)
 - [Matrix Setup](matrix.md)
-- [DingTalk Setup](dingtalk.md)
-- [Feishu/Lark Setup](feishu.md)
-- [WeCom Setup](wecom.md)
-- [WeCom Callback Setup](wecom-callback.md)
-- [Weixin Setup (WeChat)](weixin.md)
 - [BlueBubbles Setup (iMessage)](bluebubbles.md)
-- [QQBot Setup](qqbot.md)
-- [Yuanbao Setup](yuanbao.md)
 - [Microsoft Teams Setup](teams.md)
 - [Teams Meetings Pipeline](teams-meetings.md)
 - [Open WebUI + API Server](open-webui.md)

@@ -703,7 +703,7 @@ agent:
 #   - A preset like "alice-cli" or "alice-telegram" (curated tool set)
 #   - A list of individual toolsets to compose your own (see list below)
 #
-# Supported platform keys: cli, telegram, discord, whatsapp, slack, qqbot, teams, google_chat
+# Supported platform keys: cli, telegram, discord, whatsapp, slack, teams, google_chat
 #
 # Examples:
 #
@@ -732,7 +732,6 @@ agent:
 #   slack:         alice-slack          (same as telegram)
 #   signal:        alice-signal         (same as telegram)
 #   homeassistant: alice-homeassistant  (same as telegram)
-#   qqbot:            alice-qqbot            (same as telegram)
 #   teams:            alice-teams            (same as telegram)
 #   google_chat:      alice-google_chat      (same as telegram)
 #
@@ -744,8 +743,6 @@ platform_toolsets:
   slack: [alice-slack]
   signal: [alice-signal]
   homeassistant: [alice-homeassistant]
-  qqbot: [alice-qqbot]
-  yuanbao: [alice-yuanbao]
   teams: [alice-teams]
   google_chat: [alice-google_chat]
 

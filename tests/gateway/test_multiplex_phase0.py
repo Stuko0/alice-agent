@@ -82,7 +82,7 @@ class TestSessionKeyNamespacedWhenOn:
 
     def test_positional_layout_preserved_for_parsers(self):
         """Downstream parsers split on ':' and read parts[2]=platform,
-        parts[3]=chat_type, parts[4]=chat_id (see qqbot adapter
+        parts[3]=chat_type, parts[4]=chat_id (see the adapter docs)
         _parse_gateway_session_key). The profile must occupy parts[1] only."""
         s = _src(platform=Platform.DISCORD, chat_id="g1", chat_type="group", user_id="alice")
         parts = build_session_key(s, profile="coder").split(":")

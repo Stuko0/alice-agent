@@ -176,4 +176,3 @@ Alice 在执行 `alice update` 时也会同步内置技能，但同步清单会�
 
 | 技能 | 描述 | 路径 |
 |-------|-------------|------|
-| [`yuanbao`](/user-guide/skills/bundled/yuanbao/yuanbao-yuanbao) | 元宝（Yuanbao）群组：@提及用户、查询信息/成员。 | `yuanbao` |

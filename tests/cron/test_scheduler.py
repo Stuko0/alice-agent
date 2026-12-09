@@ -159,11 +159,6 @@ class TestResolveDeliveryTarget:
             ("mattermost", "MATTERMOST_HOME_CHANNEL", "team-town-square"),
             ("sms", "SMS_HOME_CHANNEL", "+15557654321"),
             ("email", "EMAIL_HOME_ADDRESS", "home@example.com"),
-            ("dingtalk", "DINGTALK_HOME_CHANNEL", "cidNNN"),
-            ("feishu", "FEISHU_HOME_CHANNEL", "oc_home"),
-            ("wecom", "WECOM_HOME_CHANNEL", "wecom-home"),
-            ("weixin", "WEIXIN_HOME_CHANNEL", "wxid_home"),
-            ("qqbot", "QQ_HOME_CHANNEL", "group-openid-home"),
         ],
     )
     def test_origin_delivery_without_origin_falls_back_to_supported_home_channels(
@@ -179,12 +174,7 @@ class TestResolveDeliveryTarget:
             "MATTERMOST_HOME_CHANNEL",
             "SMS_HOME_CHANNEL",
             "EMAIL_HOME_ADDRESS",
-            "DINGTALK_HOME_CHANNEL",
             "BLUEBUBBLES_HOME_CHANNEL",
-            "FEISHU_HOME_CHANNEL",
-            "WECOM_HOME_CHANNEL",
-            "WEIXIN_HOME_CHANNEL",
-            "QQ_HOME_CHANNEL",
         ):
             monkeypatch.delenv(fallback_env, raising=False)
         monkeypatch.setenv(env_var, chat_id)
@@ -510,9 +500,8 @@ class TestRoutingIntents:
 
         for var in ("TELEGRAM_HOME_CHANNEL", "DISCORD_HOME_CHANNEL", "SLACK_HOME_CHANNEL",
                     "SIGNAL_HOME_CHANNEL", "MATRIX_HOME_ROOM", "MATTERMOST_HOME_CHANNEL",
-                    "SMS_HOME_CHANNEL", "EMAIL_HOME_ADDRESS", "DINGTALK_HOME_CHANNEL",
-                    "FEISHU_HOME_CHANNEL", "WECOM_HOME_CHANNEL", "WEIXIN_HOME_CHANNEL",
-                    "BLUEBUBBLES_HOME_CHANNEL", "QQBOT_HOME_CHANNEL", "QQ_HOME_CHANNEL"):
+                    "SMS_HOME_CHANNEL", "EMAIL_HOME_ADDRESS",
+                    "BLUEBUBBLES_HOME_CHANNEL"):
             monkeypatch.delenv(var, raising=False)
 
         assert _resolve_delivery_targets({"deliver": "all", "origin": None}) == []
@@ -964,7 +953,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1010,7 +999,7 @@ class TestRunJobSessionPersistence:
         job = {"id": "test-job", "name": "test", "prompt": "hello"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1053,7 +1042,7 @@ class TestRunJobSessionPersistence:
         job = {"id": "test-job", "name": "test", "prompt": "hello"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1093,7 +1082,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1130,7 +1119,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1167,7 +1156,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1195,7 +1184,7 @@ class TestRunJobSessionPersistence:
         """Common patches for run_job tests."""
         fake_db = MagicMock()
         return fake_db, [
-            patch("cron.scheduler._alice_home", tmp_path),
+            patch("cron.scheduler._alice_home_webhook", tmp_path),
             patch("cron.scheduler._resolve_origin", return_value=None),
             patch("dotenv.load_dotenv"),
             patch("alice_state.SessionDB", return_value=fake_db),
@@ -1334,7 +1323,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1410,7 +1399,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1449,7 +1438,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1491,7 +1480,7 @@ class TestRunJobSessionPersistence:
         }
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1542,7 +1531,7 @@ class TestRunJobSessionPersistence:
 
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler.get_due_jobs", return_value=[job]), \
              patch("cron.scheduler.advance_next_run"), \
              patch("cron.scheduler.mark_job_run") as mock_mark, \
@@ -1585,7 +1574,7 @@ class TestRunJobSessionPersistence:
                 seen["thread_id"] = get_session_env("ALICE_CRON_AUTO_DELIVER_THREAD_ID") or None
                 return {"final_response": "ok"}
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("alice_state.SessionDB", return_value=fake_db), \
              patch(
                  "alice_cli.runtime_provider.resolve_runtime_provider",
@@ -1651,7 +1640,7 @@ class TestRunJobSessionPersistence:
                 )
                 return {"final_response": "ok"}
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("alice_state.SessionDB", return_value=fake_db), \
              patch(
                  "alice_cli.runtime_provider.resolve_runtime_provider",
@@ -1707,7 +1696,7 @@ class TestRunJobConfigLogging:
         # resolution and MCP discovery, both of which can spawn subprocesses
         # / hit the network and have caused this test to time out on CI
         # (>30s wall clock) under load. See PR #33661 follow-up.
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_cli.runtime_provider.resolve_runtime_provider",
@@ -1741,7 +1730,7 @@ class TestRunJobConfigLogging:
             "prompt": "hello",
         }
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_cli.runtime_provider.resolve_runtime_provider",
@@ -1779,7 +1768,7 @@ class TestRunJobConfigEnvVarExpansion:
         job = {"id": "env-job", "name": "env test", "prompt": "hi"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1812,7 +1801,7 @@ class TestRunJobConfigEnvVarExpansion:
         job = {"id": "prefill-job", "name": "prefill test", "prompt": "hi"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1842,7 +1831,7 @@ class TestRunJobConfigEnvVarExpansion:
         job = {"id": "fb-job", "name": "fallback test", "prompt": "hi"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1871,7 +1860,7 @@ class TestRunJobConfigEnvVarExpansion:
         job = {"id": "unset-job", "name": "unset var test", "prompt": "hi"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1915,7 +1904,7 @@ class TestRunJobModelResolution:
         job = {"id": "null-model-job", "name": "null model", "prompt": "hi", "model": None}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1939,7 +1928,7 @@ class TestRunJobModelResolution:
         job = {"id": "cfg-default-job", "name": "cfg default", "prompt": "hi", "model": None}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1971,7 +1960,7 @@ class TestRunJobModelResolution:
         job = {"id": "null-default-job", "name": "null default", "prompt": "hi", "model": None}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -1994,7 +1983,7 @@ class TestRunJobModelResolution:
         job = {"id": "no-model-job", "name": "no model anywhere", "prompt": "hi", "model": None}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2023,7 +2012,7 @@ class TestRunJobModelResolution:
         job = {"id": "updated-model-job", "name": "updated", "prompt": "hi", "model": "first-model"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2049,7 +2038,7 @@ class TestRunJobModelResolution:
         job = {"id": "string-cfg-job", "name": "string cfg", "prompt": "hi", "model": None}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2079,7 +2068,7 @@ class TestRunJobModelResolution:
         job = {"id": "alias-job", "name": "alias", "prompt": "hi", "model": None}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2103,7 +2092,7 @@ class TestRunJobModelResolution:
         job = {"id": "corrupt-job", "name": "corrupt", "prompt": "hi", "model": "explicit-model"}
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2145,7 +2134,7 @@ class TestRunJobSkillBacked:
             assert "NOTION_API_KEY" in get_all_passthrough()
             return {"final_response": "ok"}
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2204,9 +2193,9 @@ class TestRunJobSkillBacked:
             assert any("google_token.json" in v for v in registered.values())
             return {"final_response": "ok"}
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
-             patch("tools.credential_files._resolve_alice_home", return_value=tmp_path), \
+             patch("tools.credential_files._resolve_alice_home_webhook", return_value=tmp_path), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
              patch(
@@ -2243,7 +2232,7 @@ class TestRunJobSkillBacked:
 
         fake_db = MagicMock()
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \
@@ -2289,7 +2278,7 @@ class TestRunJobSkillBacked:
         def _skill_view(name):
             return json.dumps({"success": True, "content": f"# {name}\nInstructions for {name}."})
 
-        with patch("cron.scheduler._alice_home", tmp_path), \
+        with patch("cron.scheduler._alice_home_webhook", tmp_path), \
              patch("cron.scheduler._resolve_origin", return_value=None), \
              patch("dotenv.load_dotenv"), \
              patch("alice_state.SessionDB", return_value=fake_db), \

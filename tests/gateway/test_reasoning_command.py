@@ -95,7 +95,7 @@ class TestReasoningCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         runner._reasoning_config = {"enabled": True, "effort": "xhigh"}
@@ -115,7 +115,7 @@ class TestReasoningCommand:
         config_path = alice_home / "config.yaml"
         config_path.write_text("agent:\n  reasoning_effort: medium\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         runner._reasoning_config = {"enabled": True, "effort": "medium"}
@@ -134,7 +134,7 @@ class TestReasoningCommand:
         config_path = alice_home / "config.yaml"
         config_path.write_text("agent:\n  reasoning_effort: medium\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         event = _make_event("/reasoning high")
@@ -155,7 +155,7 @@ class TestReasoningCommand:
         config_path = alice_home / "config.yaml"
         config_path.write_text("agent:\n  reasoning_effort: medium\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         event = _make_event("/reasoning low --global")
@@ -176,7 +176,7 @@ class TestReasoningCommand:
         config_path = alice_home / "config.yaml"
         config_path.write_text("agent:\n  reasoning_effort: medium\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         event = _make_event("/reasoning reset")
@@ -195,7 +195,7 @@ class TestReasoningCommand:
         alice_home.mkdir()
         (alice_home / "config.yaml").write_text("agent:\n  reasoning_effort: low\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
 
         runner = _make_runner()
         source = _make_event("/reasoning").source
@@ -209,7 +209,7 @@ class TestReasoningCommand:
         alice_home.mkdir()
         (alice_home / "config.yaml").write_text("agent:\n  reasoning_effort: low\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         monkeypatch.setattr(gateway_run, "_env_path", alice_home / ".env")
         monkeypatch.setattr(gateway_run, "load_dotenv", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -258,7 +258,7 @@ class TestReasoningCommand:
         alice_home.mkdir()
         (alice_home / "config.yaml").write_text("agent:\n  reasoning_effort: low\n", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         monkeypatch.setattr(gateway_run, "_env_path", alice_home / ".env")
         monkeypatch.setattr(gateway_run, "load_dotenv", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -317,7 +317,7 @@ class TestReasoningCommand:
             encoding="utf-8",
         )
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         monkeypatch.setattr(gateway_run, "_env_path", alice_home / ".env")
         monkeypatch.setattr(gateway_run, "load_dotenv", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -369,7 +369,7 @@ class TestReasoningCommand:
         alice_home.mkdir()
         (alice_home / "config.yaml").write_text("", encoding="utf-8")
 
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         monkeypatch.setattr(gateway_run, "_env_path", alice_home / ".env")
         monkeypatch.setattr(gateway_run, "load_dotenv", lambda *args, **kwargs: None)
         monkeypatch.setattr(
@@ -420,7 +420,7 @@ class TestLoadShowReasoningCoercion:
         alice_home = tmp_path / "alice"
         alice_home.mkdir()
         (alice_home / "config.yaml").write_text(yaml_body, encoding="utf-8")
-        monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+        monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
         return gateway_run.GatewayRunner._load_show_reasoning()
 
     def test_quoted_false_is_false(self, tmp_path, monkeypatch):

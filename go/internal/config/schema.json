@@ -11,7 +11,8 @@
     "max_concurrent_sessions": null,
     "max_live_sessions": 16,
     "agent": {
-      "max_turns": 90,
+      "max_turns": 200,
+      "auto_continue_turns": 2,
       "personalities": {
         "helpful": "You are a helpful, friendly AI assistant.",
         "concise": "You are a concise assistant. Keep responses brief and to the point.",
@@ -136,8 +137,9 @@
     },
     "compression": {
       "enabled": true,
-      "threshold": 0.5,
+      "threshold": 0.75,
       "target_ratio": 0.2,
+      "tool_prune_threshold": 0.0,
       "protect_last_n": 20,
       "hygiene_hard_message_limit": 5000,
       "protect_first_n": 3,
@@ -337,7 +339,6 @@
       "persist_prompts": true,
       "inline_diffs": true,
       "file_mutation_verifier": true,
-      "credits_notices": true,
       "turn_completion_explainer": true,
       "show_cost": false,
       "skin": "default",
@@ -373,15 +374,6 @@
         ]
       },
       "copy_shortcut": "auto",
-      "pet": {
-        "enabled": false,
-        "slug": "",
-        "render_mode": "auto",
-        "scale": 0.33,
-        "unicode_cols": 0
-      }
-    },
-    "dashboard": {
       "theme": "default",
       "show_token_analytics": false,
       "oauth": {
@@ -644,12 +636,6 @@
     },
     "cron": {
       "provider": "",
-      "chronos": {
-        "portal_url": "https://stuko.dev",
-        "callback_url": "",
-        "expected_audience": "",
-        "nas_jwks_url": ""
-      },
       "wrap_response": true,
       "mirror_delivery": false,
       "max_parallel_jobs": null,
@@ -658,10 +644,14 @@
     "code_execution": {
       "mode": "project"
     },
+    "computer_use": {
+      "cua_telemetry": false
+    },
     "tools": {
       "tool_search": {
         "enabled": "auto",
         "threshold_pct": 10,
+        "min_deferrable_tokens": 2000,
         "search_default_limit": 5,
         "max_search_limit": 20
       }
@@ -747,9 +737,6 @@
     "paste_collapse_threshold": 5,
     "paste_collapse_threshold_fallback": 5,
     "paste_collapse_char_threshold": 2000,
-    "computer_use": {
-      "cua_telemetry": false
-    },
     "desktop": {
       "electron_flags": [],
       "disable_gpu": "auto"
@@ -1120,28 +1107,28 @@
     },
     {
       "name": "FIRECRAWL_GATEWAY_URL",
-      "description": "Exact Firecrawl tool-gateway origin override for Nous Subscribers only (optional)",
+      "description": "Exact Firecrawl tool-gateway origin override (optional)",
       "tools": [],
       "advanced": true,
       "category": "tool"
     },
     {
       "name": "TOOL_GATEWAY_DOMAIN",
-      "description": "Shared tool-gateway domain suffix for Nous Subscribers only, used to derive vendor hosts, e.g. nousresearch.com -> firecrawl-gateway.nousresearch.com",
+      "description": "Shared tool-gateway domain suffix used to derive vendor hosts",
       "tools": [],
       "advanced": true,
       "category": "tool"
     },
     {
       "name": "TOOL_GATEWAY_SCHEME",
-      "description": "Shared tool-gateway URL scheme for Nous Subscribers only, used to derive vendor hosts (`https` by default, set `http` for local gateway testing)",
+      "description": "Shared tool-gateway URL scheme used to derive vendor hosts (`https` by default)",
       "tools": [],
       "advanced": true,
       "category": "tool"
     },
     {
       "name": "TOOL_GATEWAY_USER_TOKEN",
-      "description": "Explicit Nous Subscriber access token for tool-gateway requests (optional; otherwise read from the Alice auth store)",
+      "description": "Explicit tool-gateway access token (optional)",
       "tools": [],
       "advanced": true,
       "category": "tool"
@@ -1636,62 +1623,6 @@
       "category": "messaging"
     },
     {
-      "name": "QQ_APP_ID",
-      "description": "QQ Bot App ID from QQ Open Platform (q.qq.com)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQ_CLIENT_SECRET",
-      "description": "QQ Bot Client Secret from QQ Open Platform",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQ_ALLOWED_USERS",
-      "description": "Comma-separated QQ user IDs allowed to use the bot",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQ_GROUP_ALLOWED_USERS",
-      "description": "Comma-separated QQ group IDs allowed to interact with the bot",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQ_ALLOW_ALL_USERS",
-      "description": "Allow all QQ users without an allowlist (true/false)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQBOT_HOME_CHANNEL",
-      "description": "Default QQ channel/group for cron delivery and notifications",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQBOT_HOME_CHANNEL_NAME",
-      "description": "Display name for the QQ home channel",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "QQ_SANDBOX",
-      "description": "Enable QQ sandbox mode for development testing (true/false)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
       "name": "IRC_SERVER",
       "description": "IRC server hostname (e.g. irc.libera.chat)",
       "tools": [],
@@ -1888,48 +1819,6 @@
       "category": "provider"
     },
     {
-      "name": "DINGTALK_CLIENT_ID",
-      "description": "DingTalk app key (Client ID)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "DINGTALK_CLIENT_SECRET",
-      "description": "DingTalk app secret (Client Secret)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "DINGTALK_WEBHOOK_URL",
-      "description": "Static robot webhook URL for cross-platform / cron delivery",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "DINGTALK_ALLOWED_USERS",
-      "description": "Comma-separated staff/sender IDs allowed to talk to the bot (* = any)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "DINGTALK_HOME_CHANNEL",
-      "description": "Default conversation ID for cron / notification delivery",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "DINGTALK_HOME_CHANNEL_NAME",
-      "description": "Display name for the DingTalk home channel",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
       "name": "DISCORD_ALLOW_ALL_USERS",
       "description": "Allow any Discord user to trigger the bot (dev only)",
       "tools": [],
@@ -1995,55 +1884,6 @@
     {
       "name": "EMAIL_HOME_ADDRESS",
       "description": "Default address for cron / notification delivery",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_APP_ID",
-      "description": "Feishu/Lark app ID",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_APP_SECRET",
-      "description": "Feishu/Lark app secret",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_DOMAIN",
-      "description": "Domain: 'feishu' (China) or 'lark' (International)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_ALLOWED_USERS",
-      "description": "Comma-separated Feishu user IDs allowed to talk to the bot",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_ALLOW_ALL_USERS",
-      "description": "Allow any Feishu user to trigger the bot (dev only)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_HOME_CHANNEL",
-      "description": "Default chat ID for cron / notification delivery",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "FEISHU_HOME_CHANNEL_NAME",
-      "description": "Display name for the Feishu home channel",
       "tools": [],
       "advanced": false,
       "category": "messaging"
@@ -2637,76 +2477,6 @@
       "category": "messaging"
     },
     {
-      "name": "WECOM_BOT_ID",
-      "description": "WeCom Smart Robot bot ID",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_SECRET",
-      "description": "WeCom Smart Robot secret",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_WEBSOCKET_URL",
-      "description": "WeCom Smart Robot WebSocket URL",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_HOME_CHANNEL",
-      "description": "Default chat ID for cron / notification delivery",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_ALLOWED_USERS",
-      "description": "Comma-separated WeCom user IDs allowed to talk to the bot",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_CALLBACK_CORP_ID",
-      "description": "WeCom callback-mode corp ID (self-built apps)",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_CALLBACK_CORP_SECRET",
-      "description": "WeCom callback-mode corp secret",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_CALLBACK_AGENT_ID",
-      "description": "WeCom callback-mode agent ID",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_CALLBACK_TOKEN",
-      "description": "WeCom callback verification token",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
-      "name": "WECOM_CALLBACK_ENCODING_AES_KEY",
-      "description": "WeCom callback EncodingAESKey for message crypto",
-      "tools": [],
-      "advanced": false,
-      "category": "messaging"
-    },
-    {
       "name": "WHATSAPP_ENABLED",
       "description": "Enable the WhatsApp adapter (requires the Node.js bridge running)",
       "tools": [],
@@ -2756,18 +2526,8 @@
     "BLUEBUBBLES_HOME_CHANNEL_NAME",
     "BLUEBUBBLES_PASSWORD",
     "BLUEBUBBLES_SERVER_URL",
-    "DINGTALK_CLIENT_ID",
-    "DINGTALK_CLIENT_SECRET",
-    "DINGTALK_HOME_CHANNEL",
-    "DINGTALK_HOME_CHANNEL_NAME",
     "DISCORD_HOME_CHANNEL",
     "DISCORD_HOME_CHANNEL_NAME",
-    "FEISHU_APP_ID",
-    "FEISHU_APP_SECRET",
-    "FEISHU_ENCRYPT_KEY",
-    "FEISHU_HOME_CHANNEL",
-    "FEISHU_HOME_CHANNEL_NAME",
-    "FEISHU_VERIFICATION_TOKEN",
     "IRC_CHANNEL",
     "IRC_NICKNAME",
     "IRC_NICKSERV_PASSWORD",
@@ -2792,19 +2552,6 @@
     "MATTERMOST_REPLY_MODE",
     "OPENAI_API_KEY",
     "OPENAI_BASE_URL",
-    "QQBOT_HOME_CHANNEL",
-    "QQBOT_HOME_CHANNEL_NAME",
-    "QQ_ALLOWED_USERS",
-    "QQ_ALLOW_ALL_USERS",
-    "QQ_APP_ID",
-    "QQ_CLIENT_SECRET",
-    "QQ_GROUP_ALLOWED_USERS",
-    "QQ_HOME_CHANNEL",
-    "QQ_HOME_CHANNEL_NAME",
-    "QQ_MARKDOWN_SUPPORT",
-    "QQ_STT_API_KEY",
-    "QQ_STT_BASE_URL",
-    "QQ_STT_MODEL",
     "SIGNAL_ACCOUNT",
     "SIGNAL_ALLOWED_USERS",
     "SIGNAL_GROUP_ALLOWED_USERS",
@@ -2820,31 +2567,7 @@
     "TERMINAL_ENV",
     "TERMINAL_SSH_KEY",
     "TERMINAL_SSH_PORT",
-    "WECOM_BOT_ID",
-    "WECOM_CALLBACK_AGENT_ID",
-    "WECOM_CALLBACK_CORP_ID",
-    "WECOM_CALLBACK_CORP_SECRET",
-    "WECOM_CALLBACK_ENCODING_AES_KEY",
-    "WECOM_CALLBACK_HOST",
-    "WECOM_CALLBACK_PORT",
-    "WECOM_CALLBACK_TOKEN",
-    "WECOM_HOME_CHANNEL",
-    "WECOM_HOME_CHANNEL_NAME",
-    "WECOM_SECRET",
-    "WEIXIN_ACCOUNT_ID",
-    "WEIXIN_ALLOWED_USERS",
-    "WEIXIN_ALLOW_ALL_USERS",
-    "WEIXIN_BASE_URL",
-    "WEIXIN_CDN_BASE_URL",
-    "WEIXIN_DM_POLICY",
-    "WEIXIN_GROUP_ALLOWED_USERS",
-    "WEIXIN_GROUP_POLICY",
-    "WEIXIN_HOME_CHANNEL",
-    "WEIXIN_HOME_CHANNEL_NAME",
-    "WEIXIN_TOKEN",
     "WHATSAPP_ENABLED",
-    "WHATSAPP_MODE",
-    "YUANBAO_HOME_CHANNEL",
-    "YUANBAO_HOME_CHANNEL_NAME"
+    "WHATSAPP_MODE"
   ]
 }

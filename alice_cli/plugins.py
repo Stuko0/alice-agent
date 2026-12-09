@@ -1388,7 +1388,7 @@ class PluginManager:
                 continue
 
             # Bundled platform plugins (gateway adapters: telegram, discord,
-            # feishu, teams, ...) are registered LAZILY. Their modules import
+            # local plugin platforms (teams, irc, ...) are registered LAZILY. Their modules import
             # heavy, platform-specific SDKs at module level (lark_oapi,
             # microsoft_teams, discord.py, slack_bolt, ...), so eagerly loading
             # all ~20 of them added several seconds to every `alice`
@@ -1641,7 +1641,7 @@ class PluginManager:
     # -----------------------------------------------------------------------
 
     def _platform_name_from_manifest(self, manifest: PluginManifest) -> str:
-        """Derive the gateway platform name (e.g. ``feishu``) for a platform plugin.
+        """Derive the gateway platform name (e.g. ``irc``) for a platform plugin.
 
         The platform name registered via ``register_platform(name=...)`` lives
         inside the adapter module (which we are explicitly trying NOT to import

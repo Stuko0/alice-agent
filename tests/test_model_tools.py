@@ -463,25 +463,25 @@ class TestDisabledToolsetsPlatformBundle:
     must not remove core tools from other enabled toolsets."""
 
     def test_disabling_platform_bundle_preserves_core_tools(self):
-        """Disabling alice-yuanbao should not strip core tools from alice-telegram."""
+        """Disabling alice-discord should not strip core tools from alice-telegram."""
         from model_tools import get_tool_definitions
 
         tools_telegram = get_tool_definitions(
             enabled_toolsets=["alice-telegram"],
             quiet_mode=True,
         )
-        tools_telegram_no_yuanbao = get_tool_definitions(
+        tools_telegram_no_discord = get_tool_definitions(
             enabled_toolsets=["alice-telegram"],
-            disabled_toolsets=["alice-yuanbao"],
+            disabled_toolsets=["alice-discord"],
             quiet_mode=True,
         )
         names_telegram = {t["function"]["name"] for t in tools_telegram}
-        names_no_yuanbao = {t["function"]["name"] for t in tools_telegram_no_yuanbao}
+        names_no_discord = {t["function"]["name"] for t in tools_telegram_no_discord}
 
         # Disabling a *different* platform bundle must not remove any tools
-        assert names_telegram == names_no_yuanbao, (
-            f"Tools lost after disabling alice-yuanbao: "
-            f"{names_telegram - names_no_yuanbao}"
+        assert names_telegram == names_no_discord, (
+            f"Tools lost after disabling alice-discord: "
+            f"{names_telegram - names_no_discord}"
         )
 
     def test_disabling_platform_bundle_removes_own_tools(self):
@@ -526,9 +526,9 @@ class TestDisabledToolsetsPlatformBundle:
         from the resolved delta but keeps core tools — via bundle_non_core_tools."""
         from toolsets import bundle_non_core_tools, _ALICE_CORE_TOOLS
 
-        delta = bundle_non_core_tools("alice-yuanbao")
+        delta = bundle_non_core_tools("alice-discord")
         # The delta is the bundle's platform-specific tools, NOT core.
-        assert "yb_send_dm" in delta
+        assert "discord" in delta
         assert not (delta & set(_ALICE_CORE_TOOLS)), "core tools must not be in the removal delta"
 
     def test_bundle_non_core_tools_unknown_falls_back(self):

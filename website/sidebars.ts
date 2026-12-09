@@ -321,15 +321,6 @@ const sidebars: SidebarsConfig = {
                     'user-guide/skills/bundled/software-development/software-development-test-driven-development',
                   ],
                 },
-                {
-                  type: 'category',
-                  label: 'yuanbao',
-                  key: 'skills-bundled-yuanbao',
-                  collapsed: true,
-                  items: [
-                    'user-guide/skills/bundled/yuanbao/yuanbao-yuanbao',
-                  ],
-                },
               ],
             },
             {
@@ -622,19 +613,6 @@ const sidebars: SidebarsConfig = {
             'user-guide/messaging/teams',
             'user-guide/messaging/teams-meetings',
             'user-guide/messaging/msgraph-webhook',
-          ],
-        },
-        {
-          type: 'category',
-          label: 'Chinese platforms',
-          items: [
-            'user-guide/messaging/dingtalk',
-            'user-guide/messaging/feishu',
-            'user-guide/messaging/wecom',
-            'user-guide/messaging/wecom-callback',
-            'user-guide/messaging/weixin',
-            'user-guide/messaging/qqbot',
-            'user-guide/messaging/yuanbao',
           ],
         },
         {

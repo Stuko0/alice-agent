@@ -92,7 +92,7 @@ def _setup_isolated_home(tmp_path, monkeypatch, model_yaml_value):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
     # The picker-setup path calls list_picker_providers, which otherwise hits
     # the network (OpenRouter model catalog). Stub it to a minimal list — these

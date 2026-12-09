@@ -66,7 +66,7 @@ def _setup_isolated_home(tmp_path, monkeypatch, model_yaml_value):
         encoding="utf-8",
     )
 
-    monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
     monkeypatch.setattr(
         "alice_cli.model_switch.switch_model",
@@ -117,7 +117,7 @@ async def test_model_global_persists_when_config_has_missing_model(tmp_path, mon
     cfg_path = alice_home / "config.yaml"
     cfg_path.write_text(yaml.safe_dump({"providers": {}}), encoding="utf-8")
 
-    monkeypatch.setattr(gateway_run, "_alice_home", alice_home)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", alice_home)
     monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
     monkeypatch.setattr(
         "alice_cli.model_switch.switch_model",

@@ -25,14 +25,8 @@ description: "通过 Telegram、Discord、Slack、WhatsApp、Signal、SMS、Emai
 | Home Assistant | — | — | — | — | — | — | — |
 | Mattermost | ✅ | ✅ | ✅ | ✅ | — | ✅ | ✅ |
 | Matrix | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| DingTalk | — | ✅ | ✅ | — | ✅ | — | ✅ |
-| Feishu/Lark | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| WeCom | ✅ | ✅ | ✅ | — | — | — | — |
-| WeCom Callback | — | — | — | — | — | — | — |
-| Weixin | ✅ | ✅ | ✅ | — | — | ✅ | ✅ |
 | BlueBubbles | — | ✅ | ✅ | — | ✅ | ✅ | — |
 | QQ | ✅ | ✅ | ✅ | — | — | ✅ | — |
-| Yuanbao | ✅ | ✅ | ✅ | — | — | ✅ | ✅ |
 | Microsoft Teams | — | ✅ | — | ✅ | — | ✅ | — |
 | LINE | — | ✅ | ✅ | — | — | ✅ | — |
 | ntfy | — | — | — | — | — | — | — |
@@ -432,14 +426,7 @@ launchd plist 是静态的——如果你在配置网关后安装了新工具（
 | Home Assistant | `alice-homeassistant` | 完整工具 + HA 设备控制（ha_list_entities、ha_get_state、ha_call_service、ha_list_services） |
 | Mattermost | `alice-mattermost` | 完整工具，包括终端 |
 | Matrix | `alice-matrix` | 完整工具，包括终端 |
-| DingTalk | `alice-dingtalk` | 完整工具，包括终端 |
-| Feishu/Lark | `alice-feishu` | 完整工具，包括终端 |
-| WeCom | `alice-wecom` | 完整工具，包括终端 |
-| WeCom Callback | `alice-wecom-callback` | 完整工具，包括终端 |
-| Weixin | `alice-weixin` | 完整工具，包括终端 |
 | BlueBubbles | `alice-bluebubbles` | 完整工具，包括终端 |
-| QQBot | `alice-qqbot` | 完整工具，包括终端 |
-| Yuanbao | `alice-yuanbao` | 完整工具，包括终端 |
 | Microsoft Teams | `alice-teams` | 完整工具，包括终端 |
 | API Server | `alice-api-server` | 完整工具（去除 `clarify`、`send_message`、`text_to_speech`——程序化访问没有交互用户） |
 | Webhooks | `alice-webhook` | 完整工具，包括终端 |
@@ -550,14 +537,7 @@ display:
 - [Home Assistant 集成](homeassistant.md)
 - [Mattermost 配置](mattermost.md)
 - [Matrix 配置](matrix.md)
-- [DingTalk 配置](dingtalk.md)
-- [Feishu/Lark 配置](feishu.md)
-- [WeCom 配置](wecom.md)
-- [WeCom Callback 配置](wecom-callback.md)
-- [Weixin 配置（微信）](weixin.md)
 - [BlueBubbles 配置（iMessage）](bluebubbles.md)
-- [QQBot 配置](qqbot.md)
-- [Yuanbao 配置](yuanbao.md)
 - [Microsoft Teams 配置](teams.md)
 - [Teams 会议流水线](teams-meetings.md)
 - [Open WebUI + API Server](open-webui.md)
