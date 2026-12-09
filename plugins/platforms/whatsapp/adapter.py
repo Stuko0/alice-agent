@@ -405,6 +405,33 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             get_alice_dir("platforms/whatsapp/session", "whatsapp/session")
         ))
         self._reply_prefix: Optional[str] = config.extra.get("reply_prefix")
+        # Behavioral settings: config.yaml is the source of truth, env vars
+        # remain accepted for back-compat and for deployments that predate the
+        # config keys.  Before this, `mode` and the agent group existed only in
+        # .env, so the wizard could not set them and a group rename silently
+        # broke routing.
+        self._bridge_mode = str(
+            config.extra.get("mode") or os.getenv("WHATSAPP_MODE") or "self-chat"
+        ).strip().lower()
+        if self._bridge_mode not in {"self-chat", "bot"}:
+            self._bridge_mode = "self-chat"
+        self._agent_group = str(
+            config.extra.get("agent_group") or os.getenv("WHATSAPP_AGENT_GROUP") or ""
+        ).strip() or None
+        self._agent_group_jid = str(
+            config.extra.get("agent_group_jid")
+            or os.getenv("WHATSAPP_AGENT_GROUP_JID")
+            or ""
+        ).strip() or None
+        self._bridge_debug = config.extra.get("debug")
+        self._last_health: Dict[str, Any] = {}
+        self._health_task: Optional[asyncio.Task] = None
+        self._whatsapp_stats: Dict[str, Any] = {
+            "pulled": 0,
+            "accepted": 0,
+            "dropped": 0,
+            "drops": {},
+        }
         self._dm_policy = str(config.extra.get("dm_policy") or os.getenv("WHATSAPP_DM_POLICY", "open")).strip().lower()
         self._allow_from = self._coerce_allow_list(config.extra.get("allow_from") or config.extra.get("allowFrom"))
         self._group_policy = str(config.extra.get("group_policy") or os.getenv("WHATSAPP_GROUP_POLICY", "open")).strip().lower()
@@ -591,10 +618,11 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
                                 disk_hash = _file_content_hash(bridge_path)
                                 if running_hash and disk_hash and running_hash == disk_hash:
                                     print(f"[{self.name}] Using existing bridge (status: {bridge_status})")
+                                    self._last_health = data
                                     self._mark_connected()
                                     self._bridge_process = None  # Not managed by us
                                     self._http_session = aiohttp.ClientSession()
-                                    self._poll_task = asyncio.create_task(self._poll_messages())
+                                    self._ensure_background_tasks()
                                     return True
                                 print(
                                     f"[{self.name}] Running bridge is stale "
@@ -613,7 +641,10 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             # Start the bridge process in its own process group.
             # Route output to a log file so QR codes, errors, and reconnection
             # messages are preserved for troubleshooting.
-            whatsapp_mode = os.getenv("WHATSAPP_MODE", "self-chat")
+            whatsapp_mode = (
+                getattr(self, "_bridge_mode", None)
+                or os.getenv("WHATSAPP_MODE", "self-chat")
+            )
             self._bridge_log = self._session_path.parent / "bridge.log"
             bridge_log_fh = open(self._bridge_log, "a", encoding="utf-8")
             self._bridge_log_fh = bridge_log_fh
@@ -623,8 +654,21 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             # can use it without the user needing to set a separate env var.
             # with_alice_node_path() copies os.environ when called with no arg.
             bridge_env = with_alice_node_path()
+            bridge_env["WHATSAPP_MODE"] = whatsapp_mode
             if self._reply_prefix is not None:
                 bridge_env["WHATSAPP_REPLY_PREFIX"] = self._reply_prefix
+            _agent_group = getattr(self, "_agent_group", None)
+            if _agent_group:
+                bridge_env["WHATSAPP_AGENT_GROUP"] = _agent_group
+            _agent_group_jid = getattr(self, "_agent_group_jid", None)
+            if _agent_group_jid:
+                bridge_env["WHATSAPP_AGENT_GROUP_JID"] = _agent_group_jid
+            _bridge_debug = getattr(self, "_bridge_debug", None)
+            if _bridge_debug is not None:
+                bridge_env["WHATSAPP_DEBUG"] = (
+                    "true" if str(_bridge_debug).lower() in {"1", "true", "yes", "on"}
+                    else "false"
+                )
             # Pass the profile-aware cache directories so the bridge writes
             # media where the Python side reads it.  Without these the bridge
             # hardcodes ~/.alice/{image,audio,document}_cache, which diverges
@@ -720,9 +764,11 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             
             # Create a persistent HTTP session for all bridge communication
             self._http_session = aiohttp.ClientSession()
+            if data:
+                self._last_health = data
 
-            # Start message polling task
-            self._poll_task = asyncio.create_task(self._poll_messages())
+            # Start message polling + bridge health tasks
+            self._ensure_background_tasks()
             
             self._mark_connected()
             print(f"[{self.name}] Bridge started on port {self._bridge_port}")
@@ -745,6 +791,96 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
             except Exception:
                 pass
             self._bridge_log_fh = None
+
+    # ------------------------------------------------------------------ health
+    @property
+    def is_connected(self) -> bool:
+        """Real connection health, not just "the adapter was started".
+
+        The base class returns ``self._running``, which stays true after the
+        process dies, the poll task crashes, or the bridge loses WhatsApp.
+        The gateway displayed "✓ whatsapp connected" the whole time inbound
+        was dead because of that.  A dead poll task or an explicit bridge
+        ``disconnected`` is now a hard False.
+        """
+        if not getattr(self, "_running", False):
+            return False
+        task = getattr(self, "_poll_task", None)
+        if task is None or task.done():
+            return False
+        status = (getattr(self, "_last_health", None) or {}).get("status")
+        return status in (None, "connected")
+
+    def _ensure_background_tasks(self) -> None:
+        """Start (or restart) the poll and health tasks if they are not alive."""
+        if getattr(self, "_shutting_down", False):
+            return
+        poll_task = getattr(self, "_poll_task", None)
+        if poll_task is None or poll_task.done():
+            if poll_task is not None:
+                logger.warning("[%s] Poll task was dead; restarting", self.name)
+            self._poll_task = asyncio.create_task(self._poll_messages())
+        health_task = getattr(self, "_health_task", None)
+        if health_task is None or health_task.done():
+            self._health_task = asyncio.create_task(self._health_monitor())
+
+    async def _health_monitor(self) -> None:
+        """Poll the bridge /health so a silent inbound death is visible.
+
+        Runs every 30s.  It surfaces: bridge status, queue growth, reconnect
+        count and the per-reason drop counters.  When the bridge is healthy
+        but the poll task died, it restarts the poll task.  When the bridge
+        reports ``disconnected`` the adapter stops claiming to be connected,
+        and the gateway's normal reconnect loop can take over.
+        """
+        import aiohttp
+
+        while self._running and not self._shutting_down:
+            await asyncio.sleep(30)
+            if not self._http_session or self._http_session.closed:
+                break
+            try:
+                async with self._http_session.get(
+                    f"http://127.0.0.1:{self._bridge_port}/health",
+                    timeout=aiohttp.ClientTimeout(total=5),
+                ) as resp:
+                    if resp.status != 200:
+                        logger.warning(
+                            "[%s] Bridge health HTTP %s", self.name, resp.status
+                        )
+                        continue
+                    data = await resp.json()
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                logger.warning("[%s] Bridge health check failed: %s", self.name, exc)
+                continue
+
+            self._last_health = data if isinstance(data, dict) else {}
+            stats = (data or {}).get("stats") or {}
+            queue_len = int((data or {}).get("queueLength") or 0)
+            received = int(stats.get("received") or 0)
+            delivered = int(stats.get("delivered") or 0)
+            if (data or {}).get("status") != "connected":
+                logger.warning(
+                    "[%s] Bridge reports status=%s (queue=%d, reconnects=%s) — "
+                    "inbound is paused until it reconnects",
+                    self.name,
+                    (data or {}).get("status"),
+                    queue_len,
+                    stats.get("reconnects"),
+                )
+            if queue_len > 0 and received > delivered:
+                logger.warning(
+                    "[%s] Bridge queue is not being drained (queue=%d, "
+                    "received=%d, delivered=%d) — restarting poll task",
+                    self.name, queue_len, received, delivered,
+                )
+                self._ensure_background_tasks()
+            if (data or {}).get("status") == "connected":
+                task = getattr(self, "_poll_task", None)
+                if task is None or task.done():
+                    self._ensure_background_tasks()
 
     async def _check_managed_bridge_exit(self) -> Optional[str]:
         """Return a fatal error message if the managed bridge child exited."""
@@ -808,14 +944,16 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
         except OSError:
             pass
 
-        # Cancel the poll task explicitly
-        if self._poll_task and not self._poll_task.done():
-            self._poll_task.cancel()
-            try:
-                await self._poll_task
-            except (asyncio.CancelledError, Exception):
-                pass
-        self._poll_task = None
+        # Cancel the poll and health tasks explicitly
+        for attr in ("_poll_task", "_health_task"):
+            task = getattr(self, attr, None)
+            if task and not task.done():
+                task.cancel()
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
+            setattr(self, attr, None)
 
         # Close the persistent HTTP session
         if self._http_session and not self._http_session.closed:
@@ -1113,13 +1251,23 @@ class WhatsAppAdapter(WhatsAppBehaviorMixin, BasePlatformAdapter):
                 ) as resp:
                     if resp.status == 200:
                         messages = await resp.json()
+                        _stats = getattr(self, "_whatsapp_stats", None)
+                        if isinstance(_stats, dict):
+                            _stats["pulled"] = int(_stats.get("pulled") or 0) + len(messages)
                         for msg_data in messages:
                             event = await self._build_message_event(msg_data)
                             if event:
+                                if isinstance(_stats, dict):
+                                    _stats["accepted"] = int(_stats.get("accepted") or 0) + 1
                                 if event.message_type == MessageType.TEXT:
                                     self._enqueue_text_event(event)
                                 else:
                                     await self.handle_message(event)
+                    else:
+                        logger.warning(
+                            "[%s] Bridge /messages returned HTTP %s",
+                            self.name, resp.status,
+                        )
             except asyncio.CancelledError:
                 break
             except Exception as e:
@@ -1529,6 +1677,21 @@ def _apply_yaml_config(yaml_cfg: dict, whatsapp_cfg: dict) -> dict | None:
     take precedence over YAML. Returns None — everything flows through env.
     """
     import json as _json
+    # Behavioral settings that used to live only in .env.  Keeping them here
+    # means `config.yaml` is enough to pin the bridge mode and the agent group,
+    # and the adapter can also read them from ``config.extra``.
+    for cfg_key, env_key in (
+        ("mode", "WHATSAPP_MODE"),
+        ("agent_group", "WHATSAPP_AGENT_GROUP"),
+        ("agent_group_jid", "WHATSAPP_AGENT_GROUP_JID"),
+        ("debug", "WHATSAPP_DEBUG"),
+        ("reply_prefix", "WHATSAPP_REPLY_PREFIX"),
+    ):
+        if cfg_key in whatsapp_cfg and not os.getenv(env_key):
+            value = whatsapp_cfg[cfg_key]
+            if cfg_key == "debug":
+                value = "true" if str(value).lower() in {"1", "true", "yes", "on"} else "false"
+            os.environ[env_key] = str(value)
     if "require_mention" in whatsapp_cfg and not os.getenv("WHATSAPP_REQUIRE_MENTION"):
         os.environ["WHATSAPP_REQUIRE_MENTION"] = str(whatsapp_cfg["require_mention"]).lower()
     if "mention_patterns" in whatsapp_cfg and not os.getenv("WHATSAPP_MENTION_PATTERNS"):

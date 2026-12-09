@@ -1061,6 +1061,12 @@ def init_agent(
 
     # Show tool configuration and store valid tool names for validation
     agent.valid_tool_names = set()
+    try:
+        from model_tools import get_last_deferred_tool_names
+
+        agent.deferred_tool_names = set(get_last_deferred_tool_names())
+    except Exception:
+        agent.deferred_tool_names = set()
     if agent.tools:
         agent.valid_tool_names = {tool["function"]["name"] for tool in agent.tools}
         tool_names = sorted(agent.valid_tool_names)
@@ -1423,6 +1429,12 @@ def init_agent(
         pass
     compression_enabled = str(_compression_cfg.get("enabled", True)).lower() in {"true", "1", "yes"}
     compression_target_ratio = float(_compression_cfg.get("target_ratio", 0.20))
+    try:
+        compression_tool_prune_threshold = float(
+            _compression_cfg.get("tool_prune_threshold", 0.0)
+        )
+    except (TypeError, ValueError):
+        compression_tool_prune_threshold = 0.0
     compression_protect_last = int(_compression_cfg.get("protect_last_n", 20))
     # protect_first_n is the number of non-system messages to protect at
     # the head, in addition to the system prompt (which is always
@@ -1683,6 +1695,7 @@ def init_agent(
             api_mode=agent.api_mode,
             abort_on_summary_failure=compression_abort_on_summary_failure,
             max_tokens=agent.max_tokens,
+            tool_prune_threshold=compression_tool_prune_threshold,
         )
     _bind_session_state = getattr(agent.context_compressor, "bind_session_state", None)
     if callable(_bind_session_state):

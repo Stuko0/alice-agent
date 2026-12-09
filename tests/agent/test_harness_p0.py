@@ -112,15 +112,16 @@ class TestCoreSurface:
         tools = set(resolve_toolset("coding"))
 
         assert {"terminal", "patch", "execute_code", "browser_navigate"} <= tools
-        # Present, but not paid for on every call.
-        assert is_deferrable_tool_name("browser_navigate") is True
+        # browser_navigate is always visible by design, so the coding posture
+        # keeps the capability without a tool_search round-trip.
+        assert is_deferrable_tool_name("browser_navigate") is False
 
 
 class TestDeferral:
     def test_platform_specific_tools_are_not_universal(self):
-        # Feishu/discord tools ship in their own toolsets; the platform
-        # bundles must not absorb them (they leaked in an earlier revision).
-        for name in ("feishu_doc_read", "discord_admin", "yb_send_dm"):
+        # Discord tools ship in their own toolset; the platform bundles must
+        # not absorb them (they leaked in an earlier revision).
+        for name in ("discord", "discord_admin"):
             assert name not in _ALICE_ALL_TOOLS, name
 
     def test_opt_in_tools_are_deferrable_and_core_is_not(self):
@@ -130,8 +131,8 @@ class TestDeferral:
 
         from tools.tool_search import is_deferrable_tool_name
 
-        assert is_deferrable_tool_name("browser_navigate") is True
-        assert is_deferrable_tool_name("feishu_doc_read") is True
+        assert is_deferrable_tool_name("discord") is True
+        assert is_deferrable_tool_name("discord_admin") is True
         assert is_deferrable_tool_name("read_file") is False
         assert is_deferrable_tool_name("terminal") is False
 
@@ -147,7 +148,7 @@ class TestDeferral:
         assert is_deferrable_tool_name("kanban_show") is False
         assert is_deferrable_tool_name("kanban_complete") is False
         # A normal opt-in tool is still deferrable.
-        assert is_deferrable_tool_name("browser_navigate") is True
+        assert is_deferrable_tool_name("discord") is True
 
     def test_absolute_floor_activates_on_large_windows(self):
         from tools.tool_search import ToolSearchConfig, should_activate
@@ -190,8 +191,10 @@ class TestAssembledSchema:
 
         # The bridge replaces the opt-in catalogue.
         assert {"tool_search", "tool_describe", "tool_call"} <= names
-        assert "browser_navigate" not in names
-        assert "feishu_doc_read" not in names
+        # browser_navigate is always visible by design; opt-in plugin tools
+        # stay behind tool_search.
+        assert "browser_navigate" in names
+        assert "discord_admin" not in names
         # The essentials stay directly callable.
         assert {"terminal", "read_file", "patch", "execute_code"} <= names
         # And the prompt is materially smaller than the 34-tool / ~14k baseline.
@@ -213,8 +216,9 @@ class TestAssembledSchema:
         capsys.readouterr()
 
         assert {"terminal", "patch", "read_file", "execute_code", "todo"} <= names
-        # Browser exists in the coding toolset, but its schema is deferred.
-        assert "browser_navigate" not in names
+        # Browser is always visible so "open this page" works without a
+        # tool_search round-trip; the rest of the catalogue stays thin.
+        assert "browser_navigate" in names
         assert len(names) <= 22, len(names)
 
 

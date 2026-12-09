@@ -276,6 +276,16 @@ def _clear_tool_defs_cache() -> None:
     _tool_defs_cache.clear()
 
 
+# Tool names hidden behind tool_search by the most recent assembly. The agent
+# stores this so the system prompt can announce deferred capabilities (e.g.
+# computer_use) without paying their schema tokens on every call.
+_LAST_DEFERRED_TOOL_NAMES: frozenset[str] = frozenset()
+
+
+def get_last_deferred_tool_names() -> frozenset[str]:
+    return _LAST_DEFERRED_TOOL_NAMES
+
+
 def get_tool_definitions(
     enabled_toolsets: Optional[List[str]] = None,
     disabled_toolsets: Optional[List[str]] = None,
@@ -569,6 +579,8 @@ def _compute_tool_definitions(
                     f"Threshold ~{assembly.threshold_tokens} tokens."
                 )
             filtered_tools = assembly.tool_defs
+            global _LAST_DEFERRED_TOOL_NAMES
+            _LAST_DEFERRED_TOOL_NAMES = frozenset(assembly.deferred_names)
     except Exception as e:  # pragma: no cover — never break tool loading
         logger.warning("Tool search assembly skipped: %s", e)
 

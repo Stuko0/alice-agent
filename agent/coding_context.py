@@ -108,17 +108,18 @@ _CODE_SCAN_MAX_ENTRIES = 500
 
 
 def _has_code_files(root: Path) -> bool:
-    """Cheap, bounded check for source files in a repo's top two levels.
+    """Cheap, bounded check for source files in a repo's top three levels.
 
     Lets a git repo of loose scripts (no manifest) still read as a code
-    workspace while a bare notes/writing repo does not. Scans the root and its
-    immediate subdirectories only, capped at ``_CODE_SCAN_MAX_ENTRIES`` stats —
-    a handful of readdirs at session start, not a full walk.
+    workspace while a bare notes/writing repo does not. Nested layouts such as
+    ``app/lib/main.dart`` or ``backend/internal/x.go`` are the norm, so the
+    sweep descends two directories (root + 2) instead of one. It is still
+    capped at ``_CODE_SCAN_MAX_ENTRIES`` stats, not a full walk.
     """
     seen = 0
-    stack = [(root, True)]
+    stack = [(root, 0)]
     while stack:
-        directory, is_root = stack.pop()
+        directory, depth = stack.pop()
         try:
             with os.scandir(directory) as entries:
                 for entry in entries:
@@ -130,12 +131,51 @@ def _has_code_files(root: Path) -> bool:
                         if entry.is_file():
                             if os.path.splitext(name)[1].lower() in _CODE_EXTENSIONS:
                                 return True
-                        elif is_root and entry.is_dir() and name not in _CODE_SCAN_SKIP_DIRS and not name.startswith("."):
-                            stack.append((Path(entry.path), False))
+                        elif (
+                            depth < 2
+                            and entry.is_dir()
+                            and name not in _CODE_SCAN_SKIP_DIRS
+                            and not name.startswith(".")
+                        ):
+                            stack.append((Path(entry.path), depth + 1))
                     except OSError:
                         continue
         except OSError:
             continue
+    return False
+
+
+def _child_has_project_marker(cwd: Path, *, max_children: int = 64) -> bool:
+    """Whether an immediate subdirectory looks like a project root.
+
+    A workspace like ``project/app`` + ``project/backend`` has no manifest at
+    its own root, so ``_marker_root`` (which walks up) misses it and the whole
+    session silently fell back to the general posture. One level down is where
+    monorepos and generated scaffolds put their manifests, so check it.
+    """
+    checked = 0
+    try:
+        entries = list(cwd.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        if checked >= max_children:
+            break
+        try:
+            if not entry.is_dir():
+                continue
+        except OSError:
+            continue
+        name = entry.name
+        if name.startswith(".") or name in _CODE_SCAN_SKIP_DIRS:
+            continue
+        checked += 1
+        for marker in _PROJECT_MARKERS:
+            try:
+                if (entry / marker).exists():
+                    return True
+            except OSError:
+                continue
     return False
 
 # Lockfile → package manager, checked in priority order.
@@ -305,7 +345,6 @@ _NON_CODING_SKILL_CATEGORIES = (
     "apple", "communication", "cooking", "creative", "email", "finance",
     "gaming", "gifs", "health", "media", "music", "note-taking",
     "productivity", "shopping", "smart-home", "social-media", "travel",
-    "yuanbao",
 )
 
 
@@ -447,8 +486,10 @@ def _detect_profile_name(mode: str, platform: str, cwd_str: str) -> str:
         return GENERAL_PROFILE.name
     cwd = Path(cwd_str)
     # A recognized project root (manifest / AGENTS.md / .cursorrules) is a code
-    # workspace on its own — cheap stat checks, no scan.
-    if _marker_root(cwd) is not None:
+    # workspace on its own — cheap stat checks, no scan. A monorepo-style
+    # workspace (project/app + project/backend) has no marker at its own root;
+    # its children do, and that still means "this is a code workspace".
+    if _marker_root(cwd) is not None or _child_has_project_marker(cwd):
         return CODING_PROFILE.name
     git_root = _git_root(cwd)
     if git_root is not None and git_root == _home():

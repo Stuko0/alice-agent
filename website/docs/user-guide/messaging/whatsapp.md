@@ -142,9 +142,55 @@ The gateway starts the WhatsApp bridge automatically using the saved session.
 
 ---
 
+## Agent group (self-chat with a dedicated group)
+
+In `self-chat` mode you can route owner messages through a dedicated WhatsApp
+group instead of the self-chat. This avoids the "message yourself" UI and the
+LID edge cases around the self-chat. Pin both the name and the JID:
+
+```yaml
+whatsapp:
+  mode: self-chat
+  agent_group: Alice Agent
+  agent_group_jid: 120363430579268747@g.us
+  group_policy: allowlist
+  group_allow_from:
+    - 120363430579268747@g.us
+```
+
+The JID is authoritative. WhatsApp can recreate a group with the same subject
+while assigning a new JID; if routing still compares against the old JID,
+every owner message is dropped silently. The bridge resolves the JID from
+config first, falls back to the group name, and rechecks every 10 minutes.
+`agent_group_jid` only authorizes the owner's messages in that group; the
+gateway `group_allow_from` must list the same JID or the message is dropped
+after intake.
+
+## Live status
+
+`alice whatsapp status` reads the bridge `/health` payload and prints the
+connection state, resolved agent group, queue, inbound counters, drop reasons
+and reconnect count. `--json` prints the raw payload. It exits non-zero when
+the bridge is unreachable or disconnected, which makes it usable in scripts.
+
+When inbound stops but the gateway still says "connected", run this first:
+
+```bash
+alice whatsapp status
+```
+
+The `Descartes:` line lists every drop reason (`group_not_agent_group`,
+`dm_not_allowed`, `mention_required`, `self_chat_not_self`, `no_message`,
+`agent_echo`, ...). `Relevantes:` narrows that to drops that could plausibly
+have been addressed to Alice (owner group, self-chat, or a `fromMe` group
+message), so strangers in a busy account do not raise a false alarm. A
+growing `Recibidos` with a flat `entregados` and a non-zero `Relevantes`
+means the bridge received messages that never reached the adapter; the reason
+names the gate.
+
 ## Session Persistence
 
-The Baileys bridge saves its session under `~/.alice/platforms/whatsapp/session`. This means:
+The Baileys bridge saves its session under `~/.alice/whatsapp/session`. This means:
 
 - **Sessions survive restarts** — you don't need to re-scan the QR code every time
 - The session data includes encryption keys and device credentials
@@ -233,7 +279,7 @@ Set `text_batch_delay_seconds: 0` to dispatch each message immediately (disables
 |---------|----------|
 | **QR code not scanning** | Ensure terminal is wide enough (60+ columns). Try a different terminal. Make sure you're scanning from the correct WhatsApp account (bot number, not personal). |
 | **QR code expires** | QR codes refresh every ~20 seconds. If it times out, restart `alice whatsapp`. |
-| **Session not persisting** | Check that `~/.alice/platforms/whatsapp/session` exists and is writable. If containerized, mount it as a persistent volume. |
+| **Session not persisting** | Check that `~/.alice/whatsapp/session` exists and is writable. If containerized, mount it as a persistent volume. |
 | **Logged out unexpectedly** | WhatsApp unlinks devices after long inactivity. Keep the phone on and connected to the network, then re-pair with `alice whatsapp` if needed. |
 | **Bridge crashes or reconnect loops** | Restart the gateway, update Alice, and re-pair if the session was invalidated by a WhatsApp protocol change. |
 | **Bot stops working after WhatsApp update** | Update Alice to get the latest bridge version, then re-pair. |
@@ -259,8 +305,8 @@ whatsapp:
   unauthorized_dm_behavior: ignore
 ```
 
-- The `~/.alice/platforms/whatsapp/session` directory contains full session credentials — protect it like a password
-- Set file permissions: `chmod 700 ~/.alice/platforms/whatsapp/session`
+- The `~/.alice/whatsapp/session` directory contains full session credentials — protect it like a password
+- Set file permissions: `chmod 700 ~/.alice/whatsapp/session`
 - Use a **dedicated phone number** for the bot to isolate risk from your personal account
 - If you suspect compromise, unlink the device from WhatsApp → Settings → Linked Devices
 - Phone numbers in logs are partially redacted, but review your log retention policy

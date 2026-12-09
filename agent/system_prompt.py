@@ -229,9 +229,11 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) 
     # tool_guidance because the content is multi-paragraph. The guidance is
     # rendered for the host platform so Windows/Linux hosts don't see
     # macOS-only wording (Mac, Space, cmd+s).
-    if "computer_use" in agent.valid_tool_names:
+    _cu_deferred = "computer_use" in getattr(agent, "deferred_tool_names", set())
+    if "computer_use" in agent.valid_tool_names or _cu_deferred:
         from agent.prompt_builder import computer_use_guidance
-        stable_parts.append(computer_use_guidance())
+
+        stable_parts.append(computer_use_guidance(deferred=_cu_deferred))
 
     # Tool-use enforcement: tells the model to actually call tools instead
     # of describing intended actions.  Controlled by config.yaml

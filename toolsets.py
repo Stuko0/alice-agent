@@ -176,9 +176,11 @@ TOOLSETS = {
 
     "computer_use": {
         "description": (
-            "Background desktop control via cua-driver (macOS/Windows/Linux) — "
-            "screenshots, mouse, keyboard, scroll, drag. Does NOT steal the "
-            "user's cursor or keyboard focus. Works with any tool-capable model."
+            "Desktop control (macOS cua-driver, Linux AT-SPI/Wayland/KWin, "
+            "Windows UIA/cua-driver) — screenshots, widgets, mouse, keyboard, "
+            "scroll, drag. Element actions prefer the accessibility tree; "
+            "background input is platform-dependent (see the capabilities "
+            "block). Works with any tool-capable model."
         ),
         "tools": ["computer_use"],
         "includes": []
@@ -318,33 +320,6 @@ TOOLSETS = {
         "includes": [],
     },
 
-    "yuanbao": {
-        "description": "Yuanbao platform tools - group info, member queries, DM, stickers",
-        "tools": [
-            "yb_query_group_info",
-            "yb_query_group_members",
-            "yb_send_dm",
-            "yb_search_sticker",
-            "yb_send_sticker",
-        ],
-        "includes": []
-    },
-
-    "feishu_doc": {
-        "description": "Read Feishu/Lark document content",
-        "tools": ["feishu_doc_read"],
-        "includes": []
-    },
-
-    "feishu_drive": {
-        "description": "Feishu/Lark document comment operations (list, reply, add)",
-        "tools": [
-            "feishu_drive_list_comments", "feishu_drive_list_comment_replies",
-            "feishu_drive_reply_comment", "feishu_drive_add_comment",
-        ],
-        "includes": []
-    },
-
     "spotify": {
         "description": "Native Spotify playback, search, playlist, album, and library tools",
         "tools": [
@@ -412,6 +387,9 @@ TOOLSETS = {
             "todo", "memory",
             "session_search", "clarify",
             "execute_code", "delegate_task",
+            # Desktop GUI control. Deferred by default (tool_search) unless
+            # computer_use.expose=always; check_fn hides it when no backend.
+            "computer_use",
         ],
         "includes": [],
         # Posture toolset: selected per-session by agent/coding_context.py,
@@ -561,61 +539,6 @@ TOOLSETS = {
         "includes": []
     },
 
-    "alice-dingtalk": {
-        "description": "DingTalk bot toolset - enterprise messaging platform (full access)",
-        "tools": _ALICE_ALL_TOOLS,
-        "includes": []
-    },
-
-    "alice-feishu": {
-        "description": "Feishu/Lark bot toolset - enterprise messaging via Feishu/Lark (full access)",
-        "tools": _ALICE_ALL_TOOLS + [
-            "feishu_doc_read",
-            "feishu_drive_list_comments",
-            "feishu_drive_list_comment_replies",
-            "feishu_drive_reply_comment",
-            "feishu_drive_add_comment",
-        ],
-        "includes": []
-    },
-
-    "alice-weixin": {
-        "description": "Weixin bot toolset - personal WeChat messaging via iLink (full access)",
-        "tools": _ALICE_ALL_TOOLS,
-        "includes": []
-    },
-
-    "alice-qqbot": {
-        "description": "QQBot toolset - QQ messaging via Official Bot API v2 (full access)",
-        "tools": _ALICE_ALL_TOOLS,
-        "includes": []
-    },
-
-    "alice-wecom": {
-        "description": "WeCom bot toolset - enterprise WeChat messaging (full access)",
-        "tools": _ALICE_ALL_TOOLS,
-        "includes": []
-    },
-
-    "alice-wecom-callback": {
-        "description": "WeCom callback toolset - enterprise self-built app messaging (full access)",
-        "tools": _ALICE_ALL_TOOLS,
-        "includes": []
-    },
-
-    "alice-yuanbao": {
-        "description": "Yuanbao Bot 元宝消息平台工具集 - 群信息、成员查询、私聊、贴纸表情",
-        "tools": _ALICE_ALL_TOOLS + [
-            "yb_query_group_info",
-            "yb_query_group_members",
-            "yb_send_dm",
-            "yb_search_sticker",
-            "yb_send_sticker",
-        ],
-        "module": "tools.yuanbao_tools",
-        "includes": []
-    },
-
     "alice-sms": {
         "description": "SMS bot toolset - interact with Alice via SMS (Twilio)",
         "tools": _ALICE_ALL_TOOLS,
@@ -631,7 +554,7 @@ TOOLSETS = {
     "alice-gateway": {
         "description": "Gateway toolset - union of all messaging platform tools",
         "tools": [],
-        "includes": ["alice-telegram", "alice-discord", "alice-whatsapp", "alice-slack", "alice-signal", "alice-bluebubbles", "alice-homeassistant", "alice-email", "alice-sms", "alice-mattermost", "alice-matrix", "alice-dingtalk", "alice-feishu", "alice-wecom", "alice-wecom-callback", "alice-weixin", "alice-qqbot", "alice-webhook", "alice-yuanbao"]
+        "includes": ["alice-telegram", "alice-discord", "alice-whatsapp", "alice-slack", "alice-signal", "alice-bluebubbles", "alice-homeassistant", "alice-email", "alice-sms", "alice-mattermost", "alice-matrix", "alice-webhook"]
     }
 }
 

@@ -45,7 +45,7 @@ def _build_runner(monkeypatch, tmp_path, mode: str) -> GatewayRunner:
 
     import gateway.run as gateway_run
 
-    monkeypatch.setattr(gateway_run, "_alice_home", tmp_path)
+    monkeypatch.setattr(gateway_run, "_alice_home_webhook", tmp_path)
 
     runner = GatewayRunner(GatewayConfig())
     adapter = SimpleNamespace(send=AsyncMock(), handle_message=AsyncMock())
@@ -73,7 +73,7 @@ class TestLoadBackgroundNotificationsMode:
 
     def test_defaults_to_all(self, monkeypatch, tmp_path):
         import gateway.run as gw
-        monkeypatch.setattr(gw, "_alice_home", tmp_path)
+        monkeypatch.setattr(gw, "_alice_home_webhook", tmp_path)
         monkeypatch.delenv("ALICE_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "all"
 
@@ -82,7 +82,7 @@ class TestLoadBackgroundNotificationsMode:
             "display:\n  background_process_notifications: error\n"
         )
         import gateway.run as gw
-        monkeypatch.setattr(gw, "_alice_home", tmp_path)
+        monkeypatch.setattr(gw, "_alice_home_webhook", tmp_path)
         monkeypatch.delenv("ALICE_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "error"
 
@@ -91,7 +91,7 @@ class TestLoadBackgroundNotificationsMode:
             "display:\n  background_process_notifications: error\n"
         )
         import gateway.run as gw
-        monkeypatch.setattr(gw, "_alice_home", tmp_path)
+        monkeypatch.setattr(gw, "_alice_home_webhook", tmp_path)
         monkeypatch.setenv("ALICE_BACKGROUND_NOTIFICATIONS", "off")
         assert GatewayRunner._load_background_notifications_mode() == "off"
 
@@ -100,16 +100,28 @@ class TestLoadBackgroundNotificationsMode:
             "display:\n  background_process_notifications: false\n"
         )
         import gateway.run as gw
-        monkeypatch.setattr(gw, "_alice_home", tmp_path)
+        monkeypatch.setattr(gw, "_alice_home_webhook", tmp_path)
         monkeypatch.delenv("ALICE_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "off"
+
+    def test_defer_maps_to_result_without_a_warning(self, monkeypatch, tmp_path, caplog):
+        (tmp_path / "config.yaml").write_text(
+            "display:\n  background_process_notifications: defer\n"
+        )
+        import gateway.run as gw
+        monkeypatch.setattr(gw, "_alice_home_webhook", tmp_path)
+        monkeypatch.delenv("ALICE_BACKGROUND_NOTIFICATIONS", raising=False)
+        with caplog.at_level("WARNING"):
+            mode = GatewayRunner._load_background_notifications_mode()
+        assert mode == "result"
+        assert "Unknown background_process_notifications" not in caplog.text
 
     def test_invalid_value_defaults_to_all(self, monkeypatch, tmp_path):
         (tmp_path / "config.yaml").write_text(
             "display:\n  background_process_notifications: banana\n"
         )
         import gateway.run as gw
-        monkeypatch.setattr(gw, "_alice_home", tmp_path)
+        monkeypatch.setattr(gw, "_alice_home_webhook", tmp_path)
         monkeypatch.delenv("ALICE_BACKGROUND_NOTIFICATIONS", raising=False)
         assert GatewayRunner._load_background_notifications_mode() == "all"
 

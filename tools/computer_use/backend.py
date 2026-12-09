@@ -65,6 +65,10 @@ class CaptureResult:
     # When None, downstream consumers fall back to base64-prefix
     # sniffing for back-compat with older drivers.
     image_mime_type: Optional[str] = None
+    # What this host can actually do (element source, input, background,
+    # full-screen, multi-monitor). The model reads it before promising
+    # behavior the backend cannot deliver.
+    capabilities: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -97,9 +101,34 @@ class ComputerUseBackend(ABC):
         Used by check_fn gating and by the post-setup wizard.
         """
 
+    def capabilities(self) -> Dict[str, Any]:
+        """Return the honest capability matrix for this backend.
+
+        Overridden per backend. The values are advisory to the model: it must
+        not assume widget-level elements or background input when they are
+        not advertised here.
+        """
+        import sys as _sys
+
+        return {
+            "backend": self.__class__.__name__,
+            "platform": _sys.platform,
+            "element_source": "unknown",
+            "input": "unknown",
+            "background_input": None,
+            "fullscreen": False,
+            "multi_monitor": False,
+            "native_value": False,
+        }
+
     # ── Capture ─────────────────────────────────────────────────────
     @abstractmethod
-    def capture(self, mode: str = "som", app: Optional[str] = None) -> CaptureResult: ...
+    def capture(
+        self,
+        mode: str = "som",
+        app: Optional[str] = None,
+        monitor: Optional[str] = None,
+    ) -> CaptureResult: ...
 
     # ── Pointer actions ─────────────────────────────────────────────
     @abstractmethod
@@ -140,7 +169,7 @@ class ComputerUseBackend(ABC):
 
     # ── Keyboard ────────────────────────────────────────────────────
     @abstractmethod
-    def type_text(self, text: str) -> ActionResult: ...
+    def type_text(self, text: str, element: Optional[int] = None) -> ActionResult: ...
 
     @abstractmethod
     def key(self, keys: str) -> ActionResult:

@@ -7306,6 +7306,7 @@ def test_notification_poller_delivers_completion(monkeypatch):
 
     from tools.process_registry import process_registry
 
+    monkeypatch.setattr(server, "_tui_notification_mode", lambda: "all")
     turns = []
     emitted = []
 
@@ -7433,6 +7434,7 @@ def test_notification_poller_requeues_when_busy(monkeypatch):
 
     from tools.process_registry import process_registry
 
+    monkeypatch.setattr(server, "_tui_notification_mode", lambda: "all")
     emitted = []
 
     sess = _session(running=True)  # agent is busy
@@ -7563,6 +7565,7 @@ def test_notification_poller_emits_distinct_watch_matches_once(monkeypatch):
 
     from tools.process_registry import process_registry
 
+    monkeypatch.setattr(server, "_tui_notification_mode", lambda: "all")
     turns = []
     emitted = []
 

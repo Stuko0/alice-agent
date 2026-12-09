@@ -2131,9 +2131,48 @@ def run_doctor(args):
         for _issue in _issues_to_add:
             issues.append(_issue)
 
+    _section("WhatsApp Bridge")
+    try:
+        _wa_enabled = os.getenv("WHATSAPP_ENABLED", "").strip().lower() in {
+            "true", "1", "yes", "on"
+        }
+        if not _wa_enabled:
+            check_info("WhatsApp disabled")
+        else:
+            from alice_cli.whatsapp_status import collect_status
+
+            _wa = collect_status()
+            _wa_health = _wa.get("health") or {}
+            if not _wa_health:
+                check_fail(
+                    "Bridge unreachable",
+                    "run `alice gateway` or `alice whatsapp status`",
+                )
+                issues.append(
+                    "WhatsApp: the Baileys bridge is not responding; run "
+                    "`alice whatsapp status` and check ~/.alice/whatsapp/bridge.log."
+                )
+            elif _wa_health.get("status") != "connected":
+                check_fail(
+                    f"Bridge status={_wa_health.get('status')}",
+                    "inbound is paused until it reconnects",
+                )
+                issues.append(
+                    "WhatsApp: the bridge is not connected; run "
+                    "`alice whatsapp status` for the reconnect reason."
+                )
+            else:
+                _group = (_wa_health.get("agentGroup") or {}).get("jid")
+                check_ok("Bridge connected", f"group={_group or 'none'}")
+            for _wa_warning in _wa.get("warnings") or []:
+                check_warn(_wa_warning)
+                issues.append(f"WhatsApp: {_wa_warning}")
+    except Exception as _wa_exc:
+        check_warn(f"WhatsApp status check failed: {_wa_exc}")
+
     _section("Tool Availability")
     try:
-        # Add project root to path for imports
+        # Add project root for imports
         sys.path.insert(0, str(PROJECT_ROOT))
         from model_tools import check_tool_availability, TOOLSET_REQUIREMENTS
         

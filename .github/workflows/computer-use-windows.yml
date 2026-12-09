@@ -1,0 +1,33 @@
+name: computer-use-windows
+
+on:
+  push:
+    paths:
+      - "tools/computer_use/windows_backend.py"
+      - "tests/computer_use/test_windows_backend.py"
+      - "scripts/computer_use_windows_smoke.py"
+      - ".github/workflows/computer-use-windows.yml"
+  pull_request:
+    paths:
+      - "tools/computer_use/windows_backend.py"
+      - "tests/computer_use/test_windows_backend.py"
+      - "scripts/computer_use_windows_smoke.py"
+      - ".github/workflows/computer-use-windows.yml"
+  workflow_dispatch:
+
+jobs:
+  windows-uia:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native computer-use dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[computer-use-windows,dev]"
+      - name: Unit tests
+        run: python -m pytest tests/computer_use/test_windows_backend.py -q
+      - name: UIA smoke (read-only + Notepad)
+        run: python scripts/computer_use_windows_smoke.py --with-notepad

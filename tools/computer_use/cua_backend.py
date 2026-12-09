@@ -1063,8 +1063,27 @@ class CuaDriverBackend(ComputerUseBackend):
             return False
         return cua_driver_binary_available()
 
+    def capabilities(self) -> Dict[str, Any]:
+        return {
+            "backend": "cua-driver",
+            "platform": sys.platform,
+            "element_source": "ax" if sys.platform == "darwin" else (
+                "uia" if sys.platform == "win32" else "x11-atspi"
+            ),
+            "input": "cua-driver",
+            "background_input": sys.platform == "darwin",
+            "fullscreen": False,
+            "multi_monitor": False,
+            "native_value": True,
+        }
+
     # ── Capture ────────────────────────────────────────────────────
-    def capture(self, mode: str = "som", app: Optional[str] = None) -> CaptureResult:
+    def capture(
+        self,
+        mode: str = "som",
+        app: Optional[str] = None,
+        monitor: Optional[str] = None,
+    ) -> CaptureResult:
         """Capture the frontmost on-screen window (optionally filtered by app name).
 
         Maps alice `capture(mode, app)` → cua-driver `list_windows` +
@@ -1432,7 +1451,7 @@ class CuaDriverBackend(ComputerUseBackend):
         return self._action("scroll", args)
 
     # ── Keyboard ───────────────────────────────────────────────────
-    def type_text(self, text: str) -> ActionResult:
+    def type_text(self, text: str, element: Optional[int] = None) -> ActionResult:
         pid = self._active_pid
         if pid is None:
             return ActionResult(ok=False, action="type_text",

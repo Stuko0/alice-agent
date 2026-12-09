@@ -1,11 +1,6 @@
 ---
 name: computer-use
-description: |
-  Drive the user's desktop in the background — clicking, typing,
-  scrolling, dragging — without stealing the cursor, keyboard focus,
-  or switching virtual desktops / Spaces. Cross-platform: macOS,
-  Windows, Linux. Works with any tool-capable model. Load this skill
-  whenever the `computer_use` tool is available.
+description: Drive the desktop with element-level accessibility actions.
 version: 2.0.0
 platforms: [macos, windows, linux]
 metadata:
@@ -17,11 +12,17 @@ metadata:
 
 # Computer Use (universal, any-model, cross-platform)
 
-You have a `computer_use` tool that drives the user's desktop in the
-**background** — your actions do NOT move the user's cursor, steal
-keyboard focus, or switch virtual desktops / Spaces. The user can keep
-typing in their editor while you click around in a browser in another
-window. This is the opposite of pyautogui-style automation.
+You have a `computer_use` tool that drives the user's desktop. On macOS it
+runs in the **background** — actions do not move the real cursor or steal
+keyboard focus. On Linux and Windows the guarantee is platform- and
+app-dependent: prefer AT-SPI/UIA element actions, and read the
+`capabilities` block returned by `capture` before promising background
+behavior. On Wayland, coordinate clicks and typing use `ydotool`/`wtype`
+and may move the pointer or change focus.
+
+Alice Desktop itself is a **Wails** app (WebKitGTK on Linux, WebView2 on
+Windows), not Electron. The computer-use driver targets the user's apps;
+webview content may expose only a partial accessibility tree.
 
 Everything here works with any tool-capable model — Claude, GPT, Gemini,
 or an open model on a local OpenAI-compatible endpoint. There is no
@@ -35,14 +36,23 @@ call — call the `computer_use` actions documented below.
 
 ## The canonical workflow
 
+**Step 0 — If the tool is deferred, load it first.** When `computer_use`
+is not in the visible tool schema, call
+`tool_search(query="computer use")` and then `tool_call(name="computer_use", ...)`.
+Do not call `computer_use` directly until its schema is loaded.
+
 **Step 1 — Capture first.** Almost every task starts with:
 
 ```
 computer_use(action="capture", mode="som", app="<the app you're driving>")
 ```
 
-Returns a screenshot with numbered overlays on every interactable
-element AND an AX-tree index like:
+Returns a screenshot plus numbered overlays and an accessibility index
+of the elements the backend can enumerate (AT-SPI widgets on Linux, UIA
+controls on Windows, AX on macOS; windows only on partial backends). The
+response also carries a `capabilities` block: element source, input
+backend, whether background input is available, full-screen and
+multi-monitor support. Read it before promising the user a behavior.
 
 ```
 #1  AXButton 'Back' @ (12, 80, 28, 28) [Chrome]
@@ -80,10 +90,24 @@ computer_use(action="click", element=7, capture_after=True)
 | `vision` | Plain screenshot | When SOM overlay interferes with what you want to verify |
 | `ax` | AX tree only, no image | Text-only models, or when you don't need to see pixels |
 
+`app="screen"` or `monitor="eDP-1"` captures a full display. On Hyprland
+the image is resized to logical pixels so HiDPI coordinates stay aligned
+with the compositor. A single call captures one display; pass the target
+output explicitly on multi-monitor setups.
+
+`action="capabilities"` (or the `capabilities` block in a capture) states
+what the host actually supports: `element_source` (`atspi`, `uia`, `ax`,
+`windows`), input backend, `background_input` (`true`, `false`, `partial`),
+`fullscreen`, `multi_monitor` and `native_value`.
+
 ## Actions
 
 ```
-capture           mode=som|vision|ax   app=…  (default: current app)
+capture           mode=som|vision|ax   app=…  monitor=…  (default: current app)
+capabilities      (read-only; backend, element source, input, fullscreen, multi_monitor)
+find              query="…" role="…"   (search the last AX snapshot)
+wait_for          query="…" role="…" timeout=10   (poll until visible)
+assert_visible    query="…" role="…"   (fail loudly when absent)
 click             element=N     OR     coordinate=[x, y]    button=left|right|middle
 double_click      element=N     OR     coordinate=[x, y]
 right_click       element=N     OR     coordinate=[x, y]

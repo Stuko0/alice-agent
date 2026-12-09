@@ -6,10 +6,13 @@ sidebar_position: 16
 # Computer Use
 
 Alice Agent can drive your desktop — clicking, typing, scrolling,
-dragging — in the **background** on **macOS, Windows, and Linux**. Your
-cursor doesn't move, keyboard focus doesn't change, and your virtual
-desktops / Spaces don't switch on you. You and the agent co-work on the
-same machine.
+dragging — on **macOS, Windows, and Linux**. On macOS the driver runs in
+the **background**: your cursor doesn't move and keyboard focus doesn't
+change. On Linux and Windows the guarantee is platform- and
+app-dependent; the tool returns a `capabilities` block and prefers
+accessibility actions (AT-SPI/UIA) over global input. Alice Desktop
+itself is a **Wails** app (WebKitGTK on Linux, WebView2 on Windows), not
+Electron.
 
 Unlike most computer-use integrations, this works with **any tool-capable
 model** — Claude, GPT, Gemini, or an open model on a local
@@ -18,21 +21,27 @@ about.
 
 ## How it works
 
-The `computer_use` toolset speaks MCP over stdio to
-[`cua-driver`](https://github.com/trycua/cua), an open-source background
-computer-use driver. Each platform uses the appropriate accessibility +
-input stack under the hood:
+The `computer_use` toolset chooses a backend per host:
 
 | Platform | Accessibility tree | Input dispatch |
 |---|---|---|
-| macOS | AX (private SkyLight SPIs) | `SLPSPostEventRecordTo` — pid-scoped, no cursor warp |
-| Windows | UIAutomation | `SendInput` + `PostMessage` — no focus steal |
-| Linux | AT-SPI (X11 + Wayland) | XTest (X11) / virtual-keyboard (Wayland) |
+| macOS | AX via cua-driver (private SkyLight SPIs) | pid-scoped, no cursor warp |
+| Windows | UIA via cua-driver, or native `uiautomation` fallback | `SendInput` / UIA patterns |
+| Linux | AT-SPI over D-Bus (widgets) + Hyprland/KWin windows | AT-SPI actions first; `ydotool`/`wtype`/`kdotool` fallback |
 
-The result is the same on every platform: the agent can read the
-accessibility tree of any visible window AND post synthesized events
-without bringing it to front, switching virtual desktops, or moving the
-real OS cursor.
+The model sees a `capabilities` block on every capture: element source,
+input backend, `background_input` (`true` / `false` / `partial`),
+full-screen and multi-monitor support. It must not promise background
+behavior the host cannot deliver.
+
+`cua-driver` is still the macOS backend and a Windows option, but it is
+not required on Linux: AT-SPI + Wayland/KWin work without it. Install the
+optional Python fallbacks with:
+
+```
+pip install 'alice-agent[computer-use-linux]'   # dbus-next
+pip install 'alice-agent[computer-use-windows]' # uiautomation + mss
+```
 
 For the underlying contract — *why* background mode matters, the
 no-foreground invariant, click-dispatch internals — see
@@ -64,8 +73,8 @@ platform-appropriate prereqs:
 | Platform | Prereqs |
 |---|---|
 | **macOS** | System Settings → Privacy & Security → **Accessibility** + **Screen Recording** → allow your terminal (or Alice app). `alice computer-use doctor` will tell you which permission is missing. |
-| **Windows** | None at install time. If you're driving over SSH (not RDP / console), you need the autostart pattern — see [cua.ai/docs/how-to-guides/driver/windows-ssh](https://cua.ai/docs/how-to-guides/driver/windows-ssh) for the Session 0 ↔ Session 1+ proxy. |
-| **Linux** | A reachable display server: `DISPLAY` set for X11, or `XDG_SESSION_TYPE=wayland`. Wayland sessions need an XWayland bridge for capture. AT-SPI must be on (default on GNOME/KDE/Xfce). |
+| **Windows** | cua-driver, or `pip install 'alice-agent[computer-use-windows]'` for the native UIA fallback. Elevated apps need Alice at the same integrity level. |
+| **Linux** | AT-SPI must be on (default on GNOME/KDE/Hyprland; `org.a11y.Bus` on the session bus). For Wayland: `grim` + `hyprctl` (Hyprland) or `kdotool` + `spectacle` (KWin), plus `ydotool`/`wtype` for global input. AT-SPI element actions do not need XWayland. |
 
 Then start a session with the toolset enabled:
 
@@ -74,6 +83,13 @@ alice -t computer_use chat
 ```
 
 or add `computer_use` to your enabled toolsets in `~/.alice/config.yaml`.
+Visibility is electable:
+
+```yaml
+computer_use:
+  expose: deferred   # behind tool_search + prompt hint (default)
+  # expose: always   # keep the schema in every request (~1.3K tokens)
+```
 
 ## `alice computer-use doctor` — your first triage stop
 

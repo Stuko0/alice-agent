@@ -163,7 +163,15 @@ class TestStaleBridgeHandshake:
 
         assert result is True
         mock_popen.assert_not_called()  # reused, never spawned
-        mock_task.assert_called_once()
+        # The adapter starts two background tasks: the message poll and the
+        # bridge health monitor (which restarts the poll if it dies).
+        assert mock_task.call_count == 2
+        spawned = {
+            call.args[0].cr_code.co_name
+            for call in mock_task.call_args_list
+            if call.args
+        }
+        assert spawned == {"_poll_messages", "_health_monitor"}
 
     @pytest.mark.asyncio
     async def test_restarts_bridge_on_hash_mismatch(self, tmp_path):

@@ -169,6 +169,27 @@ def _core_tool_names() -> frozenset[str]:
         return frozenset()
 
 
+def _force_visible_tool_names() -> set[str]:
+    """Tools the user opted to keep in the schema despite being deferrable.
+
+    ``computer_use.expose: always`` is the supported choice for desktop
+    sessions where the extra ~1.3k schema tokens buy a reliable, always-visible
+    GUI-control tool. Everything else stays deferred.
+    """
+    try:
+        from alice_cli.config import load_config
+
+        cfg = load_config() or {}
+        cu = cfg.get("computer_use") or {}
+        if isinstance(cu, dict):
+            expose = str(cu.get("expose") or "deferred").strip().lower()
+            if expose == "always":
+                return {"computer_use"}
+    except Exception:
+        pass
+    return set()
+
+
 def is_deferrable_tool_name(name: str) -> bool:
     """Return True if a tool with this name is *eligible* for deferral.
 
@@ -180,6 +201,8 @@ def is_deferrable_tool_name(name: str) -> bool:
     if name in BRIDGE_TOOL_NAMES:
         return False
     if name in _core_tool_names():
+        return False
+    if name in _force_visible_tool_names():
         return False
     # Check registry toolset for MCP prefix.
     try:
@@ -542,6 +565,10 @@ class AssemblyResult:
     deferred_count: int = 0
     deferred_tokens: int = 0
     threshold_tokens: int = 0
+    # Names hidden behind tool_search. Empty when assembly is inactive (all
+    # tools are visible). The agent uses this to tell the model which
+    # capabilities exist without putting their schemas in every request.
+    deferred_names: tuple[str, ...] = ()
 
 
 def assemble_tool_defs(
@@ -598,6 +625,11 @@ def assemble_tool_defs(
         deferred_count=len(deferrable),
         deferred_tokens=deferrable_tokens,
         threshold_tokens=threshold_tokens,
+        deferred_names=tuple(
+            ((td.get("function") or {}).get("name") or "")
+            for td in deferrable
+            if (td.get("function") or {}).get("name")
+        ),
     )
 
 

@@ -123,8 +123,11 @@ class TestCodingSelection:
         # Coding essentials present…
         for t in ("read_file", "write_file", "patch", "search_files", "terminal", "todo"):
             assert t in tools
+        # Desktop GUI control is part of the coding surface now (deferred via
+        # tool_search unless computer_use.expose=always).
+        assert "computer_use" in tools
         # …and the noise is gone.
-        for t in ("send_message", "text_to_speech", "image_generate", "computer_use"):
+        for t in ("send_message", "text_to_speech", "image_generate"):
             assert t not in tools
 
 
@@ -533,3 +536,23 @@ class TestDetection:
     def test_bare_dir_is_not_coding(self, tmp_path):
         cfg = {"agent": {"coding_context": "auto"}}
         assert cc.is_coding_context(platform="cli", cwd=tmp_path, config=cfg) is False
+
+    def test_nested_manifest_marks_monorepo_workspace_coding(self, tmp_path):
+        # project/app + project/backend: no marker at the root itself.
+        app = tmp_path / "app"
+        app.mkdir()
+        (app / "pubspec.yaml").write_text("name: app\n")
+        backend = tmp_path / "backend"
+        backend.mkdir()
+        (backend / "go.mod").write_text("module x\n")
+        cfg = {"agent": {"coding_context": "auto"}}
+        assert cc.is_coding_context(platform="cli", cwd=tmp_path, config=cfg) is True
+
+    def test_nested_source_files_under_git_are_found(self, tmp_path):
+        _git_init(tmp_path)
+        nested = tmp_path / "app" / "lib"
+        nested.mkdir(parents=True)
+        (nested / "main.dart").write_text("void main() {}\n")
+        (tmp_path / "main.py").unlink()
+        cfg = {"agent": {"coding_context": "auto"}}
+        assert cc.is_coding_context(platform="cli", cwd=tmp_path, config=cfg) is True

@@ -103,7 +103,7 @@ Scoped to the Feishu document-comment handler. Drives comment read/write operati
 
 | Tool | Description | Requires environment |
 |------|-------------|----------------------|
-| `computer_use` | Background desktop control via cua-driver — screenshots (SOM / vision / AX), click / drag / scroll / type / key / wait, list_apps, focus_app. Does NOT steal the user's cursor or keyboard focus. Works with any tool-capable model. macOS, Windows, and Linux. | `cua-driver` on `$PATH` (install via `alice native`). |
+| `computer_use` | Desktop control — screenshots (SOM / vision / AX), widget/AT-SPI/UIA elements, click / drag / scroll / type / key / wait, find / wait_for / assert_visible, list_apps, focus_app, capabilities. Prefers accessibility actions over global input; background behavior is advertised per host in the `capabilities` block. Works with any tool-capable model. macOS, Windows (cua-driver or native UIA), Linux (AT-SPI + Wayland/KWin or cua-driver). Visible by default only when `computer_use.expose=always`; otherwise deferred behind `tool_search`. | `cua-driver` on `$PATH`, or Linux AT-SPI (`dbus-next` + `at-spi2`) / Windows UIA (`uiautomation` + `mss`). |
 
 
 :::note

@@ -32,6 +32,7 @@ import qrcode from 'qrcode-terminal';
 import { matchesAllowedUser, parseAllowedUsers } from './allowlist.js';
 import { createOutboundIdTracker } from './outbound_ids.js';
 import { classifyOwnerMessageGate } from './owner_message_gate.js';
+import { reconnectDelayMs, isFastReconnectReason } from './reconnect.js';
 import { wrapSocket } from 'baileys-antiban';
 
 // Parse CLI args
@@ -104,8 +105,68 @@ const CHUNK_DELAY_MS = parseInt(process.env.WHATSAPP_CHUNK_DELAY_MS || '300', 10
 const SEND_TIMEOUT_MS = parseInt(process.env.WHATSAPP_SEND_TIMEOUT_MS || '60000', 10);
 
 // --- Agent group (owner messages Alice here instead of the self-chat) ---
+// The JID is the authoritative signal; the name is only a fallback for
+// existing deployments that never pinned one.  Pinning the JID avoids the
+// silent-drop trap where WhatsApp recreates a group (new JID, same subject)
+// and the bridge keeps comparing against the old one.
 const AGENT_GROUP_NAME = process.env.WHATSAPP_AGENT_GROUP || 'Alice Agent';
+const AGENT_GROUP_JID = (process.env.WHATSAPP_AGENT_GROUP_JID || '').trim();
 let agentGroupJid = null;
+let agentGroupMatches = [];
+let agentGroupSource = 'none';
+let agentGroupResolvedAt = null;
+
+// --- Inbound telemetry -------------------------------------------------
+// Counters are always kept (cheap); detailed per-message lines are only
+// emitted for messages that can plausibly reach Alice (fromMe, or the agent
+// group) so a busy personal WhatsApp doesn't flood the log with strangers.
+// `WHATSAPP_DEBUG=true` restores full verbosity.
+const stats = {
+  received: 0,
+  queued: 0,
+  delivered: 0,
+  dropped: 0,
+  droppedReasons: {},
+  // Drops that could plausibly have been addressed to Alice (fromMe, or a
+  // message in the agent group).  `droppedReasons` also counts strangers in
+  // self-chat mode, which is normal and must not raise an alert.
+  droppedRelevant: 0,
+  droppedRelevantReasons: {},
+  lastReceivedAt: null,
+  lastInboundAt: null,
+  lastQueuedAt: null,
+  lastDeliveredAt: null,
+  lastDropAt: null,
+  reconnects: 0,
+  connectedAt: null,
+  lastDisconnectReason: null,
+};
+
+const loggedDropKeys = new Set();
+
+function noteDrop(reason, meta = {}) {
+  stats.dropped += 1;
+  stats.droppedReasons[reason] = (stats.droppedReasons[reason] || 0) + 1;
+  stats.lastDropAt = new Date().toISOString();
+  const interesting = meta.interesting === true;
+  if (interesting) {
+    stats.droppedRelevant += 1;
+    stats.droppedRelevantReasons[reason] =
+      (stats.droppedRelevantReasons[reason] || 0) + 1;
+  }
+  if (!interesting && !WHATSAPP_DEBUG) return;
+  // `once` keeps a chatty-but-relevant signal (owner messages in every other
+  // group) from flooding the log; the counters still count every occurrence.
+  if (meta.once) {
+    const key = `${reason}:${meta.chatId || ''}`;
+    if (loggedDropKeys.has(key)) return;
+    loggedDropKeys.add(key);
+  }
+  try {
+    const { interesting: _ignored, once: _once, ...payload } = meta;
+    console.log(JSON.stringify({ event: 'ignored', reason, ...payload }));
+  } catch {}
+}
 
 // --- baileys-antiban (Gaussian rate limiting, warmup, session health) ---
 // conservative preset suits a low-volume personal assistant. warmupDays: 0
@@ -132,25 +193,67 @@ function gaussianRandom(mean, std, min, max) {
   return val;
 }
 
-// Resolve the designated agent group by name at connect time so owner
-// messages in that group reach Alice (alternative to the self-chat).
+// Resolve the designated agent group.  Order of precedence:
+//   1. WHATSAPP_AGENT_GROUP_JID (explicit, survives renames and recreation)
+//   2. group subject === WHATSAPP_AGENT_GROUP (legacy fallback)
+// Re-run periodically so a group recreated while the bridge is up is picked
+// up without waiting for the next reconnect.
+let agentGroupTimer = null;
+
 async function resolveAgentGroup() {
+  if (!sock) return;
   try {
     const groups = await sock.groupFetchAllParticipating();
-    const match = Object.values(groups || {}).find(
+    const all = Object.values(groups || {});
+    const byName = all.filter(
       (g) => (g.subject || '').trim().toLowerCase() === AGENT_GROUP_NAME.trim().toLowerCase(),
     );
-    if (match) {
-      agentGroupJid = match.id;
-      console.log(`👥 Agent group "${AGENT_GROUP_NAME}" resolved: ${agentGroupJid}`);
+    agentGroupMatches = byName.map((g) => ({ id: g.id, subject: g.subject }));
+
+    if (AGENT_GROUP_JID) {
+      const present = all.some((g) => g.id === AGENT_GROUP_JID);
+      agentGroupJid = AGENT_GROUP_JID;
+      agentGroupSource = present ? 'config-jid' : 'config-jid-unverified';
+      if (!present) {
+        console.log(
+          `⚠️ Agent group JID ${AGENT_GROUP_JID} is not in the participating list ` +
+          `(it may have been recreated). Keeping it, but owner messages from any ` +
+          `other group will be reported as dropped.`,
+        );
+      } else {
+        console.log(`👥 Agent group (JID) resolved: ${agentGroupJid}`);
+      }
+    } else if (byName.length) {
+      agentGroupJid = byName[0].id;
+      agentGroupSource = 'name';
+      if (byName.length > 1) {
+        console.log(
+          `⚠️ ${byName.length} groups are named "${AGENT_GROUP_NAME}": ` +
+          `${byName.map((g) => g.id).join(', ')}. Using ${agentGroupJid}. ` +
+          `Pin WHATSAPP_AGENT_GROUP_JID to remove the ambiguity.`,
+        );
+      } else {
+        console.log(`👥 Agent group "${AGENT_GROUP_NAME}" resolved: ${agentGroupJid}`);
+      }
     } else {
       agentGroupJid = null;
+      agentGroupSource = 'none';
       console.log(`⚠️ Agent group "${AGENT_GROUP_NAME}" not found — group routing off (self-chat still works).`);
     }
+    agentGroupResolvedAt = new Date().toISOString();
   } catch (err) {
-    agentGroupJid = null;
+    // Do not blank a previously resolved JID on a transient fetch failure.
+    agentGroupSource = agentGroupJid ? agentGroupSource : 'error';
     console.warn('[bridge] Failed to resolve agent group:', err.message);
   }
+}
+
+function scheduleAgentGroupRefresh() {
+  if (agentGroupTimer) clearInterval(agentGroupTimer);
+  agentGroupTimer = setInterval(() => {
+    resolveAgentGroup().catch(() => {});
+  }, 10 * 60 * 1000);
+  if (agentGroupTimer.unref) agentGroupTimer.unref();
 }
 
 // --- Send queue: serialise all sock.sendMessage() calls across concurrent
@@ -288,12 +391,53 @@ function rememberSentId(id) {
 
 let sock = null;
 let connectionState = 'disconnected';
+let socketGeneration = 0;
+let reconnectAttempt = 0;
+let reconnectTimer = null;
+let stableTimer = null;
+
+const STABLE_RESET_MS = 60000;
+
+function scheduleReconnect(rawReason) {
+  if (reconnectTimer) return;
+  reconnectAttempt += 1;
+  stats.reconnects += 1;
+  stats.lastDisconnectReason = rawReason ?? null;
+  // 515 is a protocol handshake restart, not a failure; retry quickly.
+  const delay = isFastReconnectReason(rawReason) ? 1000 : reconnectDelayMs(reconnectAttempt);
+  console.log(
+    `⚠️  Connection closed (reason: ${rawReason}). ` +
+    `Reconnecting in ${Math.max(1, Math.round(delay / 1000))}s (attempt ${reconnectAttempt})...`,
+  );
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startSocket().catch((err) => {
+      console.error('[bridge] startSocket failed:', err?.message || err);
+      scheduleReconnect('start-error');
+    });
+  }, delay);
+  if (reconnectTimer.unref) reconnectTimer.unref();
+}
 
 async function startSocket() {
+  const generation = ++socketGeneration;
+  connectionState = 'connecting';
+
+  // Tear down the previous socket before opening a new one.  Without this the
+  // old socket keeps its listeners and can schedule its own reconnect on a
+  // late close event, which is how a single disconnect turned into a
+  // thousands-of-reconnects storm (reason 405).
+  if (sock) {
+    try { sock.ev.removeAllListeners(); } catch {}
+    try { sock.end(new Error('bridge reconnect')); } catch {}
+    sock = null;
+  }
+  if (stableTimer) { clearTimeout(stableTimer); stableTimer = null; }
+
   const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
   const { version } = await fetchLatestBaileysVersion();
 
-  sock = wrapSocket(makeWASocket({
+  const socket = wrapSocket(makeWASocket({
     version,
     auth: state,
     logger,
@@ -309,10 +453,14 @@ async function startSocket() {
       return { conversation: '' };
     },
   }), ANTIBAN_CONFIG);
+  sock = socket;
 
-  sock.ev.on('creds.update', () => { saveCreds(); lidToPhone = buildLidMap(); });
+  const isCurrent = () => generation === socketGeneration;
 
-  sock.ev.on('connection.update', (update) => {
+  socket.ev.on('creds.update', () => { saveCreds(); lidToPhone = buildLidMap(); });
+
+  socket.ev.on('connection.update', (update) => {
+    if (!isCurrent()) return;
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
@@ -324,23 +472,25 @@ async function startSocket() {
     if (connection === 'close') {
       const reason = new Boom(lastDisconnect?.error)?.output?.statusCode;
       connectionState = 'disconnected';
+      if (stableTimer) { clearTimeout(stableTimer); stableTimer = null; }
 
       if (reason === DisconnectReason.loggedOut) {
         console.log('❌ Logged out. Delete session and restart to re-authenticate.');
         process.exit(1);
       } else {
-        // 515 = restart requested (common after pairing). Always reconnect.
-        if (reason === 515) {
-          console.log('↻ WhatsApp requested restart (code 515). Reconnecting...');
-        } else {
-          console.log(`⚠️  Connection closed (reason: ${reason}). Reconnecting in 3s...`);
-        }
-        setTimeout(startSocket, reason === 515 ? 1000 : 3000);
+        scheduleReconnect(reason);
       }
     } else if (connection === 'open') {
       connectionState = 'connected';
+      stats.connectedAt = new Date().toISOString();
       console.log('✅ WhatsApp connected!');
-      resolveAgentGroup();
+      resolveAgentGroup().catch(() => {});
+      scheduleAgentGroupRefresh();
+      // Only reset the backoff once the connection has actually stayed up;
+      // an immediate reset would restore the 2s hammer on a flapping link.
+      if (stableTimer) clearTimeout(stableTimer);
+      stableTimer = setTimeout(() => { reconnectAttempt = 0; }, STABLE_RESET_MS);
+      if (stableTimer.unref) stableTimer.unref();
       if (PAIR_ONLY) {
         console.log('✅ Pairing complete. Credentials saved.');
         // Give Baileys a moment to flush creds, then exit cleanly
@@ -349,42 +499,93 @@ async function startSocket() {
     }
   });
 
-  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+  socket.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (!isCurrent()) return;
     // In self-chat mode, your own messages commonly arrive as 'append' rather
     // than 'notify'. Accept both and filter agent echo-backs below.
     if (type !== 'notify' && type !== 'append') return;
 
     const botIds = Array.from(new Set([
-      normalizeWhatsAppId(sock.user?.id),
-      normalizeWhatsAppId(sock.user?.lid),
+      normalizeWhatsAppId(socket.user?.id),
+      normalizeWhatsAppId(socket.user?.lid),
     ].filter(Boolean)));
 
     for (const msg of messages) {
-      if (!msg.message) continue;
-
-      const chatId = msg.key.remoteJid;
-      if (WHATSAPP_DEBUG) {
-        try {
-          console.log(JSON.stringify({
-            event: 'upsert', type,
-            fromMe: !!msg.key.fromMe, chatId,
-            senderId: msg.key.participant || chatId,
-            messageKeys: Object.keys(msg.message || {}),
-          }));
-        } catch {}
+      stats.received += 1;
+      stats.lastReceivedAt = new Date().toISOString();
+      const _remoteJid = msg.key?.remoteJid || '';
+      if (msg.key?.fromMe || (agentGroupJid && _remoteJid === agentGroupJid)) {
+        stats.lastInboundAt = stats.lastReceivedAt;
       }
+
+      if (!msg.message) {
+        // A null message means decryption failed or the payload had no
+        // content Baileys could resolve. This used to be silent unless
+        // WHATSAPP_DEBUG was on, which made "inbound looks dead" impossible
+        // to tell apart from "messages never arrived".
+        const fromMe = !!msg.key?.fromMe;
+        const remote = msg.key?.remoteJid || '';
+        noteDrop('no_message', {
+          type,
+          fromMe,
+          chatId: remote,
+          messageId: msg.key?.id,
+          stubType: msg.messageStubType || null,
+          interesting: fromMe || (remote && agentGroupJid && remote === agentGroupJid),
+          once: true,
+        });
+        continue;
+      }
+
+      const chatId = msg.key.remoteJid || '';
       const senderId = msg.key.participant || chatId;
       const isGroup = chatId.endsWith('@g.us');
       const senderNumber = senderId.replace(/@.*/, '');
+      const inAgentGroup = !!agentGroupJid && isGroup && chatId === agentGroupJid;
+      const myNumber = (socket.user?.id || '').replace(/:.*@/, '@').replace(/@.*/, '');
+      const myLid = (socket.user?.lid || '').replace(/:.*@/, '@').replace(/@.*/, '');
+      const chatNumber = chatId.replace(/@.*/, '');
+      const isSelfChat = !isGroup && (
+        (myNumber && chatNumber === myNumber) || (myLid && chatNumber === myLid)
+      );
+      // Relevant = a message Alice could plausibly have been addressed in.
+      // A fromMe DM to a contact is the owner talking to someone else and must
+      // not raise an alert; a fromMe message in ANY group could be a recreated
+      // agent group, so it stays relevant.
+      const interesting = inAgentGroup || isSelfChat || (!!msg.key.fromMe && isGroup);
+
+      if (WHATSAPP_DEBUG || interesting) {
+        try {
+          console.log(JSON.stringify({
+            event: 'inbound', type,
+            fromMe: !!msg.key.fromMe, chatId,
+            senderId,
+            messageKeys: Object.keys(msg.message || {}),
+            agentGroup: inAgentGroup,
+          }));
+        } catch {}
+      }
 
       // Handle fromMe messages based on mode
       let fromOwner = false;
       if (msg.key.fromMe) {
-        if (chatId.includes('status')) continue;
+        if (chatId.includes('status')) {
+          noteDrop('status_broadcast', { type, chatId, interesting: false });
+          continue;
+        }
         if (isGroup) {
           // Only the designated agent group is treated as an owner input
-          // channel; every other group is ignored (unchanged behavior).
-          if (!agentGroupJid || chatId !== agentGroupJid) continue;
+          // channel; every other group is ignored.
+          if (!inAgentGroup) {
+            noteDrop('group_not_agent_group', {
+              type, chatId, senderId,
+              agentGroupJid,
+              messageId: msg.key.id,
+              interesting: true,
+              once: true,
+            });
+            continue;
+          }
           fromOwner = true;
         } else if (WHATSAPP_MODE === 'bot') {
           // Bot mode: separate bot number. fromMe inbound is either
@@ -406,17 +607,16 @@ async function startSocket() {
             messageId: msg.key.id,
             chatId,
           });
-          if (decision.action === 'drop_echo') continue;
-          if (decision.action === 'drop_disabled') continue;
+          if (decision.action === 'drop_echo') {
+            noteDrop('agent_echo', { type, chatId, messageId: msg.key.id, interesting: false });
+            continue;
+          }
+          if (decision.action === 'drop_disabled') {
+            noteDrop('owner_message_forwarding_disabled', { type, chatId, senderId, interesting: false });
+            continue;
+          }
           if (decision.action === 'drop_allowlist') {
-            try {
-              console.log(JSON.stringify({
-                event: 'ignored',
-                reason: 'allowlist_mismatch_owner_chat',
-                chatId,
-                senderId,
-              }));
-            } catch {}
+            noteDrop('allowlist_mismatch_owner_chat', { type, chatId, senderId, interesting: true });
             continue;
           }
           fromOwner = true;
@@ -424,12 +624,15 @@ async function startSocket() {
           // Self-chat mode: only allow messages in the user's own self-chat.
           // WhatsApp now uses LID (Linked Identity Device) format: 67427329167522@lid
           // AND classic format: 34652029134@s.whatsapp.net
-          // sock.user has both: { id: "number:10@s.whatsapp.net", lid: "lid_number:10@lid" }
-          const myNumber = (sock.user?.id || '').replace(/:.*@/, '@').replace(/@.*/, '');
-          const myLid = (sock.user?.lid || '').replace(/:.*@/, '@').replace(/@.*/, '');
-          const chatNumber = chatId.replace(/@.*/, '');
-          const isSelfChat = (myNumber && chatNumber === myNumber) || (myLid && chatNumber === myLid);
-          if (!isSelfChat) continue;
+          // socket.user has both: { id: "number:10@s.whatsapp.net", lid: "lid_number:10@lid" }
+          if (!isSelfChat) {
+            noteDrop('self_chat_not_self', {
+              type, chatId, senderId,
+              myNumber, myLid,
+              interesting,
+            });
+            continue;
+          }
         }
       }
 
@@ -440,25 +643,13 @@ async function startSocket() {
       // to arbitrary incoming messages (#8389).
       if (!msg.key.fromMe) {
         if (WHATSAPP_MODE === 'self-chat') {
-          try {
-            console.log(JSON.stringify({
-              event: 'ignored',
-              reason: 'self_chat_mode_rejects_non_self',
-              chatId,
-              senderId,
-            }));
-          } catch {}
+          noteDrop('self_chat_mode_rejects_non_self', {
+            type, chatId, senderId, interesting,
+          });
           continue;
         }
         if (!matchesAllowedUser(senderId, ALLOWED_USERS, SESSION_DIR)) {
-          try {
-            console.log(JSON.stringify({
-              event: 'ignored',
-              reason: 'allowlist_mismatch',
-              chatId,
-              senderId,
-            }));
-          } catch {}
+          noteDrop('allowlist_mismatch', { type, chatId, senderId, interesting });
           continue;
         }
       }
@@ -551,21 +742,27 @@ async function startSocket() {
 
       // Ignore Alice' own reply messages in self-chat mode to avoid loops.
       if (msg.key.fromMe && ((REPLY_PREFIX && body.startsWith(REPLY_PREFIX)) || recentlySentIds.has(msg.key.id))) {
-        if (WHATSAPP_DEBUG) {
-          try { console.log(JSON.stringify({ event: 'ignored', reason: 'agent_echo', chatId, messageId: msg.key.id })); } catch {}
-        }
+        noteDrop('agent_echo', {
+          type, chatId, messageId: msg.key.id, interesting,
+        });
         continue;
       }
 
-      // Skip empty messages
+      // Skip empty messages. Protocol envelopes (read receipts, key
+      // distribution, edits) carry no user text and are not a routing fault;
+      // counting them as `empty` made the status warn on normal traffic.
       if (!body && !hasMedia) {
-        if (WHATSAPP_DEBUG) {
-          try { 
-            console.log(JSON.stringify({ event: 'ignored', reason: 'empty', chatId, messageKeys: Object.keys(msg.message || {}) })); 
-          } catch (err) {
-            console.error('Failed to log empty message event:', err);
-          }
-        }
+        const messageKeys = Object.keys(msg.message || {});
+        const protocolOnly = messageKeys.every((key) =>
+          key === 'protocolMessage'
+          || key === 'senderKeyDistributionMessage'
+          || key === 'messageContextInfo'
+        );
+        noteDrop(protocolOnly ? 'protocol_message' : 'empty', {
+          type, chatId, senderId,
+          messageKeys,
+          interesting: protocolOnly ? false : interesting,
+        });
         continue;
       }
 
@@ -591,9 +788,23 @@ async function startSocket() {
       };
 
       messageQueue.push(event);
+      stats.queued += 1;
+      stats.lastQueuedAt = new Date().toISOString();
       if (messageQueue.length > MAX_QUEUE_SIZE) {
+        // Dropping the oldest queued message is itself a loss; count it so
+        // /health never reports "all good" while messages were discarded.
         messageQueue.shift();
+        noteDrop('queue_overflow', { chatId, interesting: true });
       }
+      console.log(JSON.stringify({
+        event: 'queued',
+        messageId: event.messageId,
+        chatId,
+        isGroup,
+        fromOwner,
+        hasMedia,
+        bodyChars: body.length,
+      }));
     }
   });
 }
@@ -636,6 +847,10 @@ app.use((req, res, next) => {
 // Poll for new messages (long-poll style)
 app.get('/messages', (req, res) => {
   const msgs = messageQueue.splice(0, messageQueue.length);
+  if (msgs.length) {
+    stats.delivered += msgs.length;
+    stats.lastDeliveredAt = new Date().toISOString();
+  }
   res.json(msgs);
 });
 
@@ -856,6 +1071,23 @@ app.get('/health', (req, res) => {
     queueLength: messageQueue.length,
     uptime: process.uptime(),
     scriptHash: SCRIPT_HASH,
+    // Inbound telemetry: `received` counts upserts, `queued` counts messages
+    // that passed every gate, `delivered` counts messages drained by the
+    // Python adapter. `received` growing while `delivered` stays flat means
+    // messages are being dropped; `droppedReasons` says why.
+    stats: { ...stats },
+    mode: WHATSAPP_MODE,
+    agentGroup: {
+      name: AGENT_GROUP_NAME,
+      jid: agentGroupJid,
+      source: agentGroupSource,
+      resolvedAt: agentGroupResolvedAt,
+      matches: agentGroupMatches,
+    },
+    self: {
+      id: sock?.user?.id || null,
+      lid: sock?.user?.lid || null,
+    },
   });
 });
 

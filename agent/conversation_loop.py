@@ -4281,6 +4281,26 @@ def run_conversation(
                     conversation_history = conversation_history_after_compression(
                         agent, messages
                     )
+                elif (
+                    agent.compression_enabled
+                    and hasattr(_compressor, "should_prune_tool_outputs")
+                    and _compressor.should_prune_tool_outputs(_real_tokens)
+                ):
+                    # Cheap pre-compression pass: old terminal/read_file
+                    # results become one-line summaries without an LLM call.
+                    # Fires once per growth step, between the soft prune
+                    # threshold and the full compression threshold, so the
+                    # transcript does not grow to 300K+ tokens of tool output
+                    # before the summarizer is asked to handle it.
+                    pruned_messages, pruned_count = _compressor.prune_tool_outputs(messages)
+                    if pruned_count:
+                        messages = pruned_messages
+                        conversation_history = conversation_history_after_compression(
+                            agent, messages
+                        )
+                        agent._safe_print(
+                            f"  ⟳ pruned {pruned_count} old tool result(s)…"
+                        )
                 
                 # Save session log incrementally (so progress is visible even if interrupted)
                 agent._session_messages = messages

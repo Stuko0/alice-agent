@@ -41,11 +41,13 @@ from __future__ import annotations
 import base64
 import json
 import logging
+from collections import deque
 import os
 import re
 import struct
 import sys
 import threading
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from tools.computer_use.backend import (
@@ -63,6 +65,53 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 _approval_callback = None
+_loop_history: "deque[tuple[float, tuple]]" = deque(maxlen=64)
+_loop_lock = threading.Lock()
+_LOOP_WINDOW_S = 20.0
+_LOOP_LIMIT = 3
+
+
+def _reset_loop_guard_for_tests() -> None:
+    with _loop_lock:
+        _loop_history.clear()
+
+
+def _loop_guard_reason(action: str, args: Dict[str, Any]) -> Optional[str]:
+    """Return an error if the same destructive action is repeating blindly."""
+    if action in _SAFE_ACTIONS:
+        with _loop_lock:
+            _loop_history.clear()
+        return None
+    try:
+        from alice_cli.config import load_config
+
+        cu = (load_config() or {}).get("computer_use") or {}
+        if not cu.get("loop_guard", True):
+            return None
+    except Exception:
+        pass
+    coordinate = args.get("coordinate")
+    key = (
+        action,
+        args.get("app"),
+        args.get("element"),
+        tuple(coordinate) if isinstance(coordinate, (list, tuple)) else None,
+        str(args.get("text") or "")[:80],
+        str(args.get("keys") or ""),
+    )
+    now = time.monotonic()
+    with _loop_lock:
+        while _loop_history and now - _loop_history[0][0] > _LOOP_WINDOW_S:
+            _loop_history.popleft()
+        repeats = sum(1 for _ts, item in _loop_history if item == key)
+        if repeats >= _LOOP_LIMIT - 1:
+            return (
+                f"loop guard: {action} {key[2] or key[3] or key[1] or ''} repeated "
+                f"{repeats} times without a capture; re-capture and verify the "
+                "screen before retrying"
+            )
+        _loop_history.append((now, key))
+    return None
 
 
 def set_approval_callback(cb) -> None:
@@ -77,7 +126,7 @@ def set_approval_callback(cb) -> None:
 
 
 # Actions that read, not mutate. Always allowed.
-_SAFE_ACTIONS = frozenset({"capture", "wait", "list_apps"})
+_SAFE_ACTIONS = frozenset({"capture", "wait", "list_apps", "capabilities"})
 
 # Actions that mutate user-visible state. Go through approval.
 _DESTRUCTIVE_ACTIONS = frozenset({
@@ -100,7 +149,12 @@ _BLOCKED_KEY_COMBOS = {
     frozenset({"ctrl", "option", "delete"}),
     frozenset({"ctrl", "option", "del"}),
     frozenset({"option", "f4"}),
+    # Linux session/VT shortcuts.
+    frozenset({"ctrl", "option", "backspace"}),
+    frozenset({"option", "sysrq"}),
 }
+for _n in range(1, 13):
+    _BLOCKED_KEY_COMBOS.add(frozenset({"ctrl", "option", f"f{_n}"}))
 
 _KEY_ALIASES = {
     "command": "cmd", "control": "ctrl", "alt": "option", "⌘": "cmd", "⌥": "option",
@@ -144,39 +198,112 @@ _session_auto_approve = False
 _always_allow: set = set()  # action names the user unlocked for the session
 
 
+def _configured_backend_name() -> str:
+    """Resolve the backend from config.yaml, then the legacy env override."""
+    env = os.environ.get("ALICE_COMPUTER_USE_BACKEND", "").strip().lower()
+    if env:
+        return env
+    try:
+        from alice_cli.config import load_config
+
+        cu = (load_config() or {}).get("computer_use") or {}
+        if isinstance(cu, dict):
+            return str(cu.get("backend") or "auto").strip().lower()
+    except Exception:
+        pass
+    return "auto"
+
+
 def _get_backend() -> ComputerUseBackend:
     global _backend
     with _backend_lock:
         if _backend is None:
-            backend_name = os.environ.get("ALICE_COMPUTER_USE_BACKEND", "auto").lower()
+            backend_name = _configured_backend_name()
             if backend_name in {"cua", "cua-driver"}:
                 from tools.computer_use.cua_backend import CuaDriverBackend
                 _backend = CuaDriverBackend()
             elif backend_name == "wayland":
                 from tools.computer_use.wayland_backend import WaylandBackend
                 _backend = WaylandBackend()
+            elif backend_name == "atspi":
+                from tools.computer_use.atspi_backend import ATSPIBackend
+                _backend = ATSPIBackend()
+            elif backend_name in {"windows-native", "windows"}:
+                from tools.computer_use.windows_backend import WindowsBackend
+                _backend = WindowsBackend()
             elif backend_name == "noop":  # pragma: no cover
                 _backend = _NoopBackend()
             elif backend_name in {"auto", ""}:
-                # cua-driver's Linux path is X11-only (window enum via
-                # _NET_CLIENT_LIST, capture via XGetImage), so on a pure
-                # Wayland session it sees only the compositor's anchor and
-                # every capture fails. Prefer the compositor-native backend
-                # there — it also sees XWayland clients through `hyprctl`,
-                # so nothing is lost inside a Wayland session. X11 sessions
-                # keep cua-driver unchanged.
-                from tools.computer_use.wayland_backend import wayland_backend_available
+                # Linux: prefer the accessibility tree (widgets, native
+                # actions) over the window-only compositor path. cua-driver's
+                # Linux path is X11-only, so on Wayland it is the fallback.
+                if sys.platform == "linux":
+                    from tools.computer_use.atspi_backend import (
+                        ATSPIBackend,
+                        atspi_available,
+                    )
+                    from tools.computer_use.gnome_backend import (
+                        GNOMBackend,
+                        gnome_available,
+                    )
+                    from tools.computer_use.kwin_backend import (
+                        KWinBackend,
+                        kwin_available,
+                    )
+                    from tools.computer_use.wayland_backend import (
+                        WaylandBackend,
+                        wayland_backend_available,
+                    )
+                    from tools.computer_use.wlroots_backend import (
+                        WlrootsBackend,
+                        wlroots_available,
+                    )
 
-                if wayland_backend_available():
-                    from tools.computer_use.wayland_backend import WaylandBackend
+                    _has_screen = (
+                        gnome_available()
+                        or kwin_available()
+                        or wlroots_available()
+                        or wayland_backend_available()
+                    )
+                    if atspi_available() and _has_screen:
+                        _backend = ATSPIBackend()
+                    elif gnome_available():
+                        _backend = GNOMBackend()
+                    elif kwin_available():
+                        _backend = KWinBackend()
+                    elif wlroots_available():
+                        _backend = WlrootsBackend()
+                    elif wayland_backend_available():
+                        _backend = WaylandBackend()
+                    else:
+                        from tools.computer_use.cua_backend import CuaDriverBackend
+                        _backend = CuaDriverBackend()
+                elif sys.platform == "win32":
+                    # cua-driver first (UIA + SendInput); the native Windows
+                    # backend is the fallback when the binary is absent.
+                    from tools.computer_use.cua_backend import (
+                        CuaDriverBackend,
+                        cua_driver_binary_available,
+                    )
+                    from tools.computer_use.windows_backend import (
+                        WindowsBackend,
+                        windows_backend_available,
+                    )
 
-                    _backend = WaylandBackend()
+                    if cua_driver_binary_available():
+                        _backend = CuaDriverBackend()
+                    elif windows_backend_available():
+                        _backend = WindowsBackend()
+                    else:
+                        raise RuntimeError(
+                            "No Windows computer-use backend available: "
+                            "install cua-driver or `pip install uiautomation mss`."
+                        )
                 else:
                     from tools.computer_use.cua_backend import CuaDriverBackend
-
                     _backend = CuaDriverBackend()
             else:
-                raise RuntimeError(f"Unknown ALICE_COMPUTER_USE_BACKEND={backend_name!r}")
+                raise RuntimeError(f"Unknown computer_use.backend={backend_name!r}")
             try:
                 _backend.start()
             except Exception:
@@ -214,10 +341,16 @@ class _NoopBackend(ComputerUseBackend):  # pragma: no cover
     def stop(self) -> None: self._started = False
     def is_available(self) -> bool: return True
 
-    def capture(self, mode: str = "som", app: Optional[str] = None) -> CaptureResult:
-        self.calls.append(("capture", {"mode": mode, "app": app}))
+    def capture(
+        self,
+        mode: str = "som",
+        app: Optional[str] = None,
+        monitor: Optional[str] = None,
+    ) -> CaptureResult:
+        self.calls.append(("capture", {"mode": mode, "app": app, "monitor": monitor}))
         return CaptureResult(mode=mode, width=1024, height=768, png_b64=None,
-                             elements=[], app=app or "", window_title="")
+                             elements=[], app=app or "", window_title="",
+                             capabilities=self.capabilities())
 
     def click(self, **kw) -> ActionResult:
         self.calls.append(("click", kw))
@@ -231,7 +364,7 @@ class _NoopBackend(ComputerUseBackend):  # pragma: no cover
         self.calls.append(("scroll", kw))
         return ActionResult(ok=True, action="scroll")
 
-    def type_text(self, text: str) -> ActionResult:
+    def type_text(self, text: str, element: Optional[int] = None) -> ActionResult:
         self.calls.append(("type", {"text": text}))
         return ActionResult(ok=True, action="type")
 
@@ -286,6 +419,10 @@ def handle_computer_use(args: Dict[str, Any], **kwargs) -> Any:
                     "hint": "Destructive system shortcuts are hard-blocked.",
                 })
 
+    loop_error = _loop_guard_reason(action, args)
+    if loop_error:
+        return json.dumps({"error": loop_error, "action": action})
+
     # Approval gate (destructive actions only).
     if action in _DESTRUCTIVE_ACTIONS:
         err = _request_approval(action, args)
@@ -303,10 +440,46 @@ def handle_computer_use(args: Dict[str, Any], **kwargs) -> Any:
         })
 
     try:
-        return _dispatch(backend, action, args)
+        result = _dispatch(backend, action, args)
     except Exception as e:
         logger.exception("computer_use %s failed", action)
-        return json.dumps({"error": f"{action} failed: {e}"})
+        result = json.dumps({"error": f"{action} failed: {e}"})
+    _audit_action(action, args, result)
+    return result
+
+
+def _audit_action(action: str, args: Dict[str, Any], result: Any) -> None:
+    """Append a one-line action audit when ``computer_use.audit`` is enabled."""
+    try:
+        from alice_cli.config import load_config
+
+        cu = (load_config() or {}).get("computer_use") or {}
+        if not cu.get("audit", False):
+            return
+        import json as _json
+        import time as _time
+        from alice_constants import get_alice_home
+
+        path = get_alice_home() / "logs" / "computer_use_audit.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        ok = None
+        if isinstance(result, str):
+            try:
+                ok = _json.loads(result).get("ok")
+            except Exception:
+                pass
+        record = {
+            "ts": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+            "action": action,
+            "app": args.get("app"),
+            "element": args.get("element"),
+            "coordinate": args.get("coordinate"),
+            "ok": ok,
+        }
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(_json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
 
 def _request_approval(action: str, args: Dict[str, Any]) -> Optional[str]:
@@ -318,8 +491,20 @@ def _request_approval(action: str, args: Dict[str, Any]) -> Optional[str]:
         return None
     cb = _approval_callback
     if cb is None:
-        # No CLI approval wired — default allow. Gateway approval is handled
-        # one layer out via the normal tool-approval infra.
+        # No approval UI wired. Fail open only when the user has not asked
+        # for approvals; otherwise deny with an actionable error.
+        try:
+            from alice_cli.config import load_config
+
+            cu = (load_config() or {}).get("computer_use") or {}
+            if bool(cu.get("require_approval", False)):
+                return json.dumps({
+                    "error": "approval required: wire an approval callback or "
+                             "set computer_use.require_approval: false",
+                    "action": action,
+                })
+        except Exception:
+            pass
         return None
     summary = _summarize_action(action, args)
     try:
@@ -361,15 +546,133 @@ def _summarize_action(action: str, args: Dict[str, Any]) -> str:
     return action
 
 
+def _capture_after_default() -> bool:
+    try:
+        from alice_cli.config import load_config
+
+        cu = (load_config() or {}).get("computer_use") or {}
+        return bool(cu.get("capture_after", False))
+    except Exception:
+        return False
+
+
 def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) -> Any:
-    capture_after = bool(args.get("capture_after"))
+    if "capture_after" in args and args.get("capture_after") is not None:
+        capture_after = bool(args.get("capture_after"))
+    else:
+        capture_after = _capture_after_default()
 
     if action == "capture":
         mode = str(args.get("mode", "som"))
         if mode not in {"som", "vision", "ax"}:
             return json.dumps({"error": f"bad mode {mode!r}; use som|vision|ax"})
-        cap = backend.capture(mode=mode, app=args.get("app"))
+        cap = backend.capture(
+            mode=mode,
+            app=args.get("app"),
+            monitor=args.get("monitor"),
+        )
         return _capture_response(cap, max_elements=_coerce_max_elements(args.get("max_elements")))
+
+    if action == "capabilities":
+        try:
+            caps = backend.capabilities()
+        except Exception as exc:  # pragma: no cover - defensive
+            return json.dumps({"error": f"capabilities failed: {exc}"})
+        return json.dumps({"capabilities": caps})
+
+    if action in {"find", "wait_for", "assert_visible"}:
+        query = str(args.get("query") or "").strip().lower()
+        role = str(args.get("role") or "").strip().lower()
+        app = args.get("app")
+        if not query and not role:
+            return json.dumps({"error": f"{action} requires `query` and/or `role`"})
+        deadline = time.time() + (
+            min(float(args.get("timeout", 10) or 10), 60.0)
+            if action == "wait_for" else 0.0
+        )
+        while True:
+            cap = backend.capture(mode="ax", app=app)
+            matches = [
+                el for el in cap.elements
+                if (not role or role in str(el.role).lower())
+                and (
+                    not query
+                    or query in str(el.label).lower()
+                    or query in str(el.role).lower()
+                )
+            ]
+            if matches:
+                return json.dumps({
+                    "found": True,
+                    "count": len(matches),
+                    "elements": [_element_to_dict(el) for el in matches[:20]],
+                    "capabilities": cap.capabilities,
+                })
+            if action != "wait_for" or time.time() >= deadline:
+                if action == "assert_visible":
+                    return json.dumps({
+                        "found": False,
+                        "error": f"no visible element matched query={query!r} role={role!r}",
+                    })
+                return json.dumps({
+                    "found": False,
+                    "count": 0,
+                    "elements": [],
+                    "capabilities": cap.capabilities,
+                })
+            time.sleep(0.4)
+
+    if action == "scroll_into_view":
+        app = args.get("app")
+        cap = backend.capture(mode="ax", app=app)
+        target = None
+        if args.get("element") is not None:
+            target = next(
+                (el for el in cap.elements if el.index == args["element"]),
+                None,
+            )
+        else:
+            query = str(args.get("query") or "").strip().lower()
+            role = str(args.get("role") or "").strip().lower()
+            target = next(
+                (
+                    el for el in cap.elements
+                    if (not role or role in str(el.role).lower())
+                    and (not query or query in str(el.label).lower())
+                ),
+                None,
+            )
+        if target is None:
+            return json.dumps({
+                "error": "scroll_into_view could not find the target element",
+                "found": False,
+            })
+        x, y, w, h = target.bounds
+        view_w = cap.width or 0
+        view_h = cap.height or 0
+        in_view = (
+            view_w <= 0 or view_h <= 0
+            or (x + w > 0 and y + h > 0 and x < view_w and y < view_h)
+        )
+        if in_view:
+            return json.dumps({
+                "scrolled": False,
+                "in_view": True,
+                "element": _element_to_dict(target),
+            })
+        direction = "up" if y < 0 else "down"
+        res = backend.scroll(
+            direction=direction,
+            amount=5,
+            element=target.index,
+        )
+        return json.dumps({
+            "scrolled": bool(getattr(res, "ok", False)),
+            "in_view": False,
+            "direction": direction,
+            "element": _element_to_dict(target),
+            "message": getattr(res, "message", ""),
+        })
 
     if action == "wait":
         seconds = float(args.get("seconds", 1.0))
@@ -438,7 +741,10 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
         return _maybe_follow_capture(backend, res, capture_after)
 
     if action == "type":
-        res = backend.type_text(args.get("text", ""))
+        res = backend.type_text(
+            args.get("text", ""),
+            element=args.get("element"),
+        )
         return _maybe_follow_capture(backend, res, capture_after)
 
     if action == "key":
@@ -635,6 +941,7 @@ def _capture_response(cap: CaptureResult, max_elements: int = _DEFAULT_MAX_ELEME
                 "total_elements": total_elements,
                 "summary": "\n".join(summary_lines),
                 "vision_unavailable": True,
+                "capabilities": cap.capabilities,
             }
             if truncated_elements:
                 payload["truncated_elements"] = truncated_elements
@@ -661,7 +968,8 @@ def _capture_response(cap: CaptureResult, max_elements: int = _DEFAULT_MAX_ELEME
             ],
             "text_summary": summary,
             "meta": {"mode": cap.mode, "width": response_width, "height": response_height,
-                     "elements": total_elements, "png_bytes": cap.png_bytes_len},
+                     "elements": total_elements, "png_bytes": cap.png_bytes_len,
+                     "capabilities": cap.capabilities},
         }
     # AX-only (or image-missing fallback): text path actually carries the
     # `elements` array, so the truncation note applies here.
@@ -680,6 +988,7 @@ def _capture_response(cap: CaptureResult, max_elements: int = _DEFAULT_MAX_ELEME
         "elements": [_element_to_dict(e) for e in visible_elements],
         "total_elements": total_elements,
         "summary": summary,
+        "capabilities": cap.capabilities,
     }
     if truncated_elements:
         payload["truncated_elements"] = truncated_elements
@@ -851,6 +1160,7 @@ def _route_capture_through_aux_vision(
         "summary": summary,
         "vision_analysis": analysis_text,
         "vision_analysis_routed_via": "auxiliary.vision",
+        "capabilities": cap.capabilities,
     })
 
 
@@ -869,7 +1179,12 @@ def _maybe_follow_capture(
         # that capture_after=True re-captures the same app rather than the frontmost
         # window (which may have changed if the action caused a focus shift).
         last_app = getattr(backend, "_last_app", None)
-        cap = backend.capture(mode="som", app=last_app)
+        # A follow-up is for verification, not for re-describing the screen.
+        # When the main model is text-only, `som` would route the PNG through
+        # auxiliary vision (tens of seconds per action); `ax` verifies element
+        # state in ~1s. Vision-capable main models still get the overlay.
+        follow_mode = "ax" if _should_route_through_aux_vision() else "som"
+        cap = backend.capture(mode=follow_mode, app=last_app)
     except Exception as e:
         logger.warning("follow-up capture failed: %s", e)
         return _text_response(res)
@@ -929,6 +1244,27 @@ def check_computer_use_requirements() -> bool:
     """
     if sys.platform not in ("darwin", "win32", "linux"):
         return False
+    try:
+        if sys.platform == "linux":
+            from tools.computer_use.gnome_backend import gnome_available
+            from tools.computer_use.kwin_backend import kwin_available
+            from tools.computer_use.wayland_backend import wayland_backend_available
+            from tools.computer_use.wlroots_backend import wlroots_available
+
+            if (
+                gnome_available()
+                or kwin_available()
+                or wlroots_available()
+                or wayland_backend_available()
+            ):
+                return True
+        if sys.platform == "win32":
+            from tools.computer_use.windows_backend import windows_backend_available
+
+            if windows_backend_available():
+                return True
+    except Exception:
+        pass
     from tools.computer_use.cua_backend import cua_driver_binary_available
     return cua_driver_binary_available()
 

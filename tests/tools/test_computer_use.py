@@ -116,11 +116,21 @@ class TestRegistration:
              patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=True):
             assert cu_tool.check_computer_use_requirements() is True
 
-    def test_check_fn_false_on_linux_without_binary(self):
+    def test_check_fn_false_on_linux_without_binary_or_native(self):
         from tools.computer_use import tool as cu_tool
         with patch("tools.computer_use.tool.sys.platform", "linux"), \
-             patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=False):
+             patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=False), \
+             patch("tools.computer_use.atspi_backend.atspi_available", return_value=False), \
+             patch("tools.computer_use.wayland_backend.wayland_backend_available", return_value=False):
             assert cu_tool.check_computer_use_requirements() is False
+
+    def test_check_fn_true_on_linux_with_atspi_without_cua(self):
+        from tools.computer_use import tool as cu_tool
+        with patch("tools.computer_use.tool.sys.platform", "linux"), \
+             patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=False), \
+             patch("tools.computer_use.atspi_backend.atspi_available", return_value=True), \
+             patch("tools.computer_use.wayland_backend.wayland_backend_available", return_value=True):
+            assert cu_tool.check_computer_use_requirements() is True
 
     def test_check_fn_false_on_unsupported_platform(self):
         from tools.computer_use import tool as cu_tool
@@ -134,10 +144,11 @@ class TestRegistration:
              patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=True):
             assert cu_tool.check_computer_use_requirements() is True
 
-    def test_check_fn_false_on_windows_without_binary(self):
+    def test_check_fn_false_on_windows_without_binary_or_native(self):
         from tools.computer_use import tool as cu_tool
         with patch("tools.computer_use.tool.sys.platform", "win32"), \
-             patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=False):
+             patch("tools.computer_use.cua_backend.cua_driver_binary_available", return_value=False), \
+             patch("tools.computer_use.windows_backend.windows_backend_available", return_value=False):
             assert cu_tool.check_computer_use_requirements() is False
 
 
@@ -368,7 +379,7 @@ class TestCaptureResponse:
             def start(self): pass
             def stop(self): pass
             def is_available(self): return True
-            def capture(self, mode="som", app=None):
+            def capture(self, mode="som", app=None, monitor=None):
                 return CaptureResult(
                     mode=mode, width=1024, height=768,
                     png_b64=fake_png, elements=[],
@@ -436,7 +447,7 @@ class TestCaptureResponse:
             def start(self): pass
             def stop(self): pass
             def is_available(self): return True
-            def capture(self, mode="som", app=None):
+            def capture(self, mode="som", app=None, monitor=None):
                 return CaptureResult(
                     mode=mode, width=800, height=600,
                     png_b64=fake_png,
@@ -478,7 +489,7 @@ class TestCaptureResponse:
             def start(self): pass
             def stop(self): pass
             def is_available(self): return True
-            def capture(self, mode="som", app=None):
+            def capture(self, mode="som", app=None, monitor=None):
                 return CaptureResult(
                     mode=mode, width=800, height=600,
                     png_b64="",
@@ -627,7 +638,7 @@ class TestCaptureResponse:
             def start(self): pass
             def stop(self): pass
             def is_available(self): return True
-            def capture(self, mode="som", app=None):
+            def capture(self, mode="som", app=None, monitor=None):
                 return CaptureResult(
                     mode=mode, width=800, height=600,
                     png_b64=fake_png, elements=list(elements),
@@ -1258,7 +1269,7 @@ class TestCaptureAfterAppContext:
             def is_available(self):
                 return True
 
-            def capture(self, mode="som", app=None):
+            def capture(self, mode="som", app=None, monitor=None):
                 captured_app_args.append(app)
                 return CaptureResult(
                     mode=mode, width=100, height=100,
@@ -1324,7 +1335,7 @@ class TestCaptureAfterAppContext:
             def is_available(self):
                 return True
 
-            def capture(self, mode="som", app=None):
+            def capture(self, mode="som", app=None, monitor=None):
                 captured_app_args.append(app)
                 return CaptureResult(
                     mode=mode, width=100, height=100,
@@ -2488,7 +2499,7 @@ class TestSessionLifecycle:
         # alice-{12 hex chars} — short enough to surface in logs
         # without being a privacy hazard, unique enough for concurrent runs.
         assert backend._session_id.startswith("alice-")
-        assert len(backend._session_id) == 7 + 12
+        assert len(backend._session_id) == len("alice-") + 12
 
     def test_session_id_unique_per_backend(self):
         from tools.computer_use.cua_backend import CuaDriverBackend
@@ -2562,7 +2573,15 @@ class TestSessionLifecycle:
             "data": "", "images": [], "image_mime_types": [],
             "structuredContent": {"windows": []}, "isError": False,
         }
-        backend.capture(mode="ax")
+        # The empty list is the Wayland placeholder signature on this host;
+        # the guard is tested separately, so bypass it here to assert the
+        # session argument on the list_windows call.
+        from unittest.mock import patch as _patch
+        with _patch(
+            "tools.computer_use.cua_backend._is_wayland_placeholder_enum",
+            return_value=False,
+        ):
+            backend.capture(mode="ax")
         name, args = backend._session.call_tool.call_args.args
         assert name == "list_windows"
         assert args["session"] == backend._session_id

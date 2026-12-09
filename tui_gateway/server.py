@@ -3239,7 +3239,19 @@ def _count_list(obj: object, *path: str) -> int | None:
     return len(cur) if isinstance(cur, list) else None
 
 
+# Cap the tool result shipped to the TUI. The model still gets the full result
+# (or its <persisted-output> preview); the UI only needs a bounded summary.
+# Parsing and re-serialising a multi-megabyte vision/terminal result on the
+# agent thread held the GIL long enough to starve the event loop, producing the
+# "event loop stalled" warnings and huge WebSocket frames.
+_MAX_UI_RESULT_CHARS = 32_000
+
+
 def _tool_summary(name: str, result: str, duration_s: float | None) -> str | None:
+    if isinstance(result, str) and len(result) > _MAX_UI_RESULT_CHARS:
+        # Don't parse a multi-megabyte payload just to derive a one-line
+        # summary; the caller shows a truncated preview instead.
+        return None
     try:
         data = json.loads(result)
     except Exception:
@@ -3316,15 +3328,30 @@ def _on_tool_complete(sid: str, tool_call_id: str, name: str, args: dict, result
     duration_s = time.time() - started_at if started_at else None
     if duration_s is not None:
         payload["duration_s"] = duration_s
-    try:
-        payload["result"] = json.loads(result)
-    except Exception:
-        payload["result"] = result
-    summary = _tool_summary(name, result, duration_s)
-    if summary:
-        payload["summary"] = summary
+    oversized = isinstance(result, str) and len(result) > _MAX_UI_RESULT_CHARS
+    if oversized:
+        # Keep the frame small and skip the full JSON parse. The transcript
+        # shows this preview; the model already received the persisted result.
+        preview_len = min(4_000, _MAX_UI_RESULT_CHARS // 8)
+        payload["result"] = {
+            "truncated": True,
+            "original_chars": len(result),
+            "preview": result[:preview_len],
+        }
+        payload["summary"] = (
+            f"Output truncated for display ({len(result):,} chars) — "
+            "full result available to the agent"
+        )
+    else:
+        try:
+            payload["result"] = json.loads(result)
+        except Exception:
+            payload["result"] = result
+        summary = _tool_summary(name, result, duration_s)
+        if summary:
+            payload["summary"] = summary
     if _session_verbose(sid):
-        result_text = _tool_result_text(result)
+        result_text = _tool_result_text(result)[:_MAX_UI_RESULT_CHARS]
         if result_text:
             payload["result_text"] = result_text
     if name == "todo":
@@ -3334,20 +3361,21 @@ def _on_tool_complete(sid: str, tool_call_id: str, name: str, args: dict, result
                 payload["todos"] = data.get("todos")
         except Exception:
             pass
-    try:
-        from agent.display import render_edit_diff_with_delta
+    if not oversized:
+        try:
+            from agent.display import render_edit_diff_with_delta
 
-        rendered: list[str] = []
-        if render_edit_diff_with_delta(
-            name,
-            result,
-            function_args=args,
-            snapshot=snapshot,
-            print_fn=rendered.append,
-        ):
-            payload["inline_diff"] = "\n".join(rendered)
-    except Exception:
-        pass
+            rendered: list[str] = []
+            if render_edit_diff_with_delta(
+                name,
+                result,
+                function_args=args,
+                snapshot=snapshot,
+                print_fn=rendered.append,
+            ):
+                payload["inline_diff"] = "\n".join(rendered)
+        except Exception:
+            pass
     if _tool_progress_enabled(sid) or payload.get("inline_diff"):
         _emit("tool.complete", sid, payload)
 
@@ -7065,6 +7093,70 @@ def _notification_event_dedup_key(evt: dict) -> tuple:
     return (evt_sid, evt_type)
 
 
+def _tui_notification_mode() -> str:
+    """How background-process completions are delivered in the TUI.
+
+    ``all``/``result``/``error`` dispatch an agent turn (the historical
+    behavior). ``defer`` queues the text and attaches it to the next user
+    prompt, so a background job never spends a model turn on its own. ``off``
+    drops the agent turn entirely.
+    """
+    try:
+        cfg = _load_cfg()
+        raw = (cfg.get("display") or {}).get(
+            "background_process_notifications", "all"
+        )
+    except Exception:
+        raw = "all"
+    mode = str(raw or "all").strip().lower()
+    return mode if mode in {"all", "result", "error", "defer", "off"} else "all"
+
+
+def _should_defer_notification(evt: dict, mode: str) -> bool:
+    if mode == "off":
+        return True
+    if mode == "defer":
+        return True
+    if mode == "result":
+        return evt.get("type") != "completion"
+    if mode == "error":
+        try:
+            return int(evt.get("exit_code") or 0) == 0
+        except (TypeError, ValueError):
+            return False
+    return False
+
+
+def _queue_pending_notification(session: dict, text: str) -> None:
+    with session["history_lock"]:
+        pending = session.setdefault("pending_notifications", [])
+        pending.append(text)
+        # Bound the queue: a chatty background job must not grow the next
+        # prompt without limit. Older updates are already in status.update.
+        if len(pending) > 20:
+            del pending[:-20]
+
+
+def _drain_pending_notifications(session: dict) -> list[str]:
+    with session["history_lock"]:
+        pending = list(session.get("pending_notifications") or [])
+        session["pending_notifications"] = []
+    return [str(item) for item in pending if str(item).strip()]
+
+
+def _attach_pending_notifications(session: dict, text: Any) -> Any:
+    """Prefix deferred process updates onto the next user prompt."""
+    pending = _drain_pending_notifications(session)
+    if pending and isinstance(text, str):
+        return (
+            "[Background process updates since the previous turn]\n"
+            + "\n".join(pending)
+            + "\n\n"
+            + text
+        )
+    return text
+
+
 def _notification_poller_loop(
     stop_event: threading.Event, sid: str, session: dict
 ) -> None:
@@ -7115,6 +7207,12 @@ def _notification_poller_loop(
             _emit("status.update", sid, {"kind": "process", "text": text})
             _emitted.add(_dedup_key)
 
+        _mode = _tui_notification_mode()
+        if _should_defer_notification(evt, _mode):
+            if _mode != "off":
+                _queue_pending_notification(session, text)
+            continue
+
         with session["history_lock"]:
             if session.get("running"):
                 process_registry.completion_queue.put(evt)
@@ -7157,6 +7255,12 @@ def _notification_poller_loop(
         if _dedup_key not in _emitted:
             _emit("status.update", sid, {"kind": "process", "text": text})
             _emitted.add(_dedup_key)
+
+        _mode = _tui_notification_mode()
+        if _should_defer_notification(evt, _mode):
+            if _mode != "off":
+                _queue_pending_notification(session, text)
+            continue
 
         with session["history_lock"]:
             if session.get("running"):
@@ -7241,6 +7345,10 @@ def _start_notification_poller(sid: str, session: dict) -> threading.Event:
 
 
 def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
+    # Attach any deferred background-process updates to this user turn. They
+    # are context for the same model call, not a separate turn, so a chatty
+    # background job no longer costs an extra round-trip.
+    text = _attach_pending_notifications(session, text)
     with session["history_lock"]:
         history = list(session["history"])
         history_version = int(session.get("history_version", 0))
@@ -7391,7 +7499,54 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
                     run_kwargs["task_id"] = session["session_key"]
             except (TypeError, ValueError):
                 pass
-            result = agent.run_conversation(run_message, **run_kwargs)
+            # Budget-exhaustion auto-continue.  The agent loop hard-stops at
+            # max_turns and asks the model for a summary, which turns a long
+            # build into "send continue" every 90 calls.  When the turn ended
+            # only because the budget ran out (not interrupted, not failed),
+            # feed the completion back and let it keep going, bounded by
+            # agent.auto_continue_turns so a runaway loop still stops.
+            try:
+                _auto_continue_limit = int(
+                    ((_load_cfg().get("agent") or {}).get("auto_continue_turns", 2))
+                )
+            except (TypeError, ValueError):
+                _auto_continue_limit = 2
+            _auto_continues = 0
+            from tui_gateway.auto_continue import should_auto_continue
+
+            while True:
+                result = agent.run_conversation(run_message, **run_kwargs)
+                _reason = (
+                    str(result.get("turn_exit_reason") or "")
+                    if isinstance(result, dict)
+                    else ""
+                )
+                if not should_auto_continue(
+                    result, _auto_continues, _auto_continue_limit
+                ):
+                    break
+                _auto_continues += 1
+                print(
+                    f"[tui_gateway] auto-continue {_auto_continues}/"
+                    f"{_auto_continue_limit} after {_reason}",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                _emit(
+                    "message.delta",
+                    sid,
+                    {
+                        "text": (
+                            f"\n\n_(presupuesto agotado, continúo automáticamente "
+                            f"{_auto_continues}/{_auto_continue_limit})_\n\n"
+                        )
+                    },
+                )
+                run_message = (
+                    "Continúe exactamente desde donde quedó. No repita trabajo ya "
+                    "hecho, no resuma y complete la tarea pendiente."
+                )
+                run_kwargs["conversation_history"] = list(result.get("messages") or [])
             if "moa_one_shot_restore" in session:
                 _restore = session.pop("moa_one_shot_restore", None)
                 # Restore the model the user was on before the /moa one-shot.

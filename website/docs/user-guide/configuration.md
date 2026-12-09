@@ -819,9 +819,31 @@ Plugin engines are **never auto-activated** — you must explicitly set `context
 
 See [Memory Providers](/user-guide/features/memory-providers) for the analogous single-select system for memory plugins.
 
+## Computer Use
+
+`computer_use` is a single tool with a platform backend. It is deferred by
+default (behind `tool_search`) so its ~1.3K-token schema is not in every
+request; set `expose: always` to keep it visible when GUI work is frequent.
+
+```yaml
+computer_use:
+  expose: deferred        # deferred | always
+  backend: auto           # auto | cua | atspi | wayland | kwin | windows-native | noop
+  require_approval: false # true: destructive actions need an approval callback
+  capture_after: true
+```
+
+- Linux `auto`: AT-SPI widgets (when `dbus-next` and the a11y bus are
+  available) over Hyprland/KWin; falls back to window-only capture + `grim`.
+- Windows `auto`: cua-driver first, native UIA (`uiautomation` + `mss`) when
+  the binary is absent.
+- `alice computer-use status` prints the effective backend and exposure.
+- `capture` returns a `capabilities` block; the model must not promise
+  background input when the host reports `false` or `partial`.
+
 ## Iteration Budget Pressure
 
-When the agent is working on a complex task with many tool calls, it can burn through its iteration budget (default: 90 turns) without realizing it's running low. Budget pressure automatically warns the model as it approaches the limit:
+When the agent is working on a complex task with many tool calls, it can burn through its iteration budget (default: 200 turns) without realizing it's running low. Budget pressure automatically warns the model as it approaches the limit:
 
 | Threshold | Level | What the model sees |
 |-----------|-------|---------------------|
@@ -832,7 +854,8 @@ Warnings are injected into the last tool result's JSON (as a `_budget_warning` f
 
 ```yaml
 agent:
-  max_turns: 90                # Max iterations per conversation turn (default: 90)
+  max_turns: 200               # Max iterations per conversation turn (default: 200)
+  auto_continue_turns: 2       # TUI turns to resume automatically after max_turns (0 disables)
   api_max_retries: 3           # Retries per provider before fallback engages (default: 3)
 ```
 

@@ -896,6 +896,7 @@ class ContextCompressor(ContextEngine):
         api_mode: str = "",
         abort_on_summary_failure: bool = False,
         max_tokens: int | None = None,
+        tool_prune_threshold: float = 0.0,
     ):
         self.model = model
         self.base_url = base_url
@@ -933,6 +934,22 @@ class ContextCompressor(ContextEngine):
         # window (small models), so auto-compression can still fire (#14690).
         self.threshold_tokens = self._compute_threshold_tokens(
             self.context_length, threshold_percent, self.max_tokens,
+        )
+        # Proactive, no-LLM pruning of old tool results.  Fraction of the
+        # compression threshold at which to run the cheap prune pass before
+        # the full summary. 0 disables it (historical behavior).  A long build
+        # session can carry 300K+ tokens of terminal/read_file output, and
+        # paying the summarizer to compress it is both slower and more
+        # expensive than replacing old results with one-line summaries.
+        try:
+            _prune_ratio = float(tool_prune_threshold)
+        except (TypeError, ValueError):
+            _prune_ratio = 0.0
+        self.tool_prune_threshold = max(0.0, min(_prune_ratio, 1.0))
+        self.tool_prune_tokens = (
+            int(self.threshold_tokens * self.tool_prune_threshold)
+            if self.tool_prune_threshold > 0
+            else 0
         )
         self.compression_count = 0
 
@@ -1101,6 +1118,31 @@ class ContextCompressor(ContextEngine):
                 )
             return False
         return True
+
+    def should_prune_tool_outputs(self, prompt_tokens: int = None) -> bool:
+        """Whether to run the cheap tool-output prune pass this turn.
+
+        Fires between ``tool_prune_tokens`` (a fraction of the compression
+        threshold) and the full compression threshold.  Running below the
+        threshold avoids two cache breaks in the same turn; running above it
+        would duplicate what ``compress()`` already does.
+        """
+        if self.tool_prune_tokens <= 0:
+            return False
+        tokens = prompt_tokens if prompt_tokens is not None else self.last_prompt_tokens
+        if not tokens or tokens < self.tool_prune_tokens:
+            return False
+        return tokens < self.threshold_tokens
+
+    def prune_tool_outputs(
+        self, messages: List[Dict[str, Any]]
+    ) -> tuple[List[Dict[str, Any]], int]:
+        """Replace old tool results with one-line summaries (no LLM call)."""
+        return self._prune_old_tool_results(
+            messages,
+            protect_tail_count=self.protect_last_n,
+            protect_tail_tokens=self.tail_token_budget,
+        )
 
     # ------------------------------------------------------------------
     # Tool output pruning (cheap pre-pass, no LLM call)

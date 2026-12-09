@@ -2448,6 +2448,10 @@ def cmd_proxy(args):
 
 def cmd_whatsapp(args):
     """Set up WhatsApp: choose mode, configure, install bridge, pair via QR."""
+    if getattr(args, "action", "setup") == "status":
+        from alice_cli.whatsapp_status import cmd_whatsapp_status
+
+        raise SystemExit(cmd_whatsapp_status(args))
     _require_tty("whatsapp")
     from alice_cli.config import get_env_value, save_env_value
     from alice_constants import find_node_executable, with_alice_node_path
@@ -2505,6 +2509,17 @@ def cmd_whatsapp(args):
             "separate bot number" if wa_mode == "bot" else "personal number (self-chat)"
         )
         print(f"\n✓ Mode: {mode_label}")
+
+    if wa_mode == "self-chat":
+        print(
+            "  Tip: en self-chat puede usar un grupo dedicado en lugar del chat\n"
+            "  consigo mismo. Configure en config.yaml:\n"
+            "    whatsapp:\n"
+            "      agent_group: Alice Agent\n"
+            "      agent_group_jid: <jid del grupo>\n"
+            "  y añada ese JID a group_allow_from. `alice whatsapp status`\n"
+            "  muestra el JID resuelto y cualquier descarte."
+        )
 
     # ── Step 2: Mode is selected, will enable WhatsApp only after pairing ──
     # We intentionally don't write WHATSAPP_ENABLED=true here.  If the user
@@ -13610,6 +13625,45 @@ def main():
             # resolver `install_cua_driver` and the runtime backend use,
             # so `status` reports what `computer_use` will actually invoke.
             driver_cmd = _cua_driver_cmd()
+            try:
+                from alice_cli.config import load_config
+
+                _cu = (load_config() or {}).get("computer_use") or {}
+                print(f"computer_use.expose:  {_cu.get('expose', 'deferred')}")
+                print(f"computer_use.backend: {_cu.get('backend', 'auto')}")
+            except Exception:
+                pass
+            try:
+                if sys.platform == "linux":
+                    from tools.computer_use.atspi_backend import atspi_available
+                    from tools.computer_use.gnome_backend import gnome_available
+                    from tools.computer_use.kwin_backend import kwin_available
+                    from tools.computer_use.wayland_backend import wayland_backend_available
+                    from tools.computer_use.wlroots_backend import wlroots_available
+
+                    _atspi = atspi_available()
+                    _screen = None
+                    if gnome_available():
+                        _screen = "gnome"
+                    elif kwin_available():
+                        _screen = "kwin"
+                    elif wlroots_available():
+                        _screen = "wlroots"
+                    elif wayland_backend_available():
+                        _screen = "wayland"
+                    if _atspi and _screen:
+                        print(f"effective backend:    atspi+{_screen} (widgets + compositor)")
+                    elif _screen:
+                        print(f"effective backend:    {_screen} (windows only)")
+                elif sys.platform == "win32":
+                    from tools.computer_use.windows_backend import windows_backend_available
+
+                    print(
+                        "effective backend:    "
+                        + ("windows-native" if windows_backend_available() else "cua-driver")
+                    )
+            except Exception:
+                pass
             path = shutil.which(driver_cmd)
             if path:
                 version = ""

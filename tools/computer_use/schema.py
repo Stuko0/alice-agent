@@ -45,6 +45,11 @@ COMPUTER_USE_SCHEMA: Dict[str, Any] = {
                     "wait",
                     "list_apps",
                     "focus_app",
+                    "capabilities",
+                    "find",
+                    "wait_for",
+                    "assert_visible",
+                    "scroll_into_view",
                 ],
                 "description": (
                     "Which action to perform. `capture` is free (no side "
@@ -79,6 +84,16 @@ COMPUTER_USE_SCHEMA: Dict[str, Any] = {
                     "capture is per-window; a single image cannot span "
                     "multiple monitors, so on a multi-screen setup capture "
                     "one window or display at a time."
+                ),
+            },
+            "monitor": {
+                "type": "string",
+                "description": (
+                    "Optional monitor/output name for `action='capture'` "
+                    "(e.g. 'eDP-1', 'HDMI-A-1', or 'all'). Use with "
+                    "`app='screen'` to capture a specific display instead of "
+                    "the active window. Multi-monitor capture returns one "
+                    "image per call; pass the target output explicitly."
                 ),
             },
             "max_elements": {
@@ -191,6 +206,27 @@ COMPUTER_USE_SCHEMA: Dict[str, Any] = {
             "seconds": {
                 "type": "number",
                 "description": "Seconds to wait. Max 30.",
+            },
+            "query": {
+                "type": "string",
+                "description": (
+                    "For action='find'/'wait_for'/'assert_visible': substring "
+                    "to match against an element's role, label, name or text."
+                ),
+            },
+            "role": {
+                "type": "string",
+                "description": (
+                    "For action='find'/'wait_for'/'assert_visible': optional "
+                    "role filter (e.g. 'push button', 'entry', 'text')."
+                ),
+            },
+            "timeout": {
+                "type": "number",
+                "description": (
+                    "For action='wait_for': seconds to poll before failing. "
+                    "Default 10, max 60."
+                ),
             },
             # ── focus_app ──────────────────────────────────────────
             "raise_window": {

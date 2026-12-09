@@ -16,7 +16,22 @@ def build_whatsapp_parser(subparsers, *, cmd_whatsapp: Callable) -> None:
     # =========================================================================
     whatsapp_parser = subparsers.add_parser(
         "whatsapp",
-        help="Set up WhatsApp integration",
-        description="Configure WhatsApp and pair via QR code",
+        help="Set up WhatsApp integration or check its live status",
+        description=(
+            "Configure WhatsApp and pair via QR code, or inspect the running "
+            "Baileys bridge with `alice whatsapp status`."
+        ),
+    )
+    whatsapp_parser.add_argument(
+        "action",
+        nargs="?",
+        choices=("setup", "status"),
+        default="setup",
+        help="setup (default) runs the pairing wizard; status prints bridge health",
+    )
+    whatsapp_parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Machine-readable output for `status`",
     )
     whatsapp_parser.set_defaults(func=cmd_whatsapp)

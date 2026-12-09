@@ -58,6 +58,7 @@ from tools.computer_use.backend import (
 
 _HYPRCTL_TIMEOUT_S = 10
 _GRIM_TIMEOUT_S = 15
+_SCREEN_CAPTURE_SENTINELS = {"screen", "desktop", "fullscreen", "full screen", "all"}
 # ydotool button codes (Linux input-event codes | 0xC0): left 0xC0,
 # right 0xC1, middle 0xC2. Kept explicit because ydotool rejects positional
 # args and its --help is not readable from a subprocess in all versions.
@@ -159,21 +160,82 @@ def _is_wayland_session() -> bool:
 
 
 def wayland_backend_available() -> bool:
-    """True when this host can drive the compositor natively."""
+    """True when this host can drive the compositor natively.
+
+    Hyprland gets full window enumeration. Other wlroots/GNOME sessions fall
+    back to full-screen grim capture + ydotool input (no window list), which
+    is still enough for vision + coordinate actions.
+    """
     return (
         _is_wayland_session()
-        and shutil.which("hyprctl") is not None
         and shutil.which("grim") is not None
+        and shutil.which("ydotool") is not None
     )
 
 
 def _input_injector() -> Optional[str]:
-    """Best available button/keyboard injector, or None (capture-only)."""
+    """Best available button injector, or None (capture-only)."""
     if shutil.which("ydotool"):
         return "ydotool"
     if shutil.which("wtype"):
         return "wtype"
     return None
+
+
+def _keyboard_injector() -> Optional[str]:
+    """Best available keyboard injector.
+
+    `wtype` takes keysyms and is the reliable path for named keys. ydotool is
+    the fallback because its `key` verb takes raw keycodes, not names.
+    """
+    if shutil.which("wtype"):
+        return "wtype"
+    if shutil.which("ydotool"):
+        return "ydotool"
+    return None
+
+
+# XKB keysym names for wtype -k. Keysym names are case-sensitive.
+_KEYSYM_NAMES = {
+    "return": "Return", "enter": "Return", "escape": "Escape", "esc": "Escape",
+    "tab": "Tab", "space": "space", "backspace": "BackSpace",
+    "delete": "Delete", "del": "Delete", "insert": "Insert",
+    "home": "Home", "end": "End", "pageup": "Prior", "page_up": "Prior",
+    "pagedown": "Next", "page_down": "Next",
+    "up": "Up", "down": "Down", "left": "Left", "right": "Right",
+    "menu": "Menu", "print": "Print", "pause": "Pause",
+    "capslock": "Caps_Lock", "numlock": "Num_Lock",
+}
+for _i in range(1, 13):
+    _KEYSYM_NAMES[f"f{_i}"] = f"F{_i}"
+
+# Linux input-event keycodes for ydotool key (press=1, release=0).
+_YDOTOOL_KEYCODES = {
+    "escape": 1, "esc": 1, "tab": 15, "backspace": 14, "enter": 28,
+    "return": 28, "ctrl": 29, "control": 29, "shift": 42, "alt": 56,
+    "option": 56, "super": 125, "win": 125, "space": 57,
+    "capslock": 58, "up": 103, "down": 108, "left": 105, "right": 106,
+    "home": 102, "end": 107, "pageup": 104, "pagedown": 109,
+    "insert": 110, "delete": 111, "menu": 139,
+}
+for _ch in "abcdefghijklmnopqrstuvwxyz":
+    _YDOTOOL_KEYCODES[_ch] = {
+        "a": 30, "b": 48, "c": 46, "d": 32, "e": 18, "f": 33, "g": 34,
+        "h": 35, "i": 23, "j": 36, "k": 37, "l": 38, "m": 50, "n": 49,
+        "o": 24, "p": 25, "q": 16, "r": 19, "s": 31, "t": 20, "u": 22,
+        "v": 47, "w": 17, "x": 45, "y": 21, "z": 44,
+    }[_ch]
+for _ch in "1234567890":
+    _YDOTOOL_KEYCODES[_ch] = {
+        "1": 2, "2": 3, "3": 4, "4": 5, "5": 6,
+        "6": 7, "7": 8, "8": 9, "9": 10, "0": 11,
+    }[_ch]
+
+
+def _normalize_keys(keys: str) -> List[str]:
+    aliases = {"command": "ctrl", "control": "ctrl", "meta": "super", "windows": "super"}
+    parts = [p.strip().lower() for p in keys.replace("+", " ").split() if p.strip()]
+    return [aliases.get(p, p) for p in parts]
 
 
 class WaylandBackend(ComputerUseBackend):
@@ -182,6 +244,7 @@ class WaylandBackend(ComputerUseBackend):
     def __init__(self) -> None:
         self._started = False
         self._last_elements: List[UIElement] = []
+        self._snapshot_id = 0
 
     # ── Lifecycle ───────────────────────────────────────────────────
     def start(self) -> None:
@@ -196,6 +259,8 @@ class WaylandBackend(ComputerUseBackend):
 
     # ── Compositor helpers ──────────────────────────────────────────
     def _dispatch(self, lua_expr: str) -> Tuple[bool, str]:
+        if not shutil.which("hyprctl"):
+            return False, "hyprctl not available on this compositor"
         proc = _run(["hyprctl", "dispatch", lua_expr], _HYPRCTL_TIMEOUT_S)
         out = (proc.stdout or "").strip()
         err = (proc.stderr or "").strip()
@@ -206,6 +271,8 @@ class WaylandBackend(ComputerUseBackend):
         return ok, text
 
     def _clients(self) -> List[Dict[str, Any]]:
+        if not shutil.which("hyprctl"):
+            return []
         proc = _run(["hyprctl", "clients", "-j"], _HYPRCTL_TIMEOUT_S)
         try:
             data = json.loads(proc.stdout or "[]")
@@ -214,12 +281,41 @@ class WaylandBackend(ComputerUseBackend):
         return [c for c in data if isinstance(c, dict)]
 
     def _active_window(self) -> Dict[str, Any]:
+        if not shutil.which("hyprctl"):
+            return {}
         proc = _run(["hyprctl", "activewindow", "-j"], _HYPRCTL_TIMEOUT_S)
         try:
             data = json.loads(proc.stdout or "{}")
         except json.JSONDecodeError:
             return {}
         return data if isinstance(data, dict) else {}
+
+    def _monitors(self) -> List[Dict[str, Any]]:
+        if not shutil.which("hyprctl"):
+            return []
+        proc = _run(["hyprctl", "monitors", "-j"], _HYPRCTL_TIMEOUT_S)
+        try:
+            data = json.loads(proc.stdout or "[]")
+        except json.JSONDecodeError:
+            return []
+        return [m for m in data if isinstance(m, dict)] if isinstance(data, list) else []
+
+    def _monitor_for(self, name: Optional[str] = None) -> Dict[str, Any]:
+        monitors = self._monitors()
+        if not monitors:
+            return {}
+        if name and name.lower() not in {"all", "screen", "desktop"}:
+            needle = name.lower()
+            for m in monitors:
+                if str(m.get("name", "")).lower() == needle:
+                    return m
+            for m in monitors:
+                if needle in str(m.get("name", "")).lower():
+                    return m
+        for m in monitors:
+            if m.get("focused"):
+                return m
+        return monitors[0]
 
     @staticmethod
     def _address_int(address: str) -> int:
@@ -255,27 +351,67 @@ class WaylandBackend(ComputerUseBackend):
         return {}
 
     def _capture_png(
-        self, target: Optional[Dict[str, Any]]
+        self,
+        target: Optional[Dict[str, Any]],
+        monitor: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Optional[bytes], Tuple[int, int]]:
-        """grim the target window (or the whole layout) into PNG bytes."""
+        """grim the target window or monitor into PNG bytes.
+
+        The image is resized to logical pixels so SOM indices and coordinate
+        clicks share the same space as `hyprctl` bounds on HiDPI displays.
+        """
         with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as fh:
             out_path = fh.name
         argv = ["grim"]
-        if target and target.get("at") and target.get("size"):
+        logical_size: Optional[Tuple[int, int]] = None
+        if monitor:
+            name = str(monitor.get("name") or "")
+            if name:
+                argv += ["-o", name]
+            width = int(monitor.get("width") or 0)
+            height = int(monitor.get("height") or 0)
+            scale = float(monitor.get("scale") or 1.0) or 1.0
+            if width and height:
+                logical_size = (max(1, round(width / scale)), max(1, round(height / scale)))
+        elif target and target.get("at") and target.get("size"):
             x, y = target["at"]
             w, h = target["size"]
             # grim's geometry is "x,y WxH" (an 'x' between width and height).
             argv += ["-g", f"{x},{y} {w}x{h}"]
+            logical_size = (max(1, int(w)), max(1, int(h)))
         argv.append(out_path)
         proc = _run(argv, _GRIM_TIMEOUT_S)
         path = Path(out_path)
         try:
             if proc.returncode != 0 or not path.exists() or path.stat().st_size == 0:
                 return None, (0, 0)
-            size = self._png_size(path.read_bytes())
-            return path.read_bytes(), size
+            raw = path.read_bytes()
+            if logical_size:
+                raw = self._resize_png(raw, logical_size)
+            size = self._png_size(raw)
+            return raw, size
         finally:
             path.unlink(missing_ok=True)
+
+    @staticmethod
+    def _resize_png(png: bytes, size: Tuple[int, int]) -> bytes:
+        """Resize a capture to logical pixels (no-op when already equal)."""
+        try:
+            import io
+
+            from PIL import Image
+        except ImportError:
+            return png
+        try:
+            img = Image.open(io.BytesIO(png)).convert("RGB")
+            if img.size == size:
+                return png
+            img = img.resize(size, Image.LANCZOS)
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            return buf.getvalue()
+        except Exception:
+            return png
 
     @staticmethod
     def _png_size(data: bytes) -> Tuple[int, int]:
@@ -322,15 +458,40 @@ class WaylandBackend(ComputerUseBackend):
         return buf.getvalue()
 
     # ── Capture ─────────────────────────────────────────────────────
-    def capture(self, mode: str = "som", app: Optional[str] = None) -> CaptureResult:
-        target = self._target_window(app)
-        png, (width, height) = self._capture_png(target if target else None)
+    def capture(
+        self,
+        mode: str = "som",
+        app: Optional[str] = None,
+        monitor: Optional[str] = None,
+    ) -> CaptureResult:
+        screen_target = bool(
+            monitor
+            or (app and app.strip().lower() in _SCREEN_CAPTURE_SENTINELS)
+        )
+        monitor_info: Dict[str, Any] = {}
+        target: Dict[str, Any] = {}
+        if screen_target:
+            monitor_info = self._monitor_for(monitor or app)
+            png, (width, height) = self._capture_png(None, monitor_info or None)
+        else:
+            target = self._target_window(app)
+            png, (width, height) = self._capture_png(target if target else None)
 
         elements: List[UIElement] = []
+        self._snapshot_id += 1
         if mode in ("ax", "som"):
-            for i, c in enumerate(
-                [c for c in self._clients() if self._visible(c)], start=1
-            ):
+            clients = [c for c in self._clients() if self._visible(c)]
+            if screen_target and monitor_info:
+                mx = int(monitor_info.get("x") or 0)
+                my = int(monitor_info.get("y") or 0)
+                _scale = float(monitor_info.get("scale") or 1.0) or 1.0
+                mw = round(int(monitor_info.get("width") or 0) / _scale)
+                mh = round(int(monitor_info.get("height") or 0) / _scale)
+                clients = [
+                    c for c in clients
+                    if self._window_on_monitor(c, mx, my, mw, mh)
+                ]
+            for i, c in enumerate(clients, start=1):
                 at = c.get("at") or [0, 0]
                 size = c.get("size") or [0, 0]
                 elements.append(
@@ -342,6 +503,10 @@ class WaylandBackend(ComputerUseBackend):
                         app=str(c.get("class", "")),
                         pid=int(c.get("pid") or 0),
                         window_id=self._address_int(str(c.get("address", ""))),
+                        element_token=(
+                            f"wayland|{self._address_int(str(c.get('address', '')))}|"
+                            f"{self._snapshot_id}"
+                        ),
                     )
                 )
         self._last_elements = elements
@@ -350,17 +515,61 @@ class WaylandBackend(ComputerUseBackend):
             png = self._draw_som_overlay(png, elements)
             width, height = self._png_size(png) or (width, height)
 
+        caps = self.capabilities()
+        if monitor_info:
+            caps.update(
+                {
+                    "monitor": monitor_info.get("name"),
+                    "monitor_scale": monitor_info.get("scale"),
+                    "monitor_size": [width, height],
+                }
+            )
         return CaptureResult(
             mode=mode,
             width=width,
             height=height,
             png_b64=base64.b64encode(png).decode("ascii") if png else None,
             elements=elements if mode in ("ax", "som") else [],
-            app=str(target.get("class", "")) if target else "",
-            window_title=str(target.get("title", "")) if target else "",
+            app=str(target.get("class", "")) if target else (
+                str(monitor_info.get("name", "")) if monitor_info else ""
+            ),
+            window_title=str(target.get("title", "")) if target else (
+                f"monitor {monitor_info.get('name', '')}" if monitor_info else ""
+            ),
             png_bytes_len=len(png or b""),
             image_mime_type="image/png" if png else None,
+            capabilities=caps,
         )
+
+    @staticmethod
+    def _window_on_monitor(
+        client: Dict[str, Any], mx: int, my: int, mw: int, mh: int
+    ) -> bool:
+        at = client.get("at") or [0, 0]
+        size = client.get("size") or [0, 0]
+        cx = int(at[0]) + int(size[0]) // 2
+        cy = int(at[1]) + int(size[1]) // 2
+        return mx <= cx < mx + mw and my <= cy < my + mh
+
+    def capabilities(self) -> Dict[str, Any]:
+        monitor = self._monitor_for(None)
+        return {
+            "backend": "wayland",
+            "platform": "linux",
+            "compositor": "hyprland" if shutil.which("hyprctl") else "wayland-generic",
+            "element_source": "windows",
+            "input": (
+                "ydotool" if shutil.which("ydotool")
+                else "wtype" if shutil.which("wtype")
+                else "none"
+            ),
+            "background_input": False,
+            "fullscreen": True,
+            "multi_monitor": len(self._monitors()) > 1,
+            "native_value": False,
+            "monitor": monitor.get("name"),
+            "monitor_scale": monitor.get("scale"),
+        }
 
     # ── Element resolution ──────────────────────────────────────────
     def _resolve_center(
@@ -375,7 +584,12 @@ class WaylandBackend(ComputerUseBackend):
         return None, None
 
     def _move_pointer(self, x: int, y: int) -> Tuple[bool, str]:
-        return self._dispatch(f"hl.dsp.cursor.move({{x={x}, y={y}}})")
+        if shutil.which("hyprctl"):
+            return self._dispatch(f"hl.dsp.cursor.move({{x={x}, y={y}}})")
+        if shutil.which("ydotool"):
+            proc = _run(["ydotool", "mousemove", str(x), str(y)], _HYPRCTL_TIMEOUT_S)
+            return proc.returncode == 0, (proc.stderr or proc.stdout or "").strip()
+        return False, "no pointer injector (install ydotool)"
 
     # ── Pointer actions ─────────────────────────────────────────────
     def click(
@@ -514,7 +728,7 @@ class WaylandBackend(ComputerUseBackend):
         )
 
     # ── Keyboard ────────────────────────────────────────────────────
-    def type_text(self, text: str) -> ActionResult:
+    def type_text(self, text: str, element: Optional[int] = None) -> ActionResult:
         if not text:
             return ActionResult(ok=True, action="type", message="nothing to type")
         if shutil.which("wtype"):
@@ -542,32 +756,52 @@ class WaylandBackend(ComputerUseBackend):
         )
 
     def key(self, keys: str) -> ActionResult:
-        injector = _input_injector()
+        injector = _keyboard_injector()
         if injector is None:
             return ActionResult(
                 ok=False,
                 action="key",
                 message="keyboard injection unavailable (install wtype or ydotool)",
             )
-        combo = [k for k in keys.lower().split("+") if k]
-        mods = {"ctrl": "CTRL", "alt": "ALT", "shift": "SHIFT", "cmd": "SUPER", "super": "SUPER"}
+        combo = _normalize_keys(keys)
+        if not combo:
+            return ActionResult(ok=False, action="key", message="empty key combo")
+        mods = {
+            "ctrl": "CTRL", "shift": "SHIFT", "alt": "ALT",
+            "cmd": "SUPER", "super": "SUPER",
+        }
         if injector == "wtype":
             argv: List[str] = []
             for k in combo:
                 if k in mods:
                     argv += ["-M", mods[k]]
                 else:
-                    argv += ["-k", k]
+                    argv += ["-k", _KEYSYM_NAMES.get(k, k)]
             for k in reversed(combo):
                 if k in mods:
                     argv += ["-m", mods[k]]
             proc = _run(["wtype"] + argv, _HYPRCTL_TIMEOUT_S)
         else:
-            proc = _run(["ydotool", "key"] + ["+".join(combo)], _HYPRCTL_TIMEOUT_S)
+            codes = [_YDOTOOL_KEYCODES.get(k) for k in combo]
+            if any(code is None for code in codes):
+                unknown = [k for k, code in zip(combo, codes) if code is None]
+                return ActionResult(
+                    ok=False,
+                    action="key",
+                    message=(
+                        f"ydotool keycode unknown for {unknown}; install wtype "
+                        "for named keys (wtype -k Return/-k Tab)"
+                    ),
+                )
+            argv = ["ydotool", "key"]
+            argv += [f"{code}:1" for code in codes]
+            argv += [f"{code}:0" for code in reversed(codes)]
+            proc = _run(argv, _HYPRCTL_TIMEOUT_S)
         return ActionResult(
             ok=proc.returncode == 0,
             action="key",
             message=f"sent {keys} via {injector}",
+            meta={"injector": injector, "combo": combo},
         )
 
     # ── Introspection ───────────────────────────────────────────────

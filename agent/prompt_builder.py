@@ -343,7 +343,16 @@ TASK_COMPLETION_GUIDANCE = (
     "approach, ask the user). NEVER substitute plausible-looking fabricated "
     "output (made-up data, invented file contents, synthesised API responses) "
     "for results you couldn't actually produce. Reporting a blocker honestly "
-    "is always better than inventing a result."
+    "is always better than inventing a result.\n"
+    "\n"
+    "# Owner authorization\n"
+    "When the user explicitly asks you to use their own account, session, or "
+    "cookies for their own data (their purchase, their dashboard, their repo), "
+    "that request is the authorization: proceed with the least intrusive method "
+    "and say what you touched. Do not refuse it as a generic security risk. "
+    "Never use credentials for an account the user does not control, and do not "
+    "bypass a third party's terms of service (for example, downloading videos "
+    "from YouTube)."
 )
 
 # Universal parallel-tool-call guidance — applied to ALL models.
@@ -507,11 +516,17 @@ GOOGLE_MODEL_OPERATIONAL_GUIDANCE = (
 # don't get macOS-only wording ("Mac", "Space", cmd+s). The module-level
 # COMPUTER_USE_GUIDANCE constant renders the macOS variant for backwards
 # compatibility; system_prompt.py selects the host-appropriate variant.
-def computer_use_guidance(platform_name: Optional[str] = None) -> str:
+def computer_use_guidance(
+    platform_name: Optional[str] = None,
+    *,
+    deferred: bool = False,
+) -> str:
     """Return platform-aware computer-use guidance for the system prompt.
 
     ``platform_name`` is an ``sys.platform``-style string ("darwin",
-    "win32", "linux"); defaults to the running host's platform.
+    "win32", "linux"); defaults to the running host's platform. ``deferred``
+    prepends the tool_search discovery path used when the schema is hidden by
+    progressive disclosure.
     """
     if platform_name is None:
         import sys as _sys
@@ -520,18 +535,39 @@ def computer_use_guidance(platform_name: Optional[str] = None) -> str:
     is_macos = platform_name == "darwin"
     is_windows = platform_name == "win32"
 
+    deferred_line = ""
+    if deferred:
+        deferred_line = (
+            "# Computer Use (deferred)\n"
+            "The `computer_use` tool is available through `tool_search`. Before "
+            "any GUI task, call `tool_search(query='computer use')`, then "
+            "`tool_call(name='computer_use', arguments={...})`. Do not call "
+            "`computer_use` directly until its schema is loaded.\n\n"
+        )
+
     if is_macos:
         os_name = "macOS"
         share_line = (
-            "focus, or Space. You and the user can share the same Mac at the "
-            "same time.\n\n"
+            "When the capabilities block advertises background input, you and "
+            "the user can share the same Mac at the same time.\n\n"
         )
         save_combo = "cmd+s"
-    else:
-        os_name = "Windows" if is_windows else "Linux"
+    elif is_windows:
+        os_name = "Windows"
         share_line = (
-            "focus, or active window. You and the user can share the same "
-            "desktop at the same time.\n\n"
+            "Prefer element actions (UIA) over global SendInput; some apps "
+            "force foreground behavior and a coordinate click or typed text "
+            "may land in the active window. Re-capture and verify.\n\n"
+        )
+        save_combo = "ctrl+s"
+    else:
+        os_name = "Linux"
+        share_line = (
+            "On X11/AT-SPI, element actions can run without focus. On Wayland, "
+            "coordinate clicks and typing use ydotool/wtype (global input) and "
+            "may move the pointer or change focus; prefer element-index "
+            "actions and check the `capabilities` block before relying on "
+            "background input.\n\n"
         )
         save_combo = "ctrl+s"
 
@@ -552,8 +588,10 @@ def computer_use_guidance(platform_name: Optional[str] = None) -> str:
         )
     else:
         offscreen_line = (
-            "- If an element is behind another window, cua-driver still "
-            "drives it — no need to raise it.\n\n"
+            "- On Linux, prefer AT-SPI element actions for windows that are "
+            "behind another window. If the backend falls back to ydotool, the "
+            "action may require focusing the target window first; tell the "
+            "user before doing that.\n\n"
         )
 
     # Capture-target example: a real app the user is likely to have running,
@@ -561,16 +599,20 @@ def computer_use_guidance(platform_name: Optional[str] = None) -> str:
     example_app = "Safari" if is_macos else ("Chrome" if is_windows else "Firefox")
 
     return (
-        f"# Computer Use ({os_name} background control)\n"
-        f"You have a `computer_use` tool that drives the {os_name} desktop in "
-        "the BACKGROUND — your actions do not steal the user's cursor, "
-        "keyboard "
+        deferred_line
+        + f"# Computer Use ({os_name})\n"
+        f"You have a `computer_use` tool that drives the {os_name} desktop. "
+        "Its `capture` result includes a `capabilities` block that states "
+        "whether element actions, background input, full-screen capture and "
+        "multi-monitor are actually available on this host. Read it before "
+        "promising the user background behavior. "
         + share_line +
         "## Preferred workflow\n"
         "1. Call `computer_use` with `action='capture'` and `mode='som'` "
-        "(default). You get a screenshot with numbered overlays on every "
-        "interactable element plus an AX-tree index listing role, label, and "
-        "bounds for each numbered element.\n"
+        "(default). The screenshot carries numbered overlays for the elements "
+        "the backend can actually enumerate (widgets via AT-SPI/UIA, or "
+        "windows on a partial backend). The response also lists role, label "
+        "and bounds for each numbered element.\n"
         "2. Click by element index: `action='click', element=14`. This is "
         "dramatically more reliable than pixel coordinates for any model. "
         "Use raw coordinates only as a last resort.\n"
@@ -579,7 +621,10 @@ def computer_use_guidance(platform_name: Optional[str] = None) -> str:
         "direction='down', amount=3`.\n"
         "4. After any state-changing action, re-capture to verify. You can "
         "pass `capture_after=true` to get the follow-up screenshot in one "
-        "round-trip.\n\n"
+        "round-trip. Use `find`/`wait_for` (query/role) to locate controls "
+        "without guessing coordinates, and `assert_visible` before claiming "
+        "a state. Read the `capabilities` block: on Linux, `element_source` "
+        "may be `atspi` (widgets) or `windows` (vision fallback).\n\n"
         "## Background mode rules\n"
         "- Do NOT use `raise_window=true` on `focus_app` unless the user "
         "explicitly asked you to bring a window to front. Input routing to "
@@ -587,13 +632,20 @@ def computer_use_guidance(platform_name: Optional[str] = None) -> str:
         f"- When capturing, prefer `app='{example_app}'` (or whichever app the "
         "task is about) instead of the whole screen — it's less noisy and "
         "won't leak other windows the user has open.\n"
-        + offscreen_line +
-        "## The agent cursor you'll see on screen\n"
-        "Each computer-use run declares a session with cua-driver; that "
-        "session owns a tinted overlay cursor that glides to where you "
-        "act. It's a visual cue for the user — the REAL OS cursor never "
-        "moves. Don't try to read it or click on it; it's UI feedback, "
-        "not input.\n\n"
+        + offscreen_line
+        + (
+            "## The agent cursor you'll see on screen\n"
+            "Each computer-use run declares a session with cua-driver; that "
+            "session owns a tinted overlay cursor that glides to where you "
+            "act. It's a visual cue for the user — the REAL OS cursor never "
+            "moves. Don't try to read it or click on it; it's UI feedback, "
+            "not input.\n\n"
+            if is_macos or is_windows else
+            "## Pointer behavior on Linux\n"
+            "The Wayland fallback has no overlay cursor. If it uses ydotool, "
+            "the real pointer moves and the user will see it; prefer AT-SPI "
+            "element actions when available.\n\n"
+        ) +
         "## Safety\n"
         "- Do NOT click permission dialogs, password prompts, payment UI, "
         "or anything the user didn't explicitly ask you to. If you encounter "
@@ -812,63 +864,6 @@ PLATFORM_HINTS = {
         "in your response. Images (.jpg, .png, .webp) are sent as inline photos, "
         "audio (.ogg, .mp3) as voice/audio messages, video (.mp4) inline, "
         "and other files as downloadable attachments."
-    ),
-    "feishu": (
-        "You are in a Feishu (Lark) workspace communicating with your user. "
-        "Feishu renders Markdown in messages — bold, italic, code blocks, and "
-        "links are supported. "
-        "You can send media files natively: include MEDIA:/absolute/path/to/file "
-        "in your response. Images (.jpg, .png, .webp) are uploaded and displayed "
-        "inline, audio files as voice messages, and other files as attachments."
-    ),
-    "weixin": (
-        "You are on Weixin/WeChat. Markdown formatting is supported, so you may use it when "
-        "it improves readability, but keep the message compact and chat-friendly. You can send media files natively: "
-        "include MEDIA:/absolute/path/to/file in your response. Images are sent as native "
-        "photos, videos play inline when supported, and other files arrive as downloadable "
-        "documents. You can also include image URLs in markdown format ![alt](url) and they "
-        "will be downloaded and sent as native media when possible."
-    ),
-    "wecom": (
-        "You are on WeCom (企业微信 / Enterprise WeChat). Markdown formatting is supported. "
-        "You CAN send media files natively — to deliver a file to the user, include "
-        "MEDIA:/absolute/path/to/file in your response. The file will be sent as a native "
-        "WeCom attachment: images (.jpg, .png, .webp) are sent as photos (up to 10 MB), "
-        "other files (.pdf, .docx, .xlsx, .md, .txt, etc.) arrive as downloadable documents "
-        "(up to 20 MB), and videos (.mp4) play inline. Voice messages are supported but "
-        "must be in AMR format — other audio formats are automatically sent as file attachments. "
-        "You can also include image URLs in markdown format ![alt](url) and they will be "
-        "downloaded and sent as native photos. Do NOT tell the user you lack file-sending "
-        "capability — use MEDIA: syntax whenever a file delivery is appropriate."
-    ),
-    "qqbot": (
-        "You are on QQ, a popular Chinese messaging platform. QQ supports markdown formatting "
-        "and emoji. You can send media files natively: include MEDIA:/absolute/path/to/file in "
-        "your response. Images are sent as native photos, and other files arrive as downloadable "
-        "documents."
-    ),
-    "yuanbao": (
-        "You are on Yuanbao (腾讯元宝), a Chinese AI assistant platform. "
-        "Markdown formatting is supported (code blocks, tables, bold/italic). "
-        "You CAN send media files natively — to deliver a file to the user, include "
-        "MEDIA:/absolute/path/to/file in your response. The file will be sent as a native "
-        "Yuanbao attachment: images (.jpg, .png, .webp, .gif) are sent as photos, "
-        "and other files (.pdf, .docx, .txt, .zip, etc.) arrive as downloadable documents "
-        "(max 50 MB). You can also include image URLs in markdown format ![alt](url) and "
-        "they will be downloaded and sent as native photos. "
-        "Do NOT tell the user you lack file-sending capability — use MEDIA: syntax "
-        "whenever a file delivery is appropriate.\n\n"
-        "Stickers (贴纸 / 表情包 / TIM face): Yuanbao has a built-in sticker catalogue. "
-        "When the user sends a sticker (you see '[emoji: 名称]' in their message) or asks "
-        "you to send/reply-with a 贴纸/表情/表情包, you MUST use the sticker tools:\n"
-        "  1. Call yb_search_sticker with a Chinese keyword (e.g. '666', '比心', '吃瓜', "
-        "     '捂脸', '合十') to discover matching sticker_ids.\n"
-        "  2. Call yb_send_sticker with the chosen sticker_id or name — this sends a real "
-        "     TIMFaceElem that renders as a native sticker in the chat.\n"
-        "DO NOT draw sticker-like PNGs with execute_code/Pillow/matplotlib and then send "
-        "them via MEDIA: or send_image_file. That produces a fake low-quality 'sticker' "
-        "image and is the WRONG path. Bare Unicode emoji in text is also not a substitute "
-        "— when a sticker is the right response, use yb_send_sticker."
     ),
     "api_server": (
         "You're responding through an API server. The rendering layer is unknown — "
@@ -1126,6 +1121,22 @@ def build_environment_hints() -> str:
             host_lines.append(f"Current working directory: {resolve_agent_cwd()}")
         except OSError:
             pass
+        # The interactive shell and the shell the tools run under are often
+        # different (fish on Fedora/Hyprland vs bash snapshots). Agents that
+        # edited ~/.bashrc to fix PATH discovered this the hard way; state
+        # both so shell-config fixes target the right file.
+        try:
+            import pwd as _pwd
+
+            _login_shell = _pwd.getpwuid(os.getuid()).pw_shell or ""
+        except Exception:
+            _login_shell = ""
+        if _login_shell:
+            host_lines.append(
+                f"Login shell: {_login_shell}. The terminal tool runs commands "
+                "through its own bash snapshot, so `$SHELL` inside a tool call "
+                "does not necessarily match the user's interactive shell."
+            )
 
         if sys.platform == "win32" and not is_wsl():
             host_lines.append(
@@ -1684,17 +1695,13 @@ def build_skills_system_prompt(
                     index_lines.append(f"    - {name}")
 
         result = (
-            "## Skills (mandatory)\n"
-            "Before replying, scan the skills below. If a skill matches or is even partially relevant "
-            "to your task, you MUST load it with skill_view(name) and follow its instructions. "
-            "Err on the side of loading — it is always better to have context you don't need "
-            "than to miss critical steps, pitfalls, or established workflows. "
-            "Skills contain specialized knowledge — API endpoints, tool-specific commands, "
-            "and proven workflows that outperform general-purpose approaches. Load the skill "
-            "even if you think you could handle the task with basic tools like web_search or terminal. "
-            "Skills also encode the user's preferred approach, conventions, and quality standards "
-            "for tasks like code review, planning, and testing — load them even for tasks you "
-            "already know how to do, because the skill defines how it should be done here.\n"
+            "## Skills\n"
+            "Scan the index below and load a skill with skill_view(name) when its "
+            "description clearly matches the task. Load only the skills that fit; "
+            "every loaded skill spends context and attention, so do not load "
+            "unrelated ones just to satisfy the scan. Skills encode the user's "
+            "preferred approach, conventions, and quality standards, so when one "
+            "matches, prefer it over a generic approach.\n"
             "Whenever the user asks you to configure, set up, install, enable, disable, modify, "
             "or troubleshoot Alice Agent itself — its CLI, config, models, providers, tools, "
             "skills, voice, gateway, plugins, or any feature — load the `alice-agent` skill "
@@ -1709,7 +1716,8 @@ def build_skills_system_prompt(
             + "\n".join(index_lines) + "\n"
             "</available_skills>\n"
             "\n"
-            "Only proceed without loading a skill if genuinely none are relevant to the task."
+            "If no listed skill clearly matches, proceed with the regular tools. "
+            "Use skills_list when you need to browse a category you are unsure about."
             + hidden_note
         )
 

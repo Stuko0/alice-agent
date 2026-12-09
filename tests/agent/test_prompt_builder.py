@@ -1053,12 +1053,6 @@ class TestPromptBuilderConstants:
         assert "MEDIA:" in hint
         assert "Markdown" in hint
 
-    def test_platform_hints_feishu(self):
-        hint = PLATFORM_HINTS["feishu"]
-        assert "Feishu" in hint
-        assert "MEDIA:" in hint
-        assert "Markdown" in hint
-
     def test_platform_hints_webui(self):
         hint = PLATFORM_HINTS["webui"]
         assert "WebUI" in hint
@@ -1102,6 +1096,9 @@ class TestEnvironmentHints:
         assert "6.8.0-generic" in result
         assert "User home directory:" in result
         assert "Current working directory:" in result
+        # The login shell is stated so shell-config fixes target the right
+        # file (fish vs the bash snapshot the tools run under).
+        assert "Login shell:" in result
         # Linux must NOT get the Windows-specific callouts.
         assert "PowerShell" not in result
         assert "hostname" not in result

@@ -303,6 +303,32 @@ class WhatsAppBehaviorMixin:
                 )
         return cleaned.strip() or text
 
+    def _note_whatsapp_drop(self, reason: str, data: Dict[str, Any]) -> None:
+        """Record (and log) a message dropped by intake policy.
+
+        Without this, a policy drop was indistinguishable from "no message
+        arrived": the gateway never sees the event, so it cannot log it, and
+        the operator sees a silent bot.  Owner/group traffic is logged at
+        INFO; stranger traffic stays at DEBUG to avoid flooding the log.
+        """
+        stats = getattr(self, "_whatsapp_stats", None)
+        if isinstance(stats, dict):
+            stats["dropped"] = int(stats.get("dropped") or 0) + 1
+            drops = stats.setdefault("drops", {})
+            drops[reason] = int(drops.get(reason) or 0) + 1
+        chat_id = str(data.get("chatId") or "")
+        sender_id = str(data.get("senderId") or data.get("from") or "")
+        interesting = bool(data.get("fromOwner")) or chat_id.endswith("@g.us")
+        log = logger.info if interesting else logger.debug
+        log(
+            "[%s] inbound dropped: reason=%s chat=%s sender=%s fromOwner=%s",
+            getattr(self, "name", "Whatsapp"),
+            reason,
+            chat_id or "unknown",
+            sender_id or "unknown",
+            bool(data.get("fromOwner")),
+        )
+
     def _should_process_message(self, data: Dict[str, Any]) -> bool:
         chat_id_raw = str(data.get("chatId") or "")
         # WhatsApp uses pseudo-chats for Status updates (Stories) and
@@ -310,15 +336,18 @@ class WhatsAppBehaviorMixin:
         # and the agent should never reply to them — even in self-chat mode
         # where the bridge may surface them as "fromMe" events.
         if self._is_broadcast_chat(chat_id_raw):
+            self._note_whatsapp_drop("broadcast_chat", data)
             return False
         is_group = data.get("isGroup", False)
         if is_group:
             chat_id = chat_id_raw
             if not self._is_group_allowed(chat_id):
+                self._note_whatsapp_drop("group_not_allowed", data)
                 return False
         else:
             sender_id = str(data.get("senderId") or data.get("from") or "")
             if not self._is_dm_allowed(sender_id):
+                self._note_whatsapp_drop("dm_not_allowed", data)
                 return False
             # DMs that pass the policy gate are always processed
             return True
@@ -335,7 +364,10 @@ class WhatsAppBehaviorMixin:
             return True
         if self._message_mentions_bot(data):
             return True
-        return self._message_matches_mention_patterns(data)
+        if self._message_matches_mention_patterns(data):
+            return True
+        self._note_whatsapp_drop("mention_required", data)
+        return False
 
     # ------------------------------------------------------------------ formatting
     def format_message(self, content: str) -> str:
