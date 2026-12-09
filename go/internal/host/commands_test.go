@@ -338,7 +338,7 @@ func TestConfigDumpMergesAndMasks(t *testing.T) {
 	}
 
 	text := out.String()
-	if !strings.Contains(text, "max_turns: 90") {
+	if !strings.Contains(text, "max_turns: 200") {
 		t.Fatalf("defaults not merged:\n%s", text)
 	}
 	if strings.Contains(text, "sk-1234567890") {
