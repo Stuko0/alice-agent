@@ -7435,6 +7435,7 @@ def _copilot_device_poller(session_id: str) -> None:
         device_code = sess.get("device_code") or ""
         interval = int(sess.get("interval") or 5)
         deadline = float(sess.get("expires_at") or (time.time() + 900))
+        profile = sess.get("profile")
 
     def _set(status: str, message: Optional[str] = None) -> None:
         with _oauth_sessions_lock:
@@ -7465,7 +7466,8 @@ def _copilot_device_poller(session_id: str) -> None:
             try:
                 from alice_cli.config import save_env_value
 
-                save_env_value("COPILOT_GITHUB_TOKEN", token)
+                with _profile_scope(profile):
+                    save_env_value("COPILOT_GITHUB_TOKEN", token)
                 os.environ["COPILOT_GITHUB_TOKEN"] = token
             except Exception as exc:
                 _set("error", f"Could not save the GitHub token: {exc}")
