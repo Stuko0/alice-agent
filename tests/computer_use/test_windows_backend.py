@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import sys
+
+import pytest
+
 from tools.computer_use.backend import UIElement
 from tools.computer_use.windows_backend import (
     WindowsBackend,
@@ -17,6 +21,10 @@ def test_sendkeys_translation():
     assert _sendkeys_combo("f5") == "{F5}"
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="the native backend is available on Windows, so 'unavailable' cannot be asserted there",
+)
 def test_windows_backend_unavailable_off_windows():
     assert windows_backend_available() is False
 
