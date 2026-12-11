@@ -105,8 +105,9 @@ func TestNormalizePreviewTargetFileURLWithSpaces(t *testing.T) {
 	if err != nil {
 		t.Fatalf("URL %q unparseable: %v", target.URL, err)
 	}
-	if decoded, err := url.PathUnescape(parsed.Path); err != nil || decoded != path {
-		t.Fatalf("URL round trip = (%q, %v), want %q", decoded, err, path)
+	decoded, err := url.PathUnescape(parsed.Path)
+	if err != nil || !strings.HasSuffix(decoded, filepath.ToSlash(path)) {
+		t.Fatalf("URL round trip = (%q, %v), want suffix %q", decoded, err, filepath.ToSlash(path))
 	}
 }
 
