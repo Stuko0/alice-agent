@@ -29,7 +29,7 @@
   // The docs site must follow the release GitHub marks as "latest", not a
   // hardcoded version. The fallback is replaced by the API response below.
   const latestRelease = {
-    version: '0.26.4',
+    version: '0.26.5',
     url: 'https://github.com/Stuko0/alice-agent/releases/latest'
   };
 
