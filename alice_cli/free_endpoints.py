@@ -61,6 +61,26 @@ def get_endpoint(endpoint_id: Optional[str] = None) -> dict[str, str]:
     raise ValueError(f"unknown free endpoint '{wanted}'")
 
 
+def max_request_chars_for_base_url(base_url: Optional[str]) -> Optional[int]:
+    """Return the request cap for a known free endpoint URL, if any.
+
+    Configs written before ``max_request_chars`` existed still point at these
+    endpoints, so the runtime asks this instead of assuming the key is present.
+    Matching ignores case and a trailing slash; nothing else needs to match.
+    """
+    normalized = (base_url or "").strip().rstrip("/").lower()
+    if not normalized:
+        return None
+
+    for entry in FREE_ENDPOINTS:
+        if entry["base_url"].rstrip("/").lower() != normalized:
+            continue
+        cap = entry.get("max_request_chars")
+        if cap:
+            return int(cap)
+    return None
+
+
 def _describe_failure(exc: BaseException) -> str:
     if isinstance(exc, urllib.error.HTTPError):
         if exc.code == 429:

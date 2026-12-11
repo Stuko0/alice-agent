@@ -135,3 +135,16 @@ class TestApplyConfig:
         # The legacy string survives as the default, then gets overridden —
         # what matters is that the dict shape is repaired, not crashed on.
         assert saved["model"]["base_url"] == endpoint["base_url"]
+
+
+class TestRequestCapLookup:
+    def test_matches_a_known_endpoint_ignoring_case_and_slash(self):
+        endpoint = fe.get_endpoint()
+
+        assert fe.max_request_chars_for_base_url(endpoint["base_url"]) == 16000
+        assert fe.max_request_chars_for_base_url(endpoint["base_url"].upper() + "/") == 16000
+
+    def test_unknown_or_empty_url_has_no_cap(self):
+        assert fe.max_request_chars_for_base_url("https://example.com/v1") is None
+        assert fe.max_request_chars_for_base_url("") is None
+        assert fe.max_request_chars_for_base_url(None) is None

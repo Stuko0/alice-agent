@@ -1068,6 +1068,20 @@ def init_agent(
             # provider into compact mode.
             if str(_budget_model_cfg.get("provider") or "").strip().lower() == "custom":
                 _raw_budget = _budget_model_cfg.get("max_request_chars")
+                if _raw_budget is None:
+                    # Configs written before the cap key existed still point at
+                    # a known capped endpoint; ask the catalog instead of
+                    # leaving those installs to fail on their next message.
+                    try:
+                        from alice_cli.free_endpoints import (
+                            max_request_chars_for_base_url,
+                        )
+
+                        _raw_budget = max_request_chars_for_base_url(
+                            str(_budget_model_cfg.get("base_url") or "")
+                        )
+                    except Exception:
+                        _raw_budget = None
     except Exception:
         _raw_budget = None
     if _raw_budget is not None:
