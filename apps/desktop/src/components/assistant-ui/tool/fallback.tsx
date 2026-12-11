@@ -2,7 +2,7 @@
 
 import { type ToolCallMessagePartProps, useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
-import { createContext, type FC, type PropsWithChildren, type ReactNode, useContext, useEffect, useMemo } from 'react'
+import { createContext, type FC, type PropsWithChildren, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 
 import { AnsiText } from '@/components/assistant-ui/ansi-text'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
@@ -11,6 +11,7 @@ import { CompactMarkdown } from '@/components/chat/compact-markdown'
 import { FileDiffPanel } from '@/components/chat/diff-lines'
 import { DisclosureRow } from '@/components/chat/disclosure-row'
 import { ZoomableImage } from '@/components/chat/zoomable-image'
+import { openFileWorkbenchTab } from '@/app/workbench/files'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -22,6 +23,8 @@ import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { PrettyLink, LinkifiedText as SharedLinkifiedText, urlSlugTitleLabel } from '@/lib/external-link'
 import { AlertCircle, CheckCircle2 } from '@/lib/icons'
+import { localPreviewTarget } from '@/lib/local-preview'
+import { shouldAutoOpenMarkdownArtifact } from '@/lib/plan-artifacts'
 import { useEnterAnimation } from '@/lib/use-enter-animation'
 import { cn } from '@/lib/utils'
 import { recordPreviewArtifact } from '@/store/preview-status'
@@ -88,6 +91,16 @@ interface ToolStatusCopy {
   statusError: string
   statusRecovered: string
   statusRunning: string
+}
+
+/** The file a create/edit tool touched, if the payload exposes one. */
+function toolArtifactPath(part: ToolPart): string {
+  const args = (part.args ?? {}) as Record<string, unknown>
+  const result = (part.result ?? {}) as Record<string, unknown>
+  const pick = (...values: unknown[]) =>
+    values.find((value): value is string => typeof value === 'string' && value.trim().length > 0)
+
+  return pick(args.path, args.file, args.filepath, result.path, result.resolved_path, result.file) || ''
 }
 
 function rawTechnicalTrace(args: unknown, result: unknown): string {
@@ -308,6 +321,56 @@ function ToolEntry({ part }: ToolEntryProps) {
 
     recordPreviewArtifact(activeSessionId, previewTarget, currentCwd || '')
   }, [activeSessionId, currentCwd, isPending, previewTarget])
+
+  // Markdown artifacts are deliverables: open them in the workbench as soon as
+  // the create/edit finishes. Plans and walkthroughs always open; any markdown
+  // written with write_file opens too. `wasPending` keeps historical messages
+  // from re-opening old files on session load.
+  const wasPending = useRef(isPending)
+  const openedArtifact = useRef(false)
+
+  useEffect(() => {
+    if (openedArtifact.current) {
+      return
+    }
+
+    if (isPending) {
+      wasPending.current = true
+
+      return
+    }
+
+    // A fast tool can mount with its result already present while the turn is
+    // still live; a slow one crosses the pending→done transition. Historical
+    // messages satisfy neither, so they never reopen old files on session load.
+    if (!wasPending.current && !messageRunning) {
+      return
+    }
+
+    wasPending.current = false
+
+    if (view.status === 'error' || typeof window === 'undefined' || !window.aliceDesktop) {
+      return
+    }
+
+    const rawPath = toolArtifactPath(stablePart)
+
+    if (!rawPath) {
+      return
+    }
+
+    const target = localPreviewTarget(rawPath, currentCwd)
+    const absolute = target?.path
+
+    if (!absolute) {
+      return
+    }
+
+    if (shouldAutoOpenMarkdownArtifact(absolute, toolName)) {
+      openedArtifact.current = true
+      openFileWorkbenchTab(absolute)
+    }
+  }, [currentCwd, isPending, messageRunning, stablePart, toolName, view.status])
 
   const detailSections = useMemo(() => {
     if (!view.detail) {

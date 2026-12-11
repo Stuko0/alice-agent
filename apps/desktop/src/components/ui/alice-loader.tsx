@@ -181,6 +181,7 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
   const motifRefs = useRef<Array<SVGPathElement | null>>([])
   const pathRef = useRef<SVGPathElement | null>(null)
   const glowRef = useRef<SVGPathElement | null>(null)
+  const detailRef = useRef<SVGPathElement | null>(null)
   const particleRefs = useRef<Array<SVGCircleElement | null>>([])
   const framesRef = useRef<{ motifs: Point[][]; aligned: Point[][] } | null>(null)
   const [fallback, setFallback] = useState(false)
@@ -235,6 +236,12 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
       glowRef.current?.setAttribute('d', data)
       pathRef.current?.setAttribute('data-motif', ALICE_MOTIFS[motif]?.name ?? '')
 
+      const local = elapsed % SEGMENT_MS
+      const detailOpacity = local < HOLD_MS ? 0.55 : Math.max(0, 1 - (local - HOLD_MS) / MORPH_MS) * 0.55
+
+      detailRef.current?.setAttribute('d', ALICE_MOTIFS[motif]?.detail ?? '')
+      detailRef.current?.setAttribute('opacity', detailOpacity.toFixed(3))
+
       const head = (elapsed / ORBIT_MS) % 1
 
       particleRefs.current.forEach((node, index) => {
@@ -274,7 +281,9 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
     return () => window.clearInterval(timer)
   }, [fallback, reducedMotion])
 
-  const staticPath = ALICE_MOTIFS[reducedMotion ? ALICE_MOTIFS.length - 1 : fallbackIndex].path
+  const staticMotif = ALICE_MOTIFS[reducedMotion ? ALICE_MOTIFS.length - 1 : fallbackIndex]
+  const staticPath = staticMotif.path
+  const staticDetail = staticMotif.detail ?? ''
 
   return (
     <div
@@ -319,6 +328,23 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
                     }
               }
             />
+            {staticDetail && (
+              <path
+                d={staticDetail}
+                opacity={0.55}
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={1.35}
+                style={
+                  reducedMotion
+                    ? undefined
+                    : {
+                        animation: `alice-loader-fade ${CYCLE_MS}ms ${(fallbackIndex * CYCLE_MS) / ALICE_MOTIFS.length}ms infinite`
+                      }
+                }
+              />
+            )}
           </g>
         ) : (
           <g>
@@ -336,6 +362,14 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth={4.5}
+            />
+            <path
+              opacity="0.55"
+              ref={detailRef}
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={1.35}
             />
             {Array.from({ length: PARTICLES }, (_, index) => (
               <circle

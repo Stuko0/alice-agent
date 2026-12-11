@@ -396,6 +396,12 @@ PLAN_MODE_GUIDANCE = (
     "3. Call out risks, assumptions, and anything you could not verify.\n"
     "4. Give the verification steps (commands or tests) that would prove the "
     "change works.\n"
+    "When you save the plan, use `- [ ]` for checkable steps and `- ( )` for "
+    "mutually exclusive options; the desktop renders them as controls the user "
+    "can check, comment on, approve, or replan.\n"
+    "After executing an approved plan (or a requested slice of it), write a "
+    "walkthrough under `.alice/walkthroughs/` covering what changed, why, the "
+    "files touched, the real verification output, how to try it, and next steps.\n"
     "End by asking for approval to implement. Do not claim work is done that "
     "you were not allowed to perform."
 )

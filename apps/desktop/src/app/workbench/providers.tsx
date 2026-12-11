@@ -124,7 +124,7 @@ const files: WorkbenchProvider = {
     return undefined
   },
   render(entry, ctx) {
-    if (entry.kind === 'file') {return <FilePanel tabKey={entry.key} />}
+    if (entry.kind === 'file') {return <FilePanel requestGateway={ctx.requestGateway} tabKey={entry.key} />}
 
     return (
       <RightSidebarPane

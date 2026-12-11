@@ -6,19 +6,28 @@ import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { readDesktopFileDataUrl, readDesktopFileText, statDesktopFile } from '@/lib/desktop-fs'
 import { localPreviewTarget } from '@/lib/local-preview'
+import { isPlanPath, isWalkthroughPath } from '@/lib/plan-artifacts'
 import { notifyError } from '@/store/notifications'
 import { $workbenchActiveKey } from '@/store/workbench'
 import { $workspaceChangeTick } from '@/store/workspace-events'
 
 import { fileTabKey, fileTabPath, markFileActivity, markFileMissing } from './files'
 import { officeExtension, OfficePreview } from './office-preview'
+import { PlanPreview } from './plan-preview'
+import { WalkthroughPreview } from './walkthrough-preview'
 
 /**
  * A file tab's content. It reuses the same rich previewer the browser's file
  * tabs use (markdown/source/diff, images, editing), so Files and Browser never
  * drift into two different file viewers.
  */
-export function FilePanel({ tabKey }: { tabKey: string }) {
+export function FilePanel({
+  tabKey,
+  requestGateway
+}: {
+  requestGateway: <T = unknown>(method: string, params?: Record<string, unknown>) => Promise<T>
+  tabKey: string
+}) {
   const path = fileTabPath(tabKey)
   const tick = useStore($workspaceChangeTick)
   const activeKey = useStore($workbenchActiveKey)
@@ -146,6 +155,8 @@ export function FilePanel({ tabKey }: { tabKey: string }) {
   }
 
   const officeFile = officeExtension(path)
+  const planFile = Boolean(path && isPlanPath(path))
+  const walkthroughFile = Boolean(path && isWalkthroughPath(path))
 
   const shell = (
     <div className="flex h-7 shrink-0 items-center gap-1 border-b border-(--ui-stroke-tertiary) bg-(--ui-bg-tertiary) px-1.5">
@@ -232,15 +243,21 @@ export function FilePanel({ tabKey }: { tabKey: string }) {
         </div>
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden" ref={previewRef}>
-          <Suspense
-            fallback={
-              <div className="p-4 text-[0.72rem] text-(--ui-text-tertiary)" role="status">
-                Loading preview…
-              </div>
-            }
-          >
-            <LocalFilePreview reloadKey={tick} target={target} />
-          </Suspense>
+          {planFile ? (
+            <PlanPreview path={path} requestGateway={requestGateway} />
+          ) : walkthroughFile ? (
+            <WalkthroughPreview path={path} />
+          ) : (
+            <Suspense
+              fallback={
+                <div className="p-4 text-[0.72rem] text-(--ui-text-tertiary)" role="status">
+                  Loading preview…
+                </div>
+              }
+            >
+              <LocalFilePreview reloadKey={tick} target={target} />
+            </Suspense>
+          )}
         </div>
       )}
     </div>

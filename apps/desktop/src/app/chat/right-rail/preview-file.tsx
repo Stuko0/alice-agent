@@ -15,6 +15,7 @@ import { ALICE_PATHS_MIME } from '@/app/chat/hooks/use-composer-actions'
 import { isAddSelectionShortcut } from '@/app/right-sidebar/terminal/selection'
 import { CodeEditor } from '@/components/chat/code-editor'
 import { FileDiffPanel } from '@/components/chat/diff-lines'
+import { ZoomableImage } from '@/components/chat/zoomable-image'
 import { chunkTextLines, useFixedRowWindow } from '@/components/chat/fixed-row-window'
 import { PageLoader } from '@/components/page-loader'
 import { translateNow, useI18n } from '@/i18n'
@@ -31,6 +32,7 @@ import {
 } from '@/lib/desktop-fs'
 import { Check, Pencil, X } from '@/lib/icons'
 import { previewFilePath } from '@/lib/local-preview'
+import { mediaExternalUrl } from '@/lib/media'
 import { shikiLanguageForFilename } from '@/lib/markdown-code'
 import { recordPreviewEvent } from '@/lib/preview-telemetry'
 import { getCachedPreviewText, previewTextCacheKey, putCachedPreviewText } from '@/lib/preview-text-cache'
@@ -347,6 +349,56 @@ function HighlightedCode({ code, language }: { code: string; language: string })
   )
 }
 
+function resolveMarkdownMedia(src: string, basePath?: string): string {
+  if (/^(?:https?:|data:|file:)/i.test(src)) {
+    return src
+  }
+
+  if (src.startsWith('/')) {
+    return mediaExternalUrl(src)
+  }
+
+  if (!basePath) {
+    return src
+  }
+
+  const baseDir = basePath.replace(/[\\/][^\\/]*$/, '')
+  const parts = `${baseDir}/${src}`.split('/')
+  const out: string[] = []
+
+  for (const part of parts) {
+    if (!part || part === '.') {
+      continue
+    }
+
+    if (part === '..') {
+      out.pop()
+    } else {
+      out.push(part)
+    }
+  }
+
+  const absolute = `/${out.join('/')}`
+
+  return mediaExternalUrl(absolute)
+}
+
+function MarkdownImage({ basePath, ...props }: ComponentProps<'img'> & { basePath?: string }) {
+  const resolved = props.src ? resolveMarkdownMedia(props.src, basePath) : ''
+
+  if (!resolved) {
+    return null
+  }
+
+  return (
+    <ZoomableImage
+      alt={props.alt}
+      className="my-4 max-h-96 w-auto rounded-md border border-border"
+      src={resolved}
+    />
+  )
+}
+
 const MARKDOWN_COMPONENTS = {
   h1: tagged('h1'),
   h2: tagged('h2'),
@@ -358,7 +410,38 @@ const MARKDOWN_COMPONENTS = {
   li: tagged('li'),
   blockquote: tagged('blockquote'),
   pre: tagged('pre'),
-  code: MarkdownCode
+  code: MarkdownCode,
+  img: MarkdownImage
+}
+
+/** Render one markdown fragment with the same typography as a file preview. */
+export function MarkdownFragment({
+  basePath,
+  className,
+  text
+}: {
+  basePath?: string
+  className?: string
+  text: string
+}) {
+  const components = useMemo(
+    () =>
+      basePath
+        ? {
+            ...MARKDOWN_COMPONENTS,
+            img: (props: ComponentProps<'img'>) => <MarkdownImage {...props} basePath={basePath} />
+          }
+        : MARKDOWN_COMPONENTS,
+    [basePath]
+  )
+
+  return (
+    <div className={className}>
+      <Streamdown components={components} controls={false} mode="static" parseIncompleteMarkdown={false}>
+        {text}
+      </Streamdown>
+    </div>
+  )
 }
 
 function MarkdownPreview({ text }: { text: string }) {

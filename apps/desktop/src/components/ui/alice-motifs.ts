@@ -1,47 +1,69 @@
 /**
  * Four silhouettes from Alice's Wonderland, drawn as single closed outlines so
- * they can be resampled and interpolated into each other. Keep each motif to
- * one continuous subpath: the loader morphs point-by-point, and a second
- * subpath would make the interpolation jump across the gap.
+ * they can be resampled and interpolated into each other. Keep each motif's
+ * main path to one continuous subpath: the loader morphs point-by-point, and a
+ * second subpath would make the interpolation jump across the gap.
+ *
+ * `detail` adds the line-art that makes each drawing recognisable at rest
+ * (Vorpal's engraving, the Hatter's card, the raven's wing and eye, the rose's
+ * spiral, stem and leaf). It is not morphed; the loader fades it in while the
+ * motif holds and out while the silhouette is in flight.
  */
 export interface AliceMotif {
   name: string
-  /** Closed outline in a 100×100 viewBox. */
+  /** Closed silhouette in a 100×100 viewBox. */
   path: string
+  /** Extra line-art shown while this motif is at rest. */
+  detail?: string
 }
 
 export const ALICE_MOTIFS: readonly AliceMotif[] = [
   {
     name: 'vorpal',
-    // Vorpal blade: tip, blade, crossguard, grip, pommel.
+    // Vorpal blade: pointed blade, collar, grip and pommel.
     path:
-      'M50 8 C53 18 56 34 58 50 L64 52 C68 53 72 54 74 56 C75 57 75 59 74 60 ' +
-      'L60 60 L60 76 C60 79 58 82 55 84 L50 87 L45 84 C42 82 40 79 40 76 ' +
-      'L40 60 L26 60 C25 59 25 57 26 56 C28 54 32 53 36 52 L42 50 ' +
-      'C44 34 47 18 50 8 Z'
+      'M50 6 C54 18 58 34 60 46 L64 50 L64 54 L60 54 L60 58 L66 62 ' +
+      'L66 78 C66 82 58 87 50 88 C42 87 34 82 34 78 L34 62 L40 58 ' +
+      'L40 54 L36 54 L36 50 L40 46 C42 34 46 18 50 6 Z',
+    // Engraved floral scrollwork down the blade.
+    detail:
+      'M52 16 C58 24 46 30 52 38 C58 46 46 52 50 58 ' +
+      'M46 24 C42 28 46 32 42 36'
   },
   {
     name: 'hat',
-    // Mad Hatter top hat: crown, brim, and a slightly tilted band edge.
+    // Mad Hatter top hat: tapered crown, band edge and wide brim.
     path:
-      'M50 16 C56 16 61 21 61 27 L61 44 L58 46 L58 62 C72 62 80 66 80 71 ' +
-      'C80 77 68 80 50 80 C32 80 20 77 20 71 C20 66 28 62 39 62 ' +
-      'L39 27 C39 21 44 16 50 16 Z'
+      'M38 22 C38 16 43 12 50 12 C57 12 62 16 62 22 L62 58 ' +
+      'C72 58 82 62 82 70 C82 78 68 82 50 82 C32 82 18 78 18 70 ' +
+      'C18 62 28 58 38 58 Z',
+    // Hat band and the playing card tucked into it.
+    detail: 'M38 46 L62 46 M52 44 L64 50 L60 58 L48 52 Z'
   },
   {
     name: 'raven',
-    // Perched raven: beak at the right, folded wing, tail and claws.
+    // Perched raven: beak, round head, folded wing, tail and claws.
     path:
-      'M62 34 L70 30 L64 38 C66 44 66 50 62 56 C66 60 68 64 70 70 ' +
-      'L60 66 L56 76 L50 70 L46 80 L42 70 L34 74 L38 64 ' +
-      'C32 60 28 52 30 44 C32 36 40 30 48 30 L52 24 L56 30 L62 34 Z'
+      'M22 38 L34 30 C40 27 47 28 52 33 L64 42 L72 58 L58 62 ' +
+      'L54 76 L46 72 C40 68 36 62 34 56 C30 50 26 44 22 38 Z',
+    // Wing feather line, eye and the two straight claws.
+    detail:
+      'M42 42 C48 46 52 52 50 60 ' +
+      'M46 36 m-1.5 0 a1.5 1.5 0 1 0 3 0 a1.5 1.5 0 1 0 -3 0 ' +
+      'M42 72 L42 82 M42 82 L36 82 M48 72 L48 82 M48 82 L54 82'
   },
   {
     name: 'rose',
     // Rose bloom: five petal lobes around a tight centre.
     path:
-      'M50 18 C57 18 63 21 66 26 C73 27 77 34 75 41 C81 46 79 55 73 59 ' +
-      'C71 66 64 71 56 69 C51 74 43 73 39 68 C31 69 25 62 27 55 ' +
-      'C21 50 23 41 29 38 C29 30 36 24 43 26 C45 21 47 18 50 18 Z'
+      'M50 14 C57 14 63 18 65 24 C71 26 75 32 73 38 C78 44 76 52 70 56 ' +
+      'C68 62 62 66 56 64 C51 69 43 69 38 64 C32 66 26 62 24 56 ' +
+      'C18 52 16 44 21 38 C19 32 23 26 29 24 C31 18 37 14 44 15 ' +
+      'C46 14 48 14 50 14 Z',
+    // Spiral centre, stem and a single leaf.
+    detail:
+      'M50 30 C56 30 60 34 60 40 C60 46 54 49 50 47 ' +
+      'C46 45 45 41 48 38 C51 35 55 37 55 40 ' +
+      'M50 64 L50 88 M50 76 C44 74 40 70 38 66 C42 68 46 70 50 72'
   }
 ] as const
