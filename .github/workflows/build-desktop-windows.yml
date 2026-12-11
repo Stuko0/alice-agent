@@ -240,6 +240,19 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Prepare release notes
+        shell: bash
+        run: |
+          tag="${{ inputs.publish_tag != '' && inputs.publish_tag || github.ref_name }}"
+          notes=".github/release-notes/${tag}.md"
+          if [ -f "$notes" ]; then
+            cp "$notes" release-notes.md
+          else
+            echo "Release ${tag}" > release-notes.md
+          fi
+          echo "Using release notes:"
+          cat release-notes.md
+
       - name: Upload to release (tag push or manual publish)
         # Tag pushes publish automatically. A workflow_dispatch can publish to
         # an existing tag too (publish_tag), which is how a release can be
@@ -248,7 +261,8 @@ jobs:
         uses: softprops/action-gh-release@v2  # v2.2.1
         with:
           tag_name: ${{ inputs.publish_tag != '' && inputs.publish_tag || github.ref_name }}
-          make_latest: ${{ inputs.publish_tag != '' }}
+          make_latest: true
+          body_path: release-notes.md
           files: |
             apps/desktop-wails/build/bin/alice-desktop.exe
             apps/desktop-wails/build/bin/alice-desktop.exe.sha256
