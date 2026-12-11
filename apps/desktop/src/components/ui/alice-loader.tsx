@@ -4,14 +4,15 @@ import { cn } from '@/lib/utils'
 
 import { ALICE_MOTIFS } from './alice-motifs'
 
-const SAMPLE_COUNT = 144
+const SAMPLE_COUNT = 76
+const STROKE_COUNT = ALICE_MOTIFS[0].strokes.length
 const PARTICLES = 18
-const HOLD_MS = 550
-const MORPH_MS = 750
+const HOLD_MS = 600
+const MORPH_MS = 760
 const SEGMENT_MS = HOLD_MS + MORPH_MS
 const CYCLE_MS = SEGMENT_MS * ALICE_MOTIFS.length
 const ORBIT_MS = 1800
-const MOTIF_BOX = 72
+const MOTIF_BOX = 76
 const VIEWBOX_CENTER = 50
 
 interface Point {
@@ -62,29 +63,31 @@ function samplePath(path: SVGPathElement, count: number): Point[] {
   const points: Point[] = []
 
   for (let index = 0; index < count; index += 1) {
-    const point = path.getPointAtLength((index / count) * total)
+    const point = path.getPointAtLength((index / (count - 1)) * total)
     points.push({ x: point.x, y: point.y })
   }
 
   return points
 }
 
-/** Centre each outline and fit it inside a shared box so morphs keep scale. */
-function normalize(points: Point[]): Point[] {
-  if (points.length === 0) {
-    return points
-  }
-
+/** Centre every stroke of one motif in the same box so morphs keep scale. */
+function normalizeStrokes(strokes: Point[][]): Point[][] {
   let minX = Infinity
   let minY = Infinity
   let maxX = -Infinity
   let maxY = -Infinity
 
-  for (const point of points) {
-    minX = Math.min(minX, point.x)
-    minY = Math.min(minY, point.y)
-    maxX = Math.max(maxX, point.x)
-    maxY = Math.max(maxY, point.y)
+  for (const stroke of strokes) {
+    for (const point of stroke) {
+      minX = Math.min(minX, point.x)
+      minY = Math.min(minY, point.y)
+      maxX = Math.max(maxX, point.x)
+      maxY = Math.max(maxY, point.y)
+    }
+  }
+
+  if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
+    return strokes
   }
 
   const width = Math.max(maxX - minX, 1)
@@ -93,10 +96,12 @@ function normalize(points: Point[]): Point[] {
   const centerX = (minX + maxX) / 2
   const centerY = (minY + maxY) / 2
 
-  return points.map(point => ({
-    x: VIEWBOX_CENTER + (point.x - centerX) * scale,
-    y: VIEWBOX_CENTER + (point.y - centerY) * scale
-  }))
+  return strokes.map(stroke =>
+    stroke.map(point => ({
+      x: VIEWBOX_CENTER + (point.x - centerX) * scale,
+      y: VIEWBOX_CENTER + (point.y - centerY) * scale
+    }))
+  )
 }
 
 /** Rotate/reverse `target` to line its points up with `source`'s start. */
@@ -153,37 +158,53 @@ function interpolate(from: Point[], to: Point[], progress: number): Point[] {
   })
 }
 
-function pathData(points: Point[]): string {
+function pathData(points: Point[], closed: boolean): string {
   if (points.length === 0) {
     return ''
   }
 
-  return `${points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(' ')} Z`
+  return `${points.map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(' ')}${
+    closed ? ' Z' : ''
+  }`
 }
 
-function frameFor(motifs: Point[][], aligned: Point[][], elapsed: number) {
-  const segment = Math.floor(elapsed / SEGMENT_MS) % motifs.length
+interface Frame {
+  motif: number
+  strokes: Point[][]
+}
+
+interface Frames {
+  aligned: Point[][][]
+  closed: boolean[][]
+  motifs: Point[][][]
+}
+
+function frameFor(frames: Frames, elapsed: number): Frame {
+  const segment = Math.floor(elapsed / SEGMENT_MS) % frames.motifs.length
   const local = elapsed % SEGMENT_MS
-  const current = motifs[segment]
+  const current = frames.motifs[segment]
 
   if (local < HOLD_MS) {
-    return { points: current, motif: segment }
+    return { motif: segment, strokes: current }
   }
 
+  const progress = (local - HOLD_MS) / MORPH_MS
+
   return {
-    points: interpolate(current, aligned[segment], (local - HOLD_MS) / MORPH_MS),
-    motif: segment
+    motif: segment,
+    strokes: current.map((stroke, index) => interpolate(stroke, frames.aligned[segment][index], progress))
   }
 }
 
 export function AliceLoader({ className, label = 'Loading', role = 'status', ...props }: AliceLoaderProps) {
   const reducedMotion = usePrefersReducedMotion()
-  const motifRefs = useRef<Array<SVGPathElement | null>>([])
-  const pathRef = useRef<SVGPathElement | null>(null)
+  const motifRefs = useRef<Array<Array<SVGPathElement | null>>>(
+    ALICE_MOTIFS.map(() => Array.from({ length: STROKE_COUNT }, () => null))
+  )
+  const strokeRefs = useRef<Array<SVGPathElement | null>>([])
   const glowRef = useRef<SVGPathElement | null>(null)
-  const detailRef = useRef<SVGPathElement | null>(null)
   const particleRefs = useRef<Array<SVGCircleElement | null>>([])
-  const framesRef = useRef<{ motifs: Point[][]; aligned: Point[][] } | null>(null)
+  const framesRef = useRef<Frames | null>(null)
   const [fallback, setFallback] = useState(false)
   const [fallbackIndex, setFallbackIndex] = useState(0)
 
@@ -193,19 +214,25 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
     }
 
     try {
-      const sampled = motifRefs.current.map(node =>
-        node ? normalize(samplePath(node, SAMPLE_COUNT)) : []
+      const sampled: Point[][][] = motifRefs.current.map(strokes =>
+        normalizeStrokes(strokes.map(node => (node ? samplePath(node, SAMPLE_COUNT) : [])))
       )
 
-      if (sampled.some(points => points.length !== SAMPLE_COUNT)) {
+      if (
+        sampled.some(strokes => strokes.length !== STROKE_COUNT) ||
+        sampled.some(strokes => strokes.some(points => points.length !== SAMPLE_COUNT))
+      ) {
         setFallback(true)
 
         return
       }
 
       framesRef.current = {
-        motifs: sampled,
-        aligned: sampled.map((points, index) => align(points, sampled[(index + 1) % sampled.length]))
+        aligned: sampled.map((strokes, index) =>
+          strokes.map((points, strokeIndex) => align(points, sampled[(index + 1) % sampled.length][strokeIndex]))
+        ),
+        closed: ALICE_MOTIFS.map(motif => motif.strokes.map(stroke => stroke.trim().endsWith('Z'))),
+        motifs: sampled
       }
       setFallback(false)
     } catch {
@@ -229,35 +256,32 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
 
     const paint = (now: number) => {
       const elapsed = now - startedAt
-      const { points, motif } = frameFor(frames.motifs, frames.aligned, elapsed)
-      const data = pathData(points)
+      const frame = frameFor(frames, elapsed)
+      const closed = frames.closed[frame.motif]
 
-      pathRef.current?.setAttribute('d', data)
-      glowRef.current?.setAttribute('d', data)
-      pathRef.current?.setAttribute('data-motif', ALICE_MOTIFS[motif]?.name ?? '')
-
-      const local = elapsed % SEGMENT_MS
-      const detailOpacity = local < HOLD_MS ? 0.55 : Math.max(0, 1 - (local - HOLD_MS) / MORPH_MS) * 0.55
-
-      detailRef.current?.setAttribute('d', ALICE_MOTIFS[motif]?.detail ?? '')
-      detailRef.current?.setAttribute('opacity', detailOpacity.toFixed(3))
+      frame.strokes.forEach((points, index) => {
+        strokeRefs.current[index]?.setAttribute('d', pathData(points, closed[index]))
+      })
+      glowRef.current?.setAttribute('d', pathData(frame.strokes[0] ?? [], closed[0] ?? false))
+      strokeRefs.current[0]?.setAttribute('data-motif', ALICE_MOTIFS[frame.motif]?.name ?? '')
 
       const head = (elapsed / ORBIT_MS) % 1
+      const orbit = frame.strokes[0] ?? []
 
       particleRefs.current.forEach((node, index) => {
-        if (!node || points.length === 0) {
+        if (!node || orbit.length === 0) {
           return
         }
 
-        const tail = (index * 2) / points.length
+        const tail = (index * 2) / orbit.length
         const progress = ((head - tail) % 1 + 1) % 1
-        const point = points[Math.floor(progress * points.length) % points.length]
+        const point = orbit[Math.floor(progress * orbit.length) % orbit.length]
         const fade = (1 - index / PARTICLES) ** 1.4
 
         node.setAttribute('cx', point.x.toFixed(2))
         node.setAttribute('cy', point.y.toFixed(2))
-        node.setAttribute('r', (0.7 + fade * 2.2).toFixed(2))
-        node.setAttribute('opacity', (0.05 + fade * 0.85).toFixed(3))
+        node.setAttribute('r', (0.6 + fade * 2.0).toFixed(2))
+        node.setAttribute('opacity', (0.04 + fade * 0.7).toFixed(3))
       })
 
       animationFrame = window.requestAnimationFrame(paint)
@@ -282,8 +306,6 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
   }, [fallback, reducedMotion])
 
   const staticMotif = ALICE_MOTIFS[reducedMotion ? ALICE_MOTIFS.length - 1 : fallbackIndex]
-  const staticPath = staticMotif.path
-  const staticDetail = staticMotif.detail ?? ''
 
   return (
     <div
@@ -295,82 +317,58 @@ export function AliceLoader({ className, label = 'Loading', role = 'status', ...
     >
       <svg aria-hidden="true" className="size-full overflow-visible" fill="none" viewBox="0 0 100 100">
         <g style={{ visibility: 'hidden' }} suppressHydrationWarning>
-          {ALICE_MOTIFS.map((motif, index) => (
-            <path
-              d={motif.path}
-              key={motif.name}
-              ref={node => {
-                motifRefs.current[index] = node
-              }}
-            />
+          {ALICE_MOTIFS.map((motif, motifIndex) => (
+            <g key={motif.name}>
+              {motif.strokes.map((stroke, strokeIndex) => (
+                <path
+                  d={stroke}
+                  key={`${motif.name}-${strokeIndex}`}
+                  ref={node => {
+                    motifRefs.current[motifIndex][strokeIndex] = node
+                  }}
+                />
+              ))}
+            </g>
           ))}
         </g>
 
         {reducedMotion || fallback ? (
           <g data-slot="alice-loader-static">
-            {!reducedMotion && (
-              <style>
-                {`@keyframes alice-loader-fade { 0%, 100% { opacity: 0 } 10%, 20% { opacity: 1 } 30% { opacity: 0 } }`}
-              </style>
-            )}
-            <path
-              d={staticPath}
-              opacity={reducedMotion ? 0.85 : 1}
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={4.5}
-              style={
-                reducedMotion
-                  ? undefined
-                  : {
-                      animation: `alice-loader-fade ${CYCLE_MS}ms ${(fallbackIndex * CYCLE_MS) / ALICE_MOTIFS.length}ms infinite`
-                    }
-              }
-            />
-            {staticDetail && (
+            {staticMotif.strokes.map((stroke, index) => (
               <path
-                d={staticDetail}
-                opacity={0.55}
+                d={stroke}
+                key={`${staticMotif.name}-${index}`}
+                opacity={index === 0 ? 0.9 : 0.62}
                 stroke="currentColor"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                strokeWidth={1.35}
-                style={
-                  reducedMotion
-                    ? undefined
-                    : {
-                        animation: `alice-loader-fade ${CYCLE_MS}ms ${(fallbackIndex * CYCLE_MS) / ALICE_MOTIFS.length}ms infinite`
-                      }
-                }
+                strokeWidth={index === 0 ? 3.8 : 1.35}
               />
-            )}
+            ))}
           </g>
         ) : (
           <g>
             <path
-              opacity="0.16"
+              opacity="0.12"
               ref={glowRef}
               stroke="currentColor"
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={11}
+              strokeWidth={9}
             />
-            <path
-              ref={pathRef}
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={4.5}
-            />
-            <path
-              opacity="0.55"
-              ref={detailRef}
-              stroke="currentColor"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={1.35}
-            />
+            {Array.from({ length: STROKE_COUNT }, (_, index) => (
+              <path
+                key={`alice-stroke-${index}`}
+                opacity={index === 0 ? 1 : 0.68}
+                ref={node => {
+                  strokeRefs.current[index] = node
+                }}
+                stroke="currentColor"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={index === 0 ? 3.8 : 1.35}
+              />
+            ))}
             {Array.from({ length: PARTICLES }, (_, index) => (
               <circle
                 fill="currentColor"
