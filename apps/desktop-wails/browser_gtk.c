@@ -1,3 +1,5 @@
+//go:build linux && cgo
+
 #include "browser_gtk.h"
 
 #include <gdk/gdkkeysyms.h>
