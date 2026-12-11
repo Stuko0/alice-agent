@@ -16,9 +16,9 @@ export interface AliceMotif {
 }
 
 const VORPAL_BLADE =
-  'M50 4 C57 18 63 34 65 48 L65 53 L35 53 C37 34 43 18 50 4 Z'
+  'M50 2 C54 16 57 34 59 56 L40 56 C42 34 46 16 50 2 Z'
 const VORPAL_HANDLE =
-  'M44 53 L44 56 L36 59 L36 78 C36 83 43 87 50 88 C57 87 64 83 64 78 L64 59 L56 56 L56 53 Z'
+  'M40 56 L40 59 L36 62 L36 80 C36 85 43 89 50 90 C57 89 64 85 64 80 L64 62 L60 59 L60 56 Z'
 
 const HAT_CROWN =
   'M38 22 C38 16 43 12 50 12 C57 12 62 16 62 22 L62 58 L38 58 Z'
@@ -41,13 +41,13 @@ export const ALICE_MOTIFS: readonly AliceMotif[] = [
       VORPAL_BLADE,
       VORPAL_HANDLE,
       // Engraved vine down the blade.
-      'M52 13 C58 21 48 27 54 35 C60 43 50 49 52 52',
+      'M51 12 C57 20 47 28 53 36 C59 44 49 50 51 52',
       // Leaf on the vine.
-      'M47 25 C43 29 47 33 43 37',
+      'M47 24 C43 28 47 32 43 36',
       // Crossguard line.
-      'M40 53 L60 53',
+      'M38 56 L62 56',
       // Second flourish.
-      'M45 17 C41 21 45 25 41 29'
+      'M45 16 C41 20 45 24 41 28'
     ]
   },
   {
