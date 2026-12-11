@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 
 const REPO = 'Stuko0/alice-agent'
 const LATEST_RELEASE_URL = `https://github.com/${REPO}/releases/latest`
-const FALLBACK_VERSION = '0.26.2'
+const FALLBACK_VERSION = '0.26.3'
 
 /**
  * The docs site's download affordance. The link always resolves through
