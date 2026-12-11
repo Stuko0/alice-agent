@@ -93,7 +93,7 @@ func TestNormalizePreviewTargetFileURLWithSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	raw := "file://" + strings.ReplaceAll(path, " ", "%20")
+	raw := previewFileURL(path)
 	target, err := NewFSService().NormalizePreviewTarget(raw, "")
 	if err != nil {
 		t.Fatalf("NormalizePreviewTarget: %v", err)
