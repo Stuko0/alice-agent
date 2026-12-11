@@ -65,7 +65,12 @@ func (fs *FSService) NormalizePreviewTarget(target string, baseDir string) (*Pre
 			if err != nil {
 				decoded = parsed.Path
 			}
-			filePath = decoded
+			// A file URL for a Windows drive is "file:///C:/..." — drop the
+			// leading slash before FromSlash turns it into "\C:\...".
+			if len(decoded) >= 3 && decoded[0] == '/' && decoded[2] == ':' {
+				decoded = decoded[1:]
+			}
+			filePath = filepath.FromSlash(decoded)
 		}
 	} else {
 		filePath = raw
