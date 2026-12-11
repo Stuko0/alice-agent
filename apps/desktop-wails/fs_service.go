@@ -235,7 +235,6 @@ func languageForPath(filePath string) string {
 	return "text"
 }
 
-
 func (fs *FSService) WriteTextFile(filePath string, content string) error {
 	if len(content) > maxWriteBytes {
 		return fmt.Errorf("file too large to save (%d bytes > %d)", len(content), maxWriteBytes)
@@ -311,10 +310,10 @@ func (fs *FSService) OpenExternal(url string) error {
 
 // SelectPathsRequest mirrors AliceSelectPathsOptions from the frontend.
 type SelectPathsRequest struct {
-	Title       string             `json:"title"`
-	DefaultPath string             `json:"defaultPath"`
-	Directories bool               `json:"directories"`
-	Multiple     bool              `json:"multiple"`
+	Title       string `json:"title"`
+	DefaultPath string `json:"defaultPath"`
+	Directories bool   `json:"directories"`
+	Multiple    bool   `json:"multiple"`
 }
 
 // psEscape escapes a string for embedding inside a PowerShell single-quoted
@@ -335,8 +334,8 @@ func (fs *FSService) SelectPaths(options SelectPathsRequest) ([]string, error) {
 	if !options.Multiple && fs.ctx != nil {
 		if options.Directories {
 			dir, err := wailsruntime.OpenDirectoryDialog(fs.ctx, wailsruntime.OpenDialogOptions{
-				Title:               options.Title,
-				DefaultDirectory:    options.DefaultPath,
+				Title:                options.Title,
+				DefaultDirectory:     options.DefaultPath,
 				CanCreateDirectories: true,
 			})
 			if err != nil {
@@ -348,8 +347,8 @@ func (fs *FSService) SelectPaths(options SelectPathsRequest) ([]string, error) {
 			return []string{dir}, nil
 		}
 		file, err := wailsruntime.OpenFileDialog(fs.ctx, wailsruntime.OpenDialogOptions{
-			Title:               options.Title,
-			DefaultDirectory:    options.DefaultPath,
+			Title:                options.Title,
+			DefaultDirectory:     options.DefaultPath,
 			CanCreateDirectories: true,
 		})
 		if err != nil {

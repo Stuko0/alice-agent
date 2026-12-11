@@ -18,7 +18,7 @@ import (
 // desktop at either the local backend or a remote `alice serve` (lite client).
 // The bridge reads/writes it via ConnectionService.
 type ConnectionConfig struct {
-	Mode           string `json:"mode"`            // "local" | "remote"
+	Mode           string `json:"mode"` // "local" | "remote"
 	RemoteURL      string `json:"remoteUrl"`
 	RemoteToken    string `json:"remoteToken"`
 	RemoteAuthMode string `json:"remoteAuthMode"` // "token" | "oauth"
