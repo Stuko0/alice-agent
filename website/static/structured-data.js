@@ -26,6 +26,13 @@
     }
   };
 
+  // The docs site must follow the release GitHub marks as "latest", not a
+  // hardcoded version. The fallback is replaced by the API response below.
+  const latestRelease = {
+    version: '0.26.1',
+    url: 'https://github.com/Stuko0/alice-agent/releases/latest'
+  };
+
   // SoftwareApplication schema (for the software itself)
   const softwareSchema = {
     "@context": "https://schema.org",
@@ -33,11 +40,11 @@
     "name": "Alice Agent",
     "description": "A self-improving AI agent with persistent memory, agent-created skills, and a messaging gateway supporting 21+ platforms.",
     "url": "https://github.com/Stuko0/alice-agent",
-    "downloadUrl": "https://alice-agent.stuko.dev/docs/getting-started/installation",
+    "downloadUrl": latestRelease.url,
     "applicationCategory": "ProductivityApplication",
     "operatingSystem": "Linux, macOS, Windows, Android (Termux)",
     "license": "https://opensource.org/licenses/MIT",
-    "softwareVersion": "0.24.0",
+    "softwareVersion": latestRelease.version,
     "offers": {
       "@type": "Offer",
       "price": "0",
@@ -69,6 +76,37 @@
   // Inject on initial load
   injectSchema(webSiteSchema, 'ld-websiteschema');
   injectSchema(softwareSchema, 'ld-softwareschema');
+
+  // Follow the release GitHub marks as "latest" and update both the schema and
+  // any visible data-alice-* download/version elements.
+  async function refreshLatestRelease() {
+    try {
+      const response = await fetch(
+        'https://api.github.com/repos/Stuko0/alice-agent/releases/latest',
+        { headers: { Accept: 'application/vnd.github+json' } }
+      );
+      if (!response.ok) return;
+      const release = await response.json();
+      const tag = typeof release.tag_name === 'string' ? release.tag_name : '';
+      if (tag) latestRelease.version = tag.replace(/^v/, '');
+      if (typeof release.html_url === 'string' && release.html_url) {
+        latestRelease.url = release.html_url;
+      }
+      softwareSchema.softwareVersion = latestRelease.version;
+      softwareSchema.downloadUrl = latestRelease.url;
+      injectSchema(softwareSchema, 'ld-softwareschema');
+      document.querySelectorAll('[data-alice-version]').forEach(function(el) {
+        el.textContent = 'v' + latestRelease.version;
+      });
+      document.querySelectorAll('[data-alice-download]').forEach(function(el) {
+        el.setAttribute('href', latestRelease.url);
+      });
+    } catch (e) {
+      // Offline or rate-limited: keep the fallback version.
+    }
+  }
+
+  refreshLatestRelease();
 
   // Re-inject on Docusaurus SPA navigation
   if (typeof window !== 'undefined') {

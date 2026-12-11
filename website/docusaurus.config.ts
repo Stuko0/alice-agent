@@ -221,7 +221,7 @@ const config: Config = {
           position: 'left',
         },
         {
-          href: 'https://alice-agent.stuko.dev/',
+          href: 'https://github.com/Stuko0/alice-agent/releases/latest',
           label: 'Download',
           position: 'left',
         },
@@ -269,7 +269,7 @@ const config: Config = {
         {
           title: 'More',
           items: [
-            { label: 'Desktop Download', href: 'https://alice-agent.stuko.dev/' },
+            { label: 'Desktop Download', href: 'https://github.com/Stuko0/alice-agent/releases/latest' },
             { label: 'GitHub', href: 'https://github.com/Stuko0/alice-agent' },
             { label: 'Stuko', href: 'https://stuko.dev' },
           ],
