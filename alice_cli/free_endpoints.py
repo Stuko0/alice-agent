@@ -21,7 +21,7 @@ _log = logging.getLogger(__name__)
 # Endpoints that answer anonymously over plain HTTPS with the OpenAI wire
 # format. Keep the list small and verified: each entry is a promise that a
 # click works with no account, and a dead entry is worse than none.
-FREE_ENDPOINTS: tuple[dict[str, str], ...] = (
+FREE_ENDPOINTS: tuple[dict[str, Any], ...] = (
     {
         "id": "pollinations",
         "label": "Pollinations",
@@ -31,6 +31,11 @@ FREE_ENDPOINTS: tuple[dict[str, str], ...] = (
         # The endpoint ignores auth; the SDK requires a non-empty value.
         "api_key": "not-needed",
         "docs_url": "https://pollinations.ai",
+        # The free tier rejects requests larger than 16,000 characters, and it
+        # counts tool schemas. Alice switches to compact mode (lean prompt,
+        # small toolset, trimmed history) so the first run works instead of
+        # failing with HTTP 413.
+        "max_request_chars": 16000,
     },
 )
 
@@ -138,12 +143,16 @@ def apply_config(endpoint: dict[str, str]) -> dict[str, str]:
     model["base_url"] = endpoint["base_url"]
     model["api_key"] = endpoint["api_key"]
     model["default"] = endpoint["model"]
+    max_chars = endpoint.get("max_request_chars")
+    if max_chars:
+        model["max_request_chars"] = int(max_chars)
     save_config(cfg)
 
     return {
         "base_url": endpoint["base_url"],
         "model": endpoint["model"],
         "provider": entry_provider(),
+        "max_request_chars": int(max_chars) if max_chars else None,
     }
 
 

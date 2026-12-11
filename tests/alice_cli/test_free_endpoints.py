@@ -109,6 +109,20 @@ class TestApplyConfig:
         assert saved["model"]["default"] == endpoint["model"]
         assert written["base_url"] == endpoint["base_url"]
 
+    def test_writes_the_endpoint_request_cap(self, monkeypatch):
+        endpoint = fe.get_endpoint()
+        saved = {}
+
+        monkeypatch.setattr("alice_cli.config.load_config", lambda: {"model": {}})
+        monkeypatch.setattr("alice_cli.config.save_config", lambda cfg: saved.update(cfg))
+
+        written = fe.apply_config(endpoint)
+
+        # The agent reads this back to switch into compact mode; without it the
+        # first message exceeds the endpoint's character cap and fails with 413.
+        assert saved["model"]["max_request_chars"] == endpoint["max_request_chars"]
+        assert written["max_request_chars"] == endpoint["max_request_chars"]
+
     def test_legacy_string_model_is_preserved(self, monkeypatch):
         endpoint = fe.get_endpoint()
         saved = {}

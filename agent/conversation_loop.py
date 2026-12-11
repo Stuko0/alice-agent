@@ -885,6 +885,24 @@ def run_conversation(
         # the OpenAI SDK. Sanitizing here prevents the 3-retry cycle.
         _sanitize_messages_surrogates(api_messages)
 
+        # Character-capped endpoint: keep the serialized request under the
+        # provider's hard limit by dropping the oldest turns (never the system
+        # prompt, never half of a tool-call/result pair). Logged as compaction
+        # because that is what it is.
+        if getattr(agent, "max_request_chars", None):
+            from agent.request_budget import fit_messages_to_char_budget
+
+            api_messages, _dropped = fit_messages_to_char_budget(
+                api_messages,
+                int(agent.max_request_chars),
+                tools=agent.tools or None,
+            )
+            if _dropped and not agent.quiet_mode:
+                agent._vprint(
+                    f"{agent.log_prefix}   📏 Trimmed {_dropped} older message(s) "
+                    f"to fit the {int(agent.max_request_chars):,}-character limit"
+                )
+
         # Calculate approximate request size for logging
         total_chars = sum(len(str(msg)) for msg in api_messages)
         approx_tokens = estimate_messages_tokens_rough(api_messages)

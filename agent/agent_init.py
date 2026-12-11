@@ -19,6 +19,7 @@ preserved.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -1048,7 +1049,59 @@ def init_agent(
         disabled_toolsets=disabled_toolsets,
         quiet_mode=agent.quiet_mode,
     )
-    
+
+    # ── Character-capped endpoints (free public providers) ──
+    # A keyless endpoint can cap the *whole request* in characters (the free
+    # onboarding endpoint allows 16,000, tools included). Decide the toolset
+    # and prompt shape here, once, so the session never swaps tools
+    # mid-conversation and prompt caching stays intact.
+    agent.max_request_chars: int | None = None
+    agent._lean_prompt = False
+    _raw_budget = None
+    try:
+        from alice_cli.config import load_config as _load_budget_cfg
+
+        _budget_model_cfg = (_load_budget_cfg() or {}).get("model")
+        if isinstance(_budget_model_cfg, dict):
+            # Only custom endpoints honor the cap. Other setup flows mutate
+            # the same dict, so a stale key must not force every later
+            # provider into compact mode.
+            if str(_budget_model_cfg.get("provider") or "").strip().lower() == "custom":
+                _raw_budget = _budget_model_cfg.get("max_request_chars")
+    except Exception:
+        _raw_budget = None
+    if _raw_budget is not None:
+        try:
+            _budget = int(_raw_budget)
+        except (TypeError, ValueError):
+            _budget = 0
+        if _budget > 0:
+            agent.max_request_chars = _budget
+            agent._lean_prompt = True
+            # Tool schemas may take at most ~45% of the cap, leaving room
+            # for the (already lean) prompt and the conversation.
+            _tool_room = int(_budget * 0.45)
+            if len(json.dumps(agent.tools or [])) > _tool_room:
+                try:
+                    _small_tools = _ra().get_tool_definitions(
+                        enabled_toolsets=["file"],
+                        disabled_toolsets=disabled_toolsets,
+                        quiet_mode=agent.quiet_mode,
+                    )
+                except Exception:
+                    _small_tools = []
+                if len(json.dumps(_small_tools)) <= _tool_room:
+                    agent.tools = _small_tools
+                    agent.enabled_toolsets = ["file"]
+                else:
+                    agent.tools = []
+                    agent.enabled_toolsets = []
+            if not agent.quiet_mode:
+                print(
+                    f"📏 Compact mode: {_budget:,}-character request limit, "
+                    f"{len(agent.tools)} tool(s) available"
+                )
+
     # Per-turn harness telemetry (api calls, cache hit, tool timings).
     # Reset at the start of every turn; reported by /status and the log.
     try:

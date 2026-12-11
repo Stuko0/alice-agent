@@ -112,6 +112,52 @@ def _resolve_platform_hint(agent: Any, platform_key: str, default_hint: str) -> 
     return base
 
 
+_LEAN_SYSTEM_PROMPT = """You are Alice Agent, an AI assistant created by Stuko.
+
+This session runs in compact mode because the selected provider is a free
+public endpoint with a hard {limit:,}-character request limit. Conversation
+history is trimmed to fit, long-term memory and context files are not loaded,
+and only {tool_summary} are available.
+
+Host: {platform}
+Working directory: {cwd}
+
+Answer directly and keep replies short. Do not promise multi-step tool work,
+and do not repeat the whole conversation back to the user.
+"""
+
+
+def build_lean_system_prompt(agent: Any) -> str:
+    """Minimal, byte-stable prompt for character-capped endpoints.
+
+    The full prompt is several thousand characters of tool and workflow
+    guidance that a 16,000-character endpoint cannot afford alongside tools
+    and history. This keeps the identity, the environment and an honest
+    description of what compact mode removed.
+    """
+    import os
+    import platform as _platform
+
+    tools = list(getattr(agent, "valid_tool_names", ()) or ())
+    if tools:
+        tool_summary = "the tools " + ", ".join(sorted(tools))
+    else:
+        tool_summary = "no tools (chat only)"
+
+    try:
+        cwd = str(resolve_context_cwd())
+    except Exception:
+        cwd = os.getcwd()
+
+    limit = int(getattr(agent, "max_request_chars", 0) or 0)
+    return _LEAN_SYSTEM_PROMPT.format(
+        limit=limit,
+        tool_summary=tool_summary,
+        platform=_platform.platform(terse=True),
+        cwd=cwd,
+    )
+
+
 def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) -> Dict[str, str]:
     """Assemble the system prompt as three ordered parts.
 
@@ -134,6 +180,13 @@ def build_system_prompt_parts(agent: Any, system_message: Optional[str] = None) 
     # patch ``run_agent.get_toolset_for_tool`` and similar helpers, so
     # we resolve through ``_ra()`` to honor those patches.
     _r = _ra()
+
+    # Character-capped endpoint (free public provider): the full prompt does
+    # not fit next to tools and history, so the session runs lean. Chosen at
+    # init from ``model.max_request_chars`` and therefore stable for the life
+    # of the conversation — prompt caching is unaffected.
+    if getattr(agent, "_lean_prompt", False):
+        return {"stable": build_lean_system_prompt(agent), "context": "", "volatile": ""}
 
     # Resolve the model's context window once so context-file caps can scale
     # to it (dynamic cap — see prompt_builder._dynamic_context_file_max_chars).
