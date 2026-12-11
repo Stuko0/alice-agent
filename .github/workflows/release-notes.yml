@@ -1,9 +1,8 @@
 name: Release notes
 
 # Keeps the published releases' notes in sync with the checked-in notes files.
-# The tag-triggered build workflows create new releases with their notes and
-# mark them latest; this workflow backfills older releases and honors the rule
-# that the newest published release is the one GitHub marks as latest.
+# New tag builds create their release with the notes file and mark it latest;
+# this workflow backfills the older releases without changing the latest flag.
 
 on:
   workflow_dispatch:
@@ -27,62 +26,24 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Backfill existing release notes
+      - name: Update v0.25.0 notes
+        uses: softprops/action-gh-release@v2.2.1
+        with:
+          tag_name: v0.25.0
+          name: Alice 0.25.0
+          body_path: .github/release-notes/v0.25.0.md
+          make_latest: false
+          generate_release_notes: false
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          import pathlib
-          import subprocess
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-          repo = os.environ["GITHUB_REPOSITORY"]
-          notes_dir = pathlib.Path(".github/release-notes")
-
-          for tag in ("v0.25.0", "v0.26.0"):
-              path = notes_dir / f"{tag}.md"
-              if not path.exists():
-                  continue
-              payload = json.dumps(
-                  {"body": path.read_text(encoding="utf-8"), "make_latest": "false"}
-              )
-              result = subprocess.run(
-                  [
-                      "gh",
-                      "api",
-                      "-X",
-                      "PATCH",
-                      f"repos/{repo}/releases/tags/{tag}",
-                      "--input",
-                      "-",
-                  ],
-                  input=payload,
-                  text=True,
-                  capture_output=True,
-              )
-              print(f"{tag}: {'updated' if result.returncode == 0 else result.stderr.strip()}")
-
-          newest = subprocess.run(
-              ["gh", "release", "view", "v0.26.1"], capture_output=True, text=True
-          )
-          if newest.returncode != 0:
-              payload = json.dumps({"make_latest": "true"})
-              result = subprocess.run(
-                  [
-                      "gh",
-                      "api",
-                      "-X",
-                      "PATCH",
-                      f"repos/{repo}/releases/tags/v0.26.0",
-                      "--input",
-                      "-",
-                  ],
-                  input=payload,
-                  text=True,
-                  capture_output=True,
-              )
-              print(f"v0.26.0 latest: {'yes' if result.returncode == 0 else result.stderr.strip()}")
-          else:
-              print("v0.26.1 exists; leaving latest to its tag workflow")
-          PY
+      - name: Update v0.26.0 notes
+        uses: softprops/action-gh-release@v2.2.1
+        with:
+          tag_name: v0.26.0
+          name: Alice 0.26.0
+          body_path: .github/release-notes/v0.26.0.md
+          make_latest: false
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
