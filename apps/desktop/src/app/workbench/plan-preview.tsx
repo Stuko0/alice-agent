@@ -514,6 +514,10 @@ export function PlanPreview({
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" data-selectable-text="true">
         <div className="mx-auto max-w-3xl space-y-1">
           {blocks.map(block => {
+            if (titleBlock && block.id === titleBlock.id) {
+              return null
+            }
+
             const comment = state.comments[block.id] || ''
             const commentOpen = openComment === block.id
             const blockShell = (children: ReactNode, extra?: string) => (
@@ -628,8 +632,8 @@ export function PlanPreview({
           size="sm"
           variant={state.status === 'accepted' ? 'outline' : 'default'}
         >
-          <Codicon name={state.status === 'accepted' ? 'refresh' : 'check'} size="0.75rem" />
-          {state.status === 'accepted' ? 'Replan' : 'Accept plan'}
+          <Codicon name={state.status === 'draft' ? 'check' : 'refresh'} size="0.75rem" />
+          {state.status === 'accepted' ? 'Replan' : state.status === 'replanning' ? 'Replanning…' : 'Accept plan'}
         </Button>
       </div>
     </div>
