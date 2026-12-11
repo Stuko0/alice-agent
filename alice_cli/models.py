@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -205,21 +206,19 @@ _PROVIDER_MODELS: dict[str, list[str]] = {
         "copilot-acp",
     ],
     "copilot": [
-        "gpt-5.4",
-        "gpt-5.4-mini",
-        "gpt-5-mini",
-        "gpt-5.3-codex",
-        "gpt-5.2-codex",
-        "gpt-4.1",
+        # Keep a known-good chat-completions model first: the onboarding
+        # default is models[0] when the live catalog is unavailable, and some
+        # newer Copilot models are not reachable through /chat/completions on
+        # every account/plan.
         "gpt-4o",
+        "gpt-4.1",
         "gpt-4o-mini",
+        "gpt-5.6-luna",
+        "gpt-6-luna",
+        "gpt-5.4-nano",
         "claude-sonnet-4.6",
-        "claude-sonnet-4",
         "claude-sonnet-4.5",
         "claude-haiku-4.5",
-        "gemini-3.1-pro-preview",
-        "gemini-3-pro-preview",
-        "gemini-3-flash-preview",
         "gemini-2.5-pro",
     ],
     "gemini": [
@@ -2229,7 +2228,18 @@ def _copilot_catalog_item_is_text_model(item: dict[str, Any]) -> bool:
     if not model_id:
         return False
 
-    if item.get("model_picker_enabled") is False:
+    # Snapshot IDs (``gpt-4o-2024-08-06``) duplicate the alias the picker
+    # already offers, and ``copilot-search-*`` are internal routing names
+    # rather than chat models. Keep both out of the user-facing list.
+    lowered = model_id.lower()
+    if re.search(r"-\d{4}-\d{2}-\d{2}$", lowered) or lowered.startswith("copilot-search-"):
+        return False
+
+    # ``model_picker_enabled`` is false for every model on some Copilot plans
+    # even though the models are usable (and reachable through the API). Only
+    # the explicit policy state is authoritative for access.
+    policy = item.get("policy")
+    if isinstance(policy, dict) and str(policy.get("state") or "").strip().lower() == "disabled":
         return False
 
     capabilities = item.get("capabilities")
@@ -2253,8 +2263,25 @@ def _copilot_catalog_item_is_text_model(item: dict[str, Any]) -> bool:
     return True
 
 
+_COPILOT_MODEL_PRIORITY = (
+    "gpt-4o",
+    "gpt-4.1",
+    "gpt-4o-mini",
+    "gpt-5.6-luna",
+    "gpt-6-luna",
+)
+
+
+def _copilot_model_sort_key(model_id: str) -> tuple[int, str]:
+    normalized = model_id.strip().lower()
+    try:
+        return (_COPILOT_MODEL_PRIORITY.index(normalized), normalized)
+    except ValueError:
+        return (len(_COPILOT_MODEL_PRIORITY), normalized)
+
+
 def fetch_github_model_catalog(
-    api_key: Optional[str] = None, timeout: float = 5.0
+    api_key: Optional[str] = None, timeout: float = 10.0
 ) -> Optional[list[dict[str, Any]]]:
     """Fetch the live GitHub Copilot model catalog for this account."""
     attempts: list[dict[str, str]] = []
@@ -2282,6 +2309,7 @@ def fetch_github_model_catalog(
                     seen_ids.add(model_id)
                     models.append(item)
                 if models:
+                    models.sort(key=lambda item: _copilot_model_sort_key(str(item.get("id") or "")))
                     return models
         except Exception:
             continue

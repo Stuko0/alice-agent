@@ -373,7 +373,7 @@ function Header() {
   )
 }
 
-export const FEATURED_ID = 'copilot-acp'
+export const FEATURED_ID = 'copilot'
 const SHOW_ALL_KEY = 'alice-onboarding-show-all-v1'
 
 const readShowAll = () => {

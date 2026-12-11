@@ -6690,6 +6690,42 @@ def _claude_code_only_status() -> Dict[str, Any]:
     return {"logged_in": False, "source": None}
 
 
+def _copilot_login_status() -> Dict[str, Any]:
+    """Status for the native Copilot provider (GitHub OAuth token).
+
+    Unlike ``copilot-acp`` — which is owned by the external Copilot CLI — this
+    provider authenticates with a GitHub token Alice obtains itself (the
+    device-code flow, an env var, or the ``gh`` CLI). It therefore needs no
+    install and can report a real login state.
+    """
+    try:
+        from alice_cli.copilot_auth import resolve_copilot_token, validate_copilot_token
+
+        token, source = resolve_copilot_token()
+        if token:
+            valid, _message = validate_copilot_token(token)
+            if valid:
+                return {
+                    "logged_in": True,
+                    "source": source or "github_token",
+                    "source_label": f"GitHub token ({source})" if source else "GitHub token",
+                    "token_preview": _truncate_token(token),
+                    "expires_at": None,
+                    "has_refresh_token": False,
+                }
+    except Exception as exc:  # pragma: no cover - status must never throw
+        _log.debug("copilot status probe failed: %s", exc)
+
+    return {
+        "logged_in": False,
+        "source": "github_oauth",
+        "source_label": "Not signed in to GitHub Copilot",
+        "token_preview": None,
+        "expires_at": None,
+        "has_refresh_token": False,
+    }
+
+
 def _copilot_acp_status() -> Dict[str, Any]:
     """Status for copilot-acp — credentials are owned by the Copilot CLI.
 
@@ -6723,8 +6759,17 @@ def _copilot_acp_status() -> Dict[str, Any]:
 _OAUTH_PROVIDER_CATALOG: tuple[Dict[str, Any], ...] = (
     # ── OAuth providers in recommended order ──────────────────────────
     # GitHub Copilot is the first/default — free with a GitHub account,
-    # no API key needed. Followed by other OAuth-first providers, then
-    # API-key providers.
+    # no API key and no extra install: Alice runs GitHub's device-code flow
+    # itself and stores the resulting token. The ACP variant (which needs the
+    # external Copilot CLI) is offered further down for users who have it.
+    {
+        "id": "copilot",
+        "name": "GitHub Copilot",
+        "flow": "device_code",
+        "cli_command": "alice auth add copilot",
+        "docs_url": "https://docs.github.com/en/copilot",
+        "status_fn": _copilot_login_status,
+    },
     {
         "id": "copilot-acp",
         "name": "GitHub Copilot (ACP)",
@@ -7373,6 +7418,95 @@ def _submit_anthropic_pkce(
     return {"ok": True, "status": "approved"}
 
 
+def _copilot_device_poller(session_id: str) -> None:
+    """Poll GitHub's token endpoint until the Copilot device login completes.
+
+    On success the raw GitHub token is written to ``.env`` as
+    ``COPILOT_GITHUB_TOKEN`` (the same key the CLI's device login uses), then
+    validated by exchanging it for a Copilot API token so the UI only reports
+    "connected" when the account can actually reach the Copilot API.
+    """
+    from alice_cli import copilot_auth
+
+    with _oauth_sessions_lock:
+        sess = _oauth_sessions.get(session_id)
+        if not sess:
+            return
+        device_code = sess.get("device_code") or ""
+        interval = int(sess.get("interval") or 5)
+        deadline = float(sess.get("expires_at") or (time.time() + 900))
+
+    def _set(status: str, message: Optional[str] = None) -> None:
+        with _oauth_sessions_lock:
+            current = _oauth_sessions.get(session_id)
+            if current is None:
+                return
+            current["status"] = status
+            if message:
+                current["error_message"] = message
+
+    while time.time() < deadline:
+        time.sleep(interval + 1)
+        with _oauth_sessions_lock:
+            if session_id not in _oauth_sessions:
+                return  # cancelled by the user
+        try:
+            result = copilot_auth.poll_device_token(device_code)
+        except Exception as exc:
+            _log.debug("copilot device poll failed: %s", exc)
+            continue
+
+        token = str(result.get("access_token") or "").strip()
+        if token:
+            valid, message = copilot_auth.validate_copilot_token(token)
+            if not valid:
+                _set("error", message)
+                return
+            try:
+                from alice_cli.config import save_env_value
+
+                save_env_value("COPILOT_GITHUB_TOKEN", token)
+                os.environ["COPILOT_GITHUB_TOKEN"] = token
+            except Exception as exc:
+                _set("error", f"Could not save the GitHub token: {exc}")
+                return
+            try:
+                copilot_auth.get_copilot_api_token(token)
+            except Exception as exc:
+                _set("error", f"GitHub sign-in worked, but Copilot rejected the token: {exc}")
+                return
+            _set("approved")
+            _log.info("oauth/device: copilot login completed (session=%s)", session_id)
+            return
+
+        error = str(result.get("error") or "")
+        if error == "authorization_pending":
+            continue
+        if error == "slow_down":
+            with _oauth_sessions_lock:
+                current = _oauth_sessions.get(session_id)
+                server_interval = result.get("interval")
+                if current is not None:
+                    if isinstance(server_interval, (int, float)) and server_interval > 0:
+                        current["interval"] = int(server_interval)
+                        interval = int(server_interval)
+                    else:
+                        interval += 5
+                        current["interval"] = interval
+            continue
+        if error == "expired_token":
+            _set("expired", "The GitHub device code expired. Start again.")
+            return
+        if error == "access_denied":
+            _set("denied", "GitHub authorization was denied.")
+            return
+        if error:
+            _set("error", f"GitHub sign-in failed: {error}")
+            return
+
+    _set("expired", "Timed out waiting for GitHub authorization.")
+
+
 async def _start_device_code_flow(
     provider_id: str,
     profile: Optional[str] = None,
@@ -7383,6 +7517,39 @@ async def _start_device_code_flow(
     then spawns a background poller. Returns the user-facing display fields
     so the UI can render the verification page link + user code.
     """
+    if provider_id == "copilot":
+        # GitHub Copilot: Alice runs GitHub's OAuth device flow itself. This
+        # is the no-install path — unlike copilot-acp, nothing external has to
+        # be on PATH and the token lands in the environment Alice already
+        # reads (COPILOT_GITHUB_TOKEN).
+        from alice_cli import copilot_auth
+
+        device_data = await asyncio.get_running_loop().run_in_executor(
+            None, copilot_auth.request_device_code,
+        )
+        sid, sess = _new_oauth_session("copilot", "device_code", profile=profile)
+        sess["device_code"] = str(device_data["device_code"])
+        sess["interval"] = max(1, int(device_data.get("interval") or 5))
+        sess["expires_in"] = int(device_data.get("expires_in") or 900)
+        sess["expires_at"] = time.time() + sess["expires_in"]
+        threading.Thread(
+            target=_copilot_device_poller,
+            args=(sid,),
+            daemon=True,
+            name=f"oauth-copilot-{sid[:6]}",
+        ).start()
+        return {
+            "session_id": sid,
+            "flow": "device_code",
+            "user_code": str(device_data["user_code"]),
+            "verification_url": str(
+                device_data.get("verification_uri")
+                or "https://github.com/login/device"
+            ),
+            "expires_in": sess["expires_in"],
+            "poll_interval": sess["interval"],
+        }
+
     if provider_id == "openai-codex":
         # Codex uses fixed OpenAI device-auth endpoints; reuse the helper.
         sid, _ = _new_oauth_session("openai-codex", "device_code", profile=profile)

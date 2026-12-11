@@ -162,6 +162,73 @@ def _try_gh_cli_token() -> Optional[str]:
 
 # ─── OAuth Device Code Flow ────────────────────────────────────────────────
 
+def request_device_code(*, host: str = "github.com", timeout: float = 15.0) -> dict:
+    """Ask GitHub for a device code (step 1 of the OAuth device flow).
+
+    Returns GitHub's raw JSON payload: ``device_code``, ``user_code``,
+    ``verification_uri``, ``expires_in`` and ``interval``. Raises on network
+    or payload errors so interactive callers can surface the real cause.
+    """
+    import urllib.parse
+    import urllib.request
+
+    domain = host.rstrip("/")
+    payload = urllib.parse.urlencode({
+        "client_id": COPILOT_OAUTH_CLIENT_ID,
+        "scope": "read:user",
+    }).encode()
+    req = urllib.request.Request(
+        f"https://{domain}/login/device/code",
+        data=payload,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "AliceAgent/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode())
+
+    if not data.get("device_code") or not data.get("user_code"):
+        raise ValueError("GitHub did not return a device code")
+    return data
+
+
+def poll_device_token(
+    device_code: str,
+    *,
+    host: str = "github.com",
+    timeout: float = 10.0,
+) -> dict:
+    """Poll the token endpoint once for a device-code login.
+
+    Returns GitHub's raw JSON payload: either ``access_token`` on success or
+    an ``error`` string (``authorization_pending``, ``slow_down``,
+    ``expired_token``, ``access_denied``). Raises only on network errors so
+    callers can distinguish "not yet approved" from "endpoint unreachable".
+    """
+    import urllib.parse
+    import urllib.request
+
+    domain = host.rstrip("/")
+    payload = urllib.parse.urlencode({
+        "client_id": COPILOT_OAUTH_CLIENT_ID,
+        "device_code": device_code,
+        "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
+    }).encode()
+    req = urllib.request.Request(
+        f"https://{domain}/login/oauth/access_token",
+        data=payload,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "User-Agent": "AliceAgent/1.0",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
 def copilot_device_code_login(
     *,
     host: str = "github.com",

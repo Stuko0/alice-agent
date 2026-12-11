@@ -155,3 +155,47 @@ class TestCopilotCatalogApiKeyResolution:
             side_effect=RuntimeError("auth.json locked"),
         ):
             assert _resolve_copilot_catalog_api_key() == ""
+
+
+class TestCopilotCatalogFiltering:
+    """``model_picker_enabled`` is not an access signal.
+
+    On usage-based plans GitHub returns ``model_picker_enabled: false`` for
+    *every* model, including ones the account can call. Filtering on that flag
+    emptied the catalog, which pushed the picker onto a stale hardcoded list of
+    deprecated model IDs (HTTP 400 ``model_deprecated``). Only the explicit
+    ``policy.state == "disabled"`` is authoritative.
+    """
+
+    def test_keeps_chat_model_that_is_not_picker_enabled(self):
+        from alice_cli.models import _copilot_catalog_item_is_text_model
+
+        item = {
+            "id": "gpt-4o",
+            "model_picker_enabled": False,
+            "capabilities": {"type": "chat"},
+        }
+
+        assert _copilot_catalog_item_is_text_model(item) is True
+
+    def test_drops_policy_disabled_model(self):
+        from alice_cli.models import _copilot_catalog_item_is_text_model
+
+        item = {
+            "id": "claude-sonnet-5.5",
+            "model_picker_enabled": False,
+            "policy": {"state": "disabled"},
+            "capabilities": {"type": "chat"},
+        }
+
+        assert _copilot_catalog_item_is_text_model(item) is False
+
+    def test_drops_non_chat_models(self):
+        from alice_cli.models import _copilot_catalog_item_is_text_model
+
+        item = {
+            "id": "text-embedding-3-large",
+            "capabilities": {"type": "embeddings"},
+        }
+
+        assert _copilot_catalog_item_is_text_model(item) is False

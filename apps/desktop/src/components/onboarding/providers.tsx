@@ -4,8 +4,11 @@ import { Check, ChevronRight, Terminal } from '@/lib/icons'
 import type { OAuthProvider } from '@/types/alice'
 
 const PROVIDER_DISPLAY: Record<string, { order: number; title: string }> = {
-  // GitHub Copilot is the first/recommended — free with GitHub account, no API key.
-  'copilot-acp': { order: 0, title: 'GitHub Copilot' },
+  // GitHub Copilot is the first/recommended — free with a GitHub account, and
+  // Alice runs GitHub's device-code flow itself, so there is nothing to
+  // install. The ACP variant needs the external Copilot CLI, so it stays at
+  // the end of the list instead of being the featured row.
+  copilot: { order: 0, title: 'GitHub Copilot' },
   // OAuth-first providers
   'xai-oauth': { order: 1, title: 'xAI Grok' },
   'openai-codex': { order: 2, title: 'OpenAI OAuth (ChatGPT)' },
@@ -14,6 +17,7 @@ const PROVIDER_DISPLAY: Record<string, { order: number; title: string }> = {
   // API-key providers
   anthropic: { order: 5, title: 'Anthropic API Key' },
   'claude-code': { order: 6, title: 'Anthropic OAuth: Requires Extra Usage Credits' },
+  'copilot-acp': { order: 7, title: 'GitHub Copilot (Copilot CLI)' },
 }
 
 const assetPath = (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`
