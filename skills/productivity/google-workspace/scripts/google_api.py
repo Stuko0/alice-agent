@@ -51,6 +51,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/contacts.readonly",
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/documents",
+    "https://www.googleapis.com/auth/webmasters",
+    "https://www.googleapis.com/auth/webmasters.readonly",
 ]
 
 
@@ -1051,6 +1053,65 @@ def _docs_insert_text(doc_id: str, text: str, index: int) -> None:
 # =========================================================================
 
 
+# =========================================================================
+# Search Console (webmasters) API
+# =========================================================================
+
+def _site_url_from_url(url: str) -> str:
+    """Derive a Search Console siteUrl from a page URL."""
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(url if "://" in url else "https://" + url)
+    host = parts.netloc or parts.path.split("/")[0]
+    return f"sc-domain:{host}" if host else ""
+
+
+def searchconsole_sites(args):
+    service = build_service("searchconsole", "v1")
+    result = service.sites().list().execute()
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+def searchconsole_sitemaps(args):
+    service = build_service("searchconsole", "v1")
+    site = args.site
+    if args.action == "list":
+        result = service.sitemaps().list(siteUrl=site).execute()
+    else:
+        # Search Console API calls this parameter `feedpath` (not `feedUrl`).
+        result = service.sitemaps().submit(
+            siteUrl=site, feedpath=args.feed
+        ).execute()
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+def searchconsole_inspect(args):
+    service = build_service("searchconsole", "v1")
+    body = {
+        "inspectionUrl": args.url,
+        "siteUrl": args.site or _site_url_from_url(args.url),
+        "languageCode": args.language or "en-US",
+    }
+    result = service.urlInspection().index().inspect(body=body).execute()
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+def searchconsole_query(args):
+    service = build_service("searchconsole", "v1")
+    from datetime import date, timedelta
+
+    end = date.today() - timedelta(days=2)  # GSC data lags ~2 days
+    start = end - timedelta(days=args.days)
+    body = {
+        "startDate": start.isoformat(),
+        "endDate": end.isoformat(),
+        "dimensions": [d.strip() for d in args.dimensions.split(",") if d.strip()],
+        "rowLimit": args.limit,
+    }
+    result = service.searchanalytics().query(siteUrl=args.site, body=body).execute()
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
 def main():
     parser = argparse.ArgumentParser(description="Google Workspace API for Alice Agent")
     sub = parser.add_subparsers(dest="service", required=True)
@@ -1216,6 +1277,31 @@ def main():
     p.add_argument("doc_id")
     p.add_argument("--text", required=True, help="Text to append to the end of the document")
     p.set_defaults(func=docs_append)
+
+    sc = sub.add_parser("searchconsole", help="Google Search Console (webmasters API)")
+    sc_sub = sc.add_subparsers(dest="sc_action")
+
+    p = sc_sub.add_parser("sites", help="List verified properties")
+    p.set_defaults(func=searchconsole_sites)
+
+    p = sc_sub.add_parser("sitemaps", help="List or submit sitemaps")
+    p.add_argument("action", choices=["list", "submit"])
+    p.add_argument("--site", required=True, help="Property URL, e.g. sc-domain:stuko.dev")
+    p.add_argument("--feed", help="Sitemap feed URL for submit")
+    p.set_defaults(func=searchconsole_sitemaps)
+
+    p = sc_sub.add_parser("inspect", help="Inspect URL indexation status")
+    p.add_argument("url", help="Full URL to inspect")
+    p.add_argument("--site", help="Property URL (derived from URL when omitted)")
+    p.add_argument("--language", default="en-US")
+    p.set_defaults(func=searchconsole_inspect)
+
+    p = sc_sub.add_parser("query", help="Search Analytics query")
+    p.add_argument("--site", required=True, help="Property URL, e.g. sc-domain:stuko.dev")
+    p.add_argument("--days", type=int, default=28)
+    p.add_argument("--dimensions", default="query,page")
+    p.add_argument("--limit", type=int, default=100)
+    p.set_defaults(func=searchconsole_query)
 
     args = parser.parse_args()
     args.func(args)
