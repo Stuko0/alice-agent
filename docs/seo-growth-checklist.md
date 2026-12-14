@@ -15,8 +15,31 @@
 
 ## Manual actions (need a human with the Google account)
 
-- [ ] Search Console → URL Inspection → request indexing for `/en/`, `/en/features/`, `/en/faq/`, the three new guides, and `/docs/`.
+- [x] Search Console → URL Inspection → request indexing for `/en/`, `/en/features/`, `/en/faq/` (confirmed "Se ha solicitado la indexación" on 2026-12-14).
+- [ ] Resume after the daily quota resets: `/docs/` and the six new guides. Google returned **"Cuota superada"** ("daily quota exceeded, try again tomorrow") on the 6th request, so the remaining ones were deliberately not attempted.
 - [ ] Confirm in *Page indexing* that there are no soft-404s or duplicate-without-canonical exclusions.
+
+### Resume helper (deep links)
+
+The URL Inspection API returns an `id` token per URL that opens the exact inspection in the UI. Re-generate tokens after the quota resets with:
+
+```bash
+ALICE_HOME=/home/stuko/.alice .venv/bin/python \
+  skills/productivity/google-workspace/scripts/google_api.py \
+  searchconsole inspect <url> --site sc-domain:stuko.dev
+```
+
+Then open `https://search.google.com/search-console/inspect?resource_id=sc-domain:stuko.dev&id=<token>` in the logged-in browser and click **Request indexing**. Tokens captured on 2026-12-14 (may expire — regenerate if the URL doesn't load):
+
+| URL | token |
+|---|---|
+| `/docs/` | `Pt_IkMngTei9WsN0zL2fFw` |
+| `/en/blog/ai-agent-memory-across-sessions/` | `CgEW00zuFwX6kWyxaS2TDA` |
+| `/es/blog/ai-agent-memory-across-sessions/` | `fZRs7KWpEo1RcQ1HgHPd2w` |
+| `/en/blog/ai-agent-skills-that-actually-reuse/` | `V7iDAxS_nLvPPtCUdgLJQA` |
+| `/es/blog/ai-agent-skills-that-actually-reuse/` | `UbzdbugwpQdE4I8ScJBVXw` |
+| `/en/blog/open-source-computer-use-agent-grounding/` | `BDNGB0_oHd1lgNeJO-bYdQ` |
+| `/es/blog/open-source-computer-use-agent-grounding/` | `0ILI4dIZ013CCLi8b3c_Sg` |
 - [ ] Publish one Show HN / dev.to / Reddit post linking the new computer-use grounding guide.
 - [ ] Submit the repo to "awesome AI agents" lists; ask for one link from an existing authority site.
 - [ ] Verify PyPI project page shows Homepage/Documentation/Source links after the next release.
