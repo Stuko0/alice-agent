@@ -8,9 +8,9 @@
   const webSiteSchema = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    "name": "Alice Agent",
+    "name": "Alice Agent by Stuko",
     "url": "https://alice-agent.stuko.dev/docs/",
-    "description": "Alice Agent is a self-improving AI agent that runs across CLI, messaging platforms, desktop, and web.",
+    "description": "Alice Agent by Stuko is a self-improving local AI agent that runs across CLI, messaging platforms, desktop, and web.",
     "publisher": {
       "@type": "Organization",
       "name": "Stuko",
@@ -61,6 +61,19 @@
     ]
   };
 
+  // og:url must reflect the actual docs page, not the site root (Google uses
+  // it as a canonical hint). Keep it in sync across SPA navigations too.
+  function syncOgUrl() {
+    if (typeof window === 'undefined') return;
+    let meta = document.querySelector('meta[property="og:url"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.setAttribute('property', 'og:url');
+      document.head.appendChild(meta);
+    }
+    meta.setAttribute('content', window.location.href.split('#')[0]);
+  }
+
   function injectSchema(schema, id) {
     // Remove existing if present (SPA navigation)
     const existing = document.getElementById(id);
@@ -76,6 +89,7 @@
   // Inject on initial load
   injectSchema(webSiteSchema, 'ld-websiteschema');
   injectSchema(softwareSchema, 'ld-softwareschema');
+  syncOgUrl();
 
   // Follow the release GitHub marks as "latest" and update both the schema and
   // any visible data-alice-* download/version elements.
@@ -116,6 +130,7 @@
       setTimeout(function() {
         injectSchema(webSiteSchema, 'ld-websiteschema');
         injectSchema(softwareSchema, 'ld-softwareschema');
+        syncOgUrl();
       }, 100);
     };
   }

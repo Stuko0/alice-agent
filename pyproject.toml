@@ -296,6 +296,14 @@ all = [
   "alice-agent[youtube]",
 ]
 
+[project.urls]
+Homepage = "https://alice-agent.stuko.dev/"
+Documentation = "https://alice-agent.stuko.dev/docs/"
+Source = "https://github.com/Stuko0/alice-agent"
+Changelog = "https://github.com/Stuko0/alice-agent/releases"
+Issues = "https://github.com/Stuko0/alice-agent/issues"
+Discord = "https://discord.gg/Stuko"
+
 [project.scripts]
 alice = "alice_cli.main:main"
 alice-agent = "run_agent:main"

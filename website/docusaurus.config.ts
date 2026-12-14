@@ -168,7 +168,7 @@ const config: Config = {
         sitemap: {
           changefreq: 'weekly',
           priority: 0.7,
-          ignorePatterns: ['/tags/**'],
+          ignorePatterns: ['/tags/**', '/search/**', '/search'],
           filename: 'sitemap.xml',
         },
       } satisfies Preset.Options,
@@ -183,7 +183,6 @@ const config: Config = {
       { property: 'og:title', content: 'Alice Agent - The Self-Improving AI Agent' },
       { property: 'og:description', content: 'Open source AI agent with skills, plugins, memory, and multi-platform support. Runs in CLI, Telegram, Discord, desktop, and web.' },
       { property: 'og:type', content: 'website' },
-      { property: 'og:url', content: 'https://alice-agent.stuko.dev' },
       { property: 'og:image', content: 'https://alice-agent.stuko.dev/docs/img/alice-agent-banner.png' },
       { property: 'og:site_name', content: 'Alice Agent' },
       { name: 'twitter:card', content: 'summary_large_image' },
