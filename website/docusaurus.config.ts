@@ -1,6 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import {themes as prismThemes} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
+
+const docsRoot = path.join(__dirname, 'docs');
+const docExists = (route: string): boolean => {
+  const clean = route.replace(/^\/+|\/+$/g, '');
+  if (!clean) return fs.existsSync(path.join(docsRoot, 'index.mdx')) || fs.existsSync(path.join(docsRoot, 'index.md'));
+  return ['.md', '.mdx'].some(ext => fs.existsSync(path.join(docsRoot, clean + ext)))
+    || fs.existsSync(path.join(docsRoot, clean, 'index.md'))
+    || fs.existsSync(path.join(docsRoot, clean, 'index.mdx'));
+};
 
 const config: Config = {
   title: 'Alice Agent',
@@ -86,7 +97,9 @@ const config: Config = {
       {
         // Static-host redirects for renamed doc pages (GitHub Pages can't
         // do server-side redirects). Paths are relative to baseUrl (/docs/).
-        redirects: [
+        // Drop self-redirects and redirects whose target doc no longer exists
+        // (the docs tree is regenerated and pruned periodically).
+        redirects: ([
           {
             // Renamed in #44470 (Automation Blueprints terminology rebrand)
             from: '/guides/automation-templates',
@@ -143,7 +156,9 @@ const config: Config = {
             from: '/user-guide/skills/optional/devops/devops-alice-s6-container-supervision',
             to: '/user-guide/skills/optional/devops/devops-alice-s6-container-supervision',
           },
-        ],
+        ] as Array<{from: string; to: string}>).filter(
+          r => r.from !== r.to && docExists(r.to),
+        ),
       },
     ],
   ],
