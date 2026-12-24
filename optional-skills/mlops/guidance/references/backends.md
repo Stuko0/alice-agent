@@ -221,8 +221,6 @@ lm = Transformers("meta-llama/Llama-3.1-70B-Instruct")
 lm = Transformers("mistralai/Mistral-7B-Instruct-v0.3")
 lm = Transformers("mistralai/Mixtral-8x7B-Instruct-v0.1")
 
-# Qwen (Alibaba)
-lm = Transformers("Qwen/Qwen2.5-7B-Instruct")
 
 # Gemma (Google)
 lm = Transformers("google/gemma-2-9b-it")

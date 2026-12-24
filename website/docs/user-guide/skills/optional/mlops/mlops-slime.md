@@ -31,15 +31,12 @@ The following is the complete skill definition that Alice loads when this skill 
 
 # slime: LLM Post-Training Framework for RL Scaling
 
-slime is an LLM post-training framework from Tsinghua's THUDM team, powering GLM-4.5, GLM-4.6, and GLM-4.7. It connects Megatron-LM for training with SGLang for high-throughput rollout generation.
 
 ## When to Use slime
 
 **Choose slime when you need:**
 - Megatron-LM native training with SGLang inference
 - Custom data generation workflows with flexible data buffers
-- Training GLM, Qwen3, DeepSeek V3, or Llama 3 models
-- Research-grade framework with production backing (Z.ai)
 
 **Consider alternatives when:**
 - You need enterprise-grade stability features → use **miles**
@@ -51,7 +48,6 @@ slime is an LLM post-training framework from Tsinghua's THUDM team, powering GLM
 - **Training**: Megatron-LM with full parallelism support (TP, PP, DP, SP)
 - **Rollout**: SGLang-based high-throughput generation with router
 - **Data Buffer**: Flexible prompt management and sample storage
-- **Models**: GLM-4.x, Qwen3, DeepSeek V3/R1, Llama 3
 
 ## Architecture Overview
 
@@ -98,7 +94,6 @@ pip install -e .
 
 ```bash
 # Source model configuration
-source scripts/models/qwen3-4B.sh
 
 # Launch training
 python train.py \
@@ -152,10 +147,8 @@ Choose a pre-configured model script:
 ```bash
 # List available models
 ls scripts/models/
-# glm4-9B.sh, qwen3-4B.sh, qwen3-30B-A3B.sh, deepseek-v3.sh, llama3-8B.sh, ...
 
 # Source your model
-source scripts/models/qwen3-4B.sh
 ```
 
 ### Step 3: Launch Training
@@ -426,11 +419,7 @@ class RolloutDataSourceWithBuffer(RolloutDataSource):
 
 | Model Family | Configurations |
 |--------------|----------------|
-| GLM | GLM-4.5, GLM-4.6, GLM-4.7, GLM-Z1-9B |
-| Qwen | Qwen3 (4B, 8B, 30B-A3B), Qwen3-MoE, Qwen2.5 |
-| DeepSeek | V3, V3.1, R1 |
 | Llama | Llama 3 (8B, 70B) |
-| Others | Kimi K2, Moonlight-16B |
 
 Each model has pre-configured scripts in `scripts/models/`.
 

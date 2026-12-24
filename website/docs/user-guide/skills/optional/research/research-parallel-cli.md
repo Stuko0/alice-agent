@@ -37,7 +37,7 @@ This is an optional third-party workflow, not a Alice core capability.
 
 Important expectations:
 - Parallel is a paid service with a free tier, not a fully free local tool.
-- It overlaps with Alice native `web_search` / `web_extract`, so do not prefer it by default for ordinary lookups.
+- It overlaps with  `web_search` / `web_extract`, so do not prefer it by default for ordinary lookups.
 - Prefer this skill when the user mentions Parallel specifically or needs capabilities like Parallel's enrichment, FindAll, or monitor workflows.
 
 `parallel-cli` is designed for agents:

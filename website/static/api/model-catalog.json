@@ -57,62 +57,6 @@
           "description": ""
         },
         {
-          "id": "deepseek/deepseek-v4-pro",
-          "description": ""
-        },
-        {
-          "id": "deepseek/deepseek-v4-flash",
-          "description": ""
-        },
-        {
-          "id": "qwen/qwen3.7-max",
-          "description": ""
-        },
-        {
-          "id": "qwen/qwen3.7-plus",
-          "description": ""
-        },
-        {
-          "id": "qwen/qwen3.6-35b-a3b",
-          "description": ""
-        },
-        {
-          "id": "moonshotai/kimi-k2.6",
-          "description": "recommended"
-        },
-        {
-          "id": "moonshotai/kimi-k2.7-code",
-          "description": ""
-        },
-        {
-          "id": "minimax/minimax-m3",
-          "description": ""
-        },
-        {
-          "id": "z-ai/glm-5.3-free",
-          "description": "free"
-        },
-        {
-          "id": "z-ai/glm-5.2",
-          "description": ""
-        },
-        {
-          "id": "z-ai/glm-5.1",
-          "description": ""
-        },
-        {
-          "id": "xiaomi/mimo-v2.5-pro",
-          "description": ""
-        },
-        {
-          "id": "tencent/hy3-preview",
-          "description": ""
-        },
-        {
-          "id": "stepfun/step-3.7-flash",
-          "description": ""
-        },
-        {
           "id": "nvidia/nemotron-3-super-120b-a12b",
           "description": ""
         },
@@ -130,10 +74,6 @@
         },
         {
           "id": "poolside/laguna-m.1:free",
-          "description": "free"
-        },
-        {
-          "id": "tencent/hy3-preview:free",
           "description": "free"
         },
         {

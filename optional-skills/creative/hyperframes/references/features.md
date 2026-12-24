@@ -94,7 +94,7 @@ Voice ID first letter encodes language: `a`=American English, `b`=British Englis
 
 ```bash
 npx hyperframes tts "La reunión empieza a las nueve" --voice ef_dora --output es.wav
-npx hyperframes tts "今日はいい天気ですね"            --voice jf_alpha --output ja.wav
+npx hyperframes tts "Ｕｈはいいｘｈですね"            --voice jf_alpha --output ja.wav
 ```
 
 Pass `--lang` only to override auto-detection (e.g. stylized accents):

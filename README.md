@@ -11,7 +11,6 @@
   <a href="https://discord.gg/Stuko"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
   <a href="https://github.com/Stuko0/alice-agent/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="https://stuko.dev"><img src="https://img.shields.io/badge/Built%20by-Stuko0-blueviolet?style=for-the-badge" alt="Built by Stuko"></a>
-  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/Lang-中文-red?style=for-the-badge" alt="中文"></a>
   <a href="README.ur-pk.md"><img src="https://img.shields.io/badge/Lang-اردو-green?style=for-the-badge" alt="اردو"></a>
   <a href="README.es.md"><img src="https://img.shields.io/badge/Lang-Español-orange?style=for-the-badge" alt="Español"></a>
 </p>
@@ -42,7 +41,7 @@ curl -fsSL https://alice-agent.stuko.dev/install.sh | bash
 
 ### Windows (native, PowerShell)
 
-> **Heads up:** Native Windows runs Alice without WSL — CLI, gateway, TUI, and tools all work natively. If you'd rather use WSL2, the Linux/macOS one-liner above works there too. Found a bug? Please [file issues]([https://github.com/Stuko0/alice-agent/]).
+> **Heads up:** Native Windows runs Alice without WSL — CLI, gateway, TUI, and tools all work natively. If you'd rather use WSL2, the Linux/macOS one-liner above works there too. Found a bug? Please [file an issue](https://github.com/Stuko0/alice-agent/issues).
 
 Run this in PowerShell:
 
@@ -233,13 +232,23 @@ scripts/run_tests.sh
 
 ---
 
-## Community
+## Community & Support
 
-- 💬 [Discord](https://discord.gg/Stuko)
+- 🐛 **Bugs & feature requests:** [GitHub Issues](https://github.com/Stuko0/alice-agent/issues) — the issue tracker lives here, not in Discord.
+- 🔒 **Security reports:** [security@stuko.dev](mailto:security@stuko.dev) (see [SECURITY.md](SECURITY.md)).
+- 💬 **Community chat:** [Discord](https://discord.gg/Stuko) — questions, setups and sharing with other users.
+- ✉️ **Email:** [support@stuko.dev](mailto:support@stuko.dev) · [hello@stuko.dev](mailto:hello@stuko.dev) · [privacy@stuko.dev](mailto:privacy@stuko.dev) — see the [Privacy Policy](https://alice-agent.stuko.dev/en/legal/privacy) and [Support & Contact](https://alice-agent.stuko.dev/en/legal/contact).
 - 📚 [Skills Hub](https://agentskills.io)
-- 🐛 [Issues]([https://github.com/Stuko0/alice-agent/issues])
 - 🔌 [computer-use-linux](https://github.com/avifenesh/computer-use-linux) — Linux desktop-control MCP server for Alice and other MCP hosts, with AT-SPI accessibility trees, Wayland/X11 input, screenshots, and compositor window targeting.
 - 🔌 [AliceClaw](https://github.com/AaronWong1999/aliceclaw) — Community WeChat bridge: Run Alice Agent and OpenClaw on the same WeChat account.
+
+---
+
+## Credits
+
+Alice draws on ideas and patterns from several open-source projects (Hermes,
+OpenCode, Claude and others). See [CREDITS.md](CREDITS.md) for the full
+acknowledgement list.
 
 ---
 

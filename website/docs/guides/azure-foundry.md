@@ -47,7 +47,6 @@ Context length for the chosen model is resolved via Alice' standard metadata cha
 
 Microsoft recommends [keyless authentication with Microsoft Entra ID](https://learn.microsoft.com/azure/ai-foundry/foundry-models/how-to/configure-entra-id) for production Foundry workloads. Alice supports Entra ID for **both** API surfaces:
 
-- **OpenAI-style** (`api_mode: chat_completions` / `codex_responses`) — GPT-4/5, Llama, Mistral, DeepSeek, etc.
 - **Anthropic-style** (`api_mode: anthropic_messages`) — Claude models on Microsoft Foundry.
 
 Foundry's RBAC is per-resource (`Azure AI User` grants both surfaces; some tenants may display `Foundry User`) and Microsoft documents the same inference scope (`https://ai.azure.com/.default`) for both. Under the hood:

@@ -473,7 +473,6 @@ model = outlines.models.transformers(
 # Popular models
 model = outlines.models.transformers("meta-llama/Llama-3.1-8B-Instruct")
 model = outlines.models.transformers("mistralai/Mistral-7B-Instruct-v0.3")
-model = outlines.models.transformers("Qwen/Qwen2.5-7B-Instruct")
 ```
 
 ### llama.cpp

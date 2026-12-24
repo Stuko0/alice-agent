@@ -306,7 +306,6 @@ The configuration would look like:
 
 It is not necessary to set both message_field_training and message_field_training_detail at once.
 
-(For Qwen3 template only) Enable reasoning split, where the reasoning is split from the content and passed as a separate field into the template.
 
 For example, a content can look like:
 

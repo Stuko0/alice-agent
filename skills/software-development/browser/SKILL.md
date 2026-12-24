@@ -17,8 +17,11 @@ metadata:
 
 The browser tools drive a real Chromium: navigate, read the DOM, run
 JavaScript, click and type, capture screenshots, inspect the network and record
-a HAR. On the desktop the panel shows that same browser, so the user sees what
-you see. This skill is about *when* to reach for it and the shortest path.
+a HAR. On the desktop the Workbench Browser tab shows that same browser, but the
+panel may be closed, on another tab, or too narrow for the user to see it: do not
+claim the user is watching. If the user should see a page, present it with the
+`workbench` tool. This skill is about *when* to reach for it and the shortest
+path.
 
 ## When to Use
 
@@ -111,9 +114,13 @@ file you can inspect or attach.
   at something else. Re-snapshot.
 - **`browser_vision` may be unavailable** when no vision provider is
   configured; use `browser_screenshot` and share the file.
-- **The desktop panel is the same browser**: the user can watch (and the page
-  state persists between turns). Do not navigate away from a page the user is
-  reading without saying so.
+- **The desktop panel is the same browser** (page state persists between
+  turns), but visibility is not guaranteed. Do not navigate away from a page
+  the user may be reading without saying so, and use the `workbench` tool when
+  the user should actually see something.
+- **Interactive sign-in (MFA, passkeys, OAuth consent)**: open the URL ONCE,
+  ask the user to complete it, and wait. Never re-navigate the same login page
+  in a loop, and never take screenshots of it repeatedly.
 - **Private URLs**: loopback/LAN targets are blocked unless
   `browser.allow_private_urls` is enabled; do not try to work around it.
 - **Long pages**: snapshot text is truncated; use `full=true`, or read specific

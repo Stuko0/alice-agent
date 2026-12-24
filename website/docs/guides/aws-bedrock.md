@@ -99,7 +99,6 @@ Bedrock models use **inference profile IDs** for on-demand invocation. The `alic
 | Claude Haiku 4.5 | `us.anthropic.claude-haiku-4-5-20251001-v1:0` | Fastest Claude |
 | Amazon Nova Pro | `us.amazon.nova-pro-v1:0` | Amazon's flagship |
 | Amazon Nova Micro | `us.amazon.nova-micro-v1:0` | Fastest, cheapest |
-| DeepSeek V3.2 | `deepseek.v3.2` | Strong open model |
 | Llama 4 Scout 17B | `us.meta.llama4-scout-17b-instruct-v1:0` | Meta's latest |
 
 :::info Cross-Region Inference
@@ -112,7 +111,6 @@ Use the `/model` command during a conversation:
 
 ```
 /model us.amazon.nova-pro-v1:0
-/model deepseek.v3.2
 /model us.anthropic.claude-opus-4-6-v1
 ```
 

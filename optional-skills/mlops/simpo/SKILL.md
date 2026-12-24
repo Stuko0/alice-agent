@@ -112,7 +112,6 @@ accelerate launch --config_file accelerate_configs/deepspeed_zero3.yaml \
 
 **For math/code tasks**:
 ```yaml
-model_name_or_path: deepseek-ai/deepseek-math-7b-base
 
 dataset_mixer:
   argilla/distilabel-math-preference-dpo: 1.0

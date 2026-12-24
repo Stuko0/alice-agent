@@ -133,7 +133,7 @@ tokenizer.pre_tokenizer = ByteLevel()
 tokenizer.decoder = ByteLevelDecoder()
 
 # This handles ALL possible characters, including emojis
-text = "Hello 🌍 世界"
+text = "Hello 🌍 мир"
 tokens = tokenizer.encode(text).tokens
 ```
 

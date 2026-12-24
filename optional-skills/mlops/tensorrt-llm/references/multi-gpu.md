@@ -64,7 +64,6 @@ llm = LLM(
 
 **What it does**: Distributes MoE experts across GPUs.
 
-**Use case**: Mixture-of-Experts models (Mixtral, DeepSeek-V2)
 
 **Example** (Mixtral-8x22B on 8× A100):
 ```python

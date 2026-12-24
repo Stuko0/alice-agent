@@ -9,6 +9,28 @@ description: "Filesystem safety nets for destructive operations using shadow git
 
 Alice Agent can automatically snapshot your project before **destructive operations** and restore it with a single command. Checkpoints are **opt-in** as of v2 — most users never use `/rollback`, and the shadow-store storage is non-trivial over time, so the default is off.
 
+:::info `/undo` is not `/rollback`
+`/undo` only rewinds the conversation (the messages are soft-deleted so you can edit and resend). It never restores or deletes files on disk. Use `/rollback` when you want the working tree back at an earlier snapshot.
+:::
+
+## Recommended workflow: one worktree per task, checkpoints on
+
+The `local` terminal backend (the default) runs commands and file edits directly on your machine, with the same filesystem access as your user account. Worktrees plus checkpoints are the safety net for that setup, without Docker:
+
+1. Create a worktree and branch for the task:
+   ```bash
+   git worktree add ../my-repo-task feature/alice-task
+   cd ../my-repo-task
+   alice
+   ```
+   Or let Alice do it: `alice -w` creates a disposable worktree under `.worktrees/`.
+2. Enable checkpoints: Settings → Security in the desktop, `checkpoints.enabled: true` in `config.yaml`, or `alice chat --checkpoints`.
+3. Let the agent work. Before each file-mutating tool call Alice snapshots the turn, so `/rollback` can restore it.
+4. Review the diff. If the agent went sideways: `/rollback diff <N>` to preview, then `/rollback <N>` to restore.
+5. Merge the branch only after reviewing, then remove the worktree.
+
+Why both? The worktree keeps the experiment out of your main checkout and gives every session its own checkpoint history; checkpoints recover from bad edits *inside* that checkout. Docker isolation is orthogonal: it limits what commands can reach on the host, but the agent still needs your workspace mounted to edit it.
+
 Enable checkpoints per-session with `--checkpoints`:
 
 ```bash

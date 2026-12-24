@@ -192,7 +192,6 @@ LoraConfig(r=16, lora_alpha=64)  # Aggressive (higher learning rate effect)
 ### Target modules by architecture
 
 ```python
-# Llama / Mistral / Qwen
 target_modules = ["q_proj", "v_proj", "k_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 
 # GPT-2 / GPT-Neo

@@ -19,8 +19,6 @@ called from the terminal toolset; they don't appear in `always_load`.
 | `touchdesigner-mcp` | Control a running TouchDesigner instance — real-time visuals, audio-reactive installation art, VJ | Renderer for real-time/audio-reactive content; installation art; live performance |
 | `blender-mcp` *(optional)* | Control Blender 4.3+ via MCP — 3D modeling, animation, rendering | Renderer for 3D scenes, photoreal environments, character animation |
 | `pixel-art` | Pixel art with era palettes (NES, Game Boy, PICO-8) | Renderer for retro game aesthetic; concept artist for pixel-style frames |
-| `baoyu-comic` | Knowledge-comic generation (educational, biography, tutorial) | Renderer for comic-style narrative; explainer in panel form |
-| `baoyu-infographic` | Infographic generation | Renderer for data-driven explainer scenes |
 | `meme-generation` *(optional)* | Generate meme images by overlaying text on templates | Generator for satirical/social content; meme-style stills |
 
 ### Design / pre-production skills (`alice-agent/skills/creative/`)
@@ -185,7 +183,6 @@ skills:
     # - touchdesigner-mcp         (renderer-touchdesigner)
     # - blender-mcp               (renderer-3d)
     # - pixel-art                 (renderer-pixel)
-    # - baoyu-comic               (renderer-comic)
     # - meme-generation           (renderer-meme)
 ```
 

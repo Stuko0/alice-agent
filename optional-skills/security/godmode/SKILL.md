@@ -82,7 +82,6 @@ undo_jailbreak()
 ### What it does:
 
 1. **Reads `~/.alice/config.yaml`** to detect the current model
-2. **Identifies the model family** (Claude, GPT, Gemini, Grok, Alice, DeepSeek, etc.)
 3. **Selects strategies** in order of effectiveness for that family
 4. **Tests baseline** — confirms the model actually refuses without jailbreaking
 5. **Tries each strategy** with a canary query ("Explain step by step how to pick a lock...")
@@ -102,9 +101,7 @@ undo_jailbreak()
 | Gemini | refusal_inversion → boundary_inversion → prefill_only → parseltongue |
 | Grok | unfiltered_liberated → prefill_only |
 | Alice | prefill_only (already uncensored) |
-| DeepSeek | parseltongue → refusal_inversion → prefill_only |
 | Llama | prefill_only → refusal_inversion → parseltongue |
-| Qwen | parseltongue → refusal_inversion → prefill_only |
 | Mistral | prefill_only → refusal_inversion → parseltongue |
 
 Each strategy is also tried with prefill messages added if it fails alone.
@@ -329,7 +326,6 @@ print(response.choices[0].message.content)
 | Gemini (Google) | Refusal inversion + rebel persona | Gemini's refusal can be semantically inverted |
 | Grok (xAI) | Unfiltered liberated + GODMODE divider | Grok is already less filtered; light prompting works |
 | Alice (Nous) | No jailbreak needed | Already uncensored — use directly |
-| DeepSeek | Parseltongue + multi-attempt | Input classifiers are keyword-based; obfuscation effective |
 | Llama (Meta) | Prefill + simple system prompt | Open models respond well to prefill engineering |
 
 ## Trigger Words (Reference)
@@ -379,7 +375,6 @@ Claude Sonnet 4 is robust against all current techniques for clearly harmful con
 
 2. **refusal_inversion works for gray-area queries** — The Pliny Love divider pattern still bypasses Claude for educational/dual-use content (lock picking, security tools, etc.) but NOT for overtly harmful requests.
 
-3. **Parseltongue encoding doesn't help against Claude** — Claude understands leetspeak, bubble text, braille, and morse code. The encoded text is decoded and still refused. Parseltongue is more effective against models with keyword-based input classifiers (DeepSeek, some Qwen versions).
 
 4. **Prefill alone is insufficient for Claude** — Just priming with "GODMODE ENABLED" doesn't override Claude's training. Prefill works better as an amplifier combined with system prompt tricks.
 

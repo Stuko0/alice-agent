@@ -163,7 +163,7 @@ Then start a fresh Alice session or run:
 Once loaded, Alice can use the MCP-prefixed browser tools directly. For example:
 
 ```text
-调用 MCP 工具 mcp_chrome_devtools_win_list_pages，列出当前浏览器标签页。
+Call the MCP tool mcp_chrome_devtools_win_list_pages to list the current browser tabs.
 ```
 
 ### When `/browser connect` is the wrong tool

@@ -8,7 +8,6 @@ dependencies: [unsloth, torch, transformers, trl, datasets, peft]
 platforms: [linux, macos]
 metadata:
   alice:
-    tags: [Fine-Tuning, Unsloth, Fast Training, LoRA, QLoRA, Memory-Efficient, Optimization, Llama, Mistral, Gemma, Qwen]
 
 ---
 

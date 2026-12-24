@@ -103,7 +103,6 @@ Common options:
 | `-q`, `--query "..."` | One-shot, non-interactive prompt. |
 | `-m`, `--model <model>` | Override the model for this run. |
 | `-t`, `--toolsets <csv>` | Enable a comma-separated set of toolsets. |
-| `--provider <provider>` | Force a provider: `auto`, `openrouter`, `openai-codex`, `copilot-acp`, `copilot`, `anthropic`, `gemini`, `huggingface`, `novita` (aliases `novita-ai`, `novitaai`), `openai-api`, `zai`, `kimi-coding`, `kimi-coding-cn`, `minimax`, `minimax-cn`, `minimax-oauth`, `kilocode`, `xiaomi`, `arcee`, `gmi`, `alibaba`, `alibaba-coding-plan` (alias `alibaba_coding`), `deepseek`, `nvidia`, `ollama-cloud`, `xai` (alias `grok`), `xai-oauth` (alias `grok-oauth`), `qwen-oauth`, `bedrock`, `opencode-zen`, `opencode-go`, `azure-foundry`, `lmstudio`, `stepfun`, `tencent-tokenhub` (alias `tencent`, `tokenhub`). |
 | `-s`, `--skills <name>` | Preload one or more skills for the session (can be repeated or comma-separated). |
 | `-v`, `--verbose` | Verbose output. |
 | `-Q`, `--quiet` | Programmatic mode: suppress banner/spinner/tool previews. |
@@ -168,7 +167,6 @@ alice model
 ```
 
 Use this when you want to:
-- **add a new provider** (OpenRouter, Anthropic, Copilot, DeepSeek, custom, etc.)
 - log into OAuth-backed providers (Anthropic, Copilot, Codex, xAI)
 - enter or update API keys
 - pick from provider-specific model lists
@@ -190,10 +188,7 @@ Switch between already-configured models without leaving a session:
 ```
 /model                              # Show current model and available options
 /model claude-sonnet-4              # Switch model (auto-detects provider)
-/model zai:glm-5                    # Switch provider and model
-/model custom:qwen-2.5              # Use model on your custom endpoint
 /model custom                       # Auto-detect model from custom endpoint
-/model custom:local:qwen-2.5        # Use a named custom provider
 /model openrouter:anthropic/claude-sonnet-4  # Switch back to cloud
 ```
 
@@ -204,7 +199,6 @@ By default, `/model` changes apply **to the current session only**. Add `--globa
 ```
 
 :::info What if I only see OpenRouter models?
-If you've only configured OpenRouter, `/model` will only show OpenRouter models. To add another provider (Anthropic, DeepSeek, Copilot, etc.), exit your session and run `alice model` from the terminal.
 :::
 
 Provider and base URL changes are persisted to `config.yaml` automatically. When switching away from a custom endpoint, the stale base URL is cleared to prevent it leaking into other providers.

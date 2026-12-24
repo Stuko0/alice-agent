@@ -122,7 +122,6 @@ those carry more visual identity than the specific font face.
 | `claude.md` | Anthropic Claude | Warm terracotta accent, clean editorial layout |
 | `cohere.md` | Cohere | Vibrant gradients, data-rich dashboard aesthetic |
 | `elevenlabs.md` | ElevenLabs | Dark cinematic UI, audio-waveform aesthetics |
-| `minimax.md` | Minimax | Bold dark interface with neon accents |
 | `mistral.ai.md` | Mistral AI | French-engineered minimalism, purple-toned |
 | `ollama.md` | Ollama | Terminal-first, monochrome simplicity |
 | `opencode.ai.md` | OpenCode AI | Developer-centric dark theme, full monospace |

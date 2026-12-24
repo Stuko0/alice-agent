@@ -9,10 +9,9 @@
 <p align="center">
   <a href="https://alice-agent.stuko.dev/docs/"><img src="https://img.shields.io/badge/Docs-alice--agent.stuko.dev-FFD700?style=for-the-badge" alt="Documentación"></a>
   <a href="https://discord.gg/Stuko"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord"></a>
-  <a href="https://10.1.200.116:3000/arquant-admin/NewAlice/blob/main/LICENSE"><img src="https://img.shields.io/badge/Licencia-MIT-green?style=for-the-badge" alt="Licencia: MIT"></a>
+  <a href="https://github.com/Stuko0/alice-agent/blob/main/LICENSE"><img src="https://img.shields.io/badge/Licencia-MIT-green?style=for-the-badge" alt="Licencia: MIT"></a>
   <a href="https://stuko.dev"><img src="https://img.shields.io/badge/Creado%20por-Stuko-blueviolet?style=for-the-badge" alt="Creado por Stuko"></a>
   <a href="README.md"><img src="https://img.shields.io/badge/Lang-English-blue?style=for-the-badge" alt="English"></a>
-  <a href="README.zh-CN.md"><img src="https://img.shields.io/badge/Lang-中文-red?style=for-the-badge" alt="中文"></a>
   <a href="README.ur-pk.md"><img src="https://img.shields.io/badge/Lang-اردو-green?style=for-the-badge" alt="اردو"></a>
 </p>
 
@@ -42,7 +41,7 @@ curl -fsSL https://alice-agent.stuko.dev/install.sh | bash
 
 ### Windows (nativo, PowerShell)
 
-> **Nota:** En Windows nativo, Alice funciona sin WSL — la CLI, el gateway, la TUI y las herramientas funcionan de forma nativa. Si prefieres usar WSL2, el comando de Linux/macOS de arriba también funciona allí. ¿Encontraste un error? Por favor [crea un issue](https://10.1.200.116:3000/arquant-admin/NewAlice/issues).
+> **Nota:** En Windows nativo, Alice funciona sin WSL — la CLI, el gateway, la TUI y las herramientas funcionan de forma nativa. Si prefieres usar WSL2, el comando de Linux/macOS de arriba también funciona allí. ¿Encontraste un error? Por favor [crea un issue](https://github.com/Stuko0/alice-agent/issues).
 
 Ejecuta esto en PowerShell:
 
@@ -172,7 +171,7 @@ Consulta `alice claw migrate --help` para todas las opciones, o usa la habilidad
 Inicio rápido para colaboradores — clona y comienza con `setup-alice.sh`:
 
 ```bash
-git clone https://10.1.200.116:3000/arquant-admin/NewAlice.git
+git clone https://github.com/Stuko0/alice-agent.git
 cd alice-agent
 ./setup-alice.sh     # instala uv, crea venv, instala .[all], enlaza ~/.local/bin/alice
 ./alice              # detecta automáticamente el venv, no necesitas hacer `source` primero
@@ -194,7 +193,7 @@ scripts/run_tests.sh
 
 - 💬 [Discord](https://discord.gg/Stuko)
 - 📚 [Skills Hub](https://agentskills.io)
-- 🐛 [Issues](https://10.1.200.116:3000/arquant-admin/NewAlice/issues)
+- 🐛 [Issues](https://github.com/Stuko0/alice-agent/issues)
 - 🔌 [computer-use-linux](https://github.com/avifenesh/computer-use-linux) — Servidor MCP de control de escritorio Linux para Alice y otros hosts MCP, con árboles de accesibilidad AT-SPI, entrada Wayland/X11, capturas de pantalla y targeting de ventanas del compositor.
 - 🔌 [AliceClaw](https://github.com/AaronWong1999/aliceclaw) — Puente WeChat comunitario: Ejecuta Alice Agent y OpenClaw en la misma cuenta de WeChat.
 

@@ -20,9 +20,6 @@ Alice Agent works with any OpenAI-compatible API. Supported providers include:
 - **OpenAI** — GPT-5.4, GPT-5-codex, GPT-4.1, GPT-4o, etc.
 - **Anthropic** — Claude models (direct API, OAuth via `alice auth add anthropic`, OpenRouter, or any compatible proxy)
 - **Google** — Gemini models (direct API via `gemini` provider, OpenRouter, or compatible proxy)
-- **z.ai / ZhipuAI** — GLM models
-- **Kimi / Moonshot AI** — Kimi models
-- **MiniMax** — global and China endpoints
 - **Local models** — via [Ollama](https://ollama.com/), [vLLM](https://docs.vllm.ai/), [llama.cpp](https://github.com/ggerganov/llama.cpp), [SGLang](https://github.com/sgl-project/sglang), or any OpenAI-compatible server
 
 Set your provider with `alice model` or by editing `~/.alice/.env`. See the [Environment Variables](./environment-variables.md) reference for all provider keys.
@@ -61,7 +58,6 @@ alice model
 # Select: Custom endpoint (enter URL manually)
 # API base URL: http://localhost:11434/v1
 # API key: ollama
-# Model name: qwen3.5:27b
 # Context length: 64000   ← Alice minimum; set this to match your server's actual context window
 ```
 
@@ -69,7 +65,6 @@ Or configure it directly in `config.yaml`:
 
 ```yaml
 model:
-  default: qwen3.5:27b
   provider: custom
   base_url: http://localhost:11434/v1
 ```
@@ -319,7 +314,6 @@ custom_providers:
   - name: "My Server"
     base_url: "http://localhost:11434/v1"
     models:
-      qwen3.5:27b:
         context_length: 64000
 ```
 

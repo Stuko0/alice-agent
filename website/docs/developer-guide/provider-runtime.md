@@ -47,11 +47,6 @@ Current provider families include (see `plugins/model-providers/` for the comple
 - Copilot / Copilot ACP
 - Anthropic (native)
 - Google / Gemini (`gemini`)
-- Alibaba / DashScope (`alibaba`, `alibaba-coding-plan`)
-- DeepSeek
-- Z.AI
-- Kimi / Moonshot (`kimi-coding`, `kimi-coding-cn`)
-- MiniMax (`minimax`, `minimax-cn`, `minimax-oauth`)
 - Kilo Code
 - Hugging Face
 - OpenCode Zen / OpenCode Go
@@ -60,13 +55,8 @@ Current provider families include (see `plugins/model-providers/` for the comple
 - NVIDIA NIM
 - xAI (Grok)
 - Arcee
-- GMI Cloud
-- StepFun
-- Qwen OAuth
-- Xiaomi
 - Ollama Cloud
 - LM Studio
-- Tencent TokenHub
 - Custom (`provider: custom`) — first-class provider for any OpenAI-compatible endpoint
 - Named custom providers (`custom_providers` list in config.yaml)
 

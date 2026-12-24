@@ -8,7 +8,6 @@ description: "Provides PyTorch-native distributed LLM pretraining using torchtit
 
 # Distributed Llm Pretraining Torchtitan
 
-Provides PyTorch-native distributed LLM pretraining using torchtitan with 4D parallelism (FSDP2, TP, PP, CP). Use when pretraining Llama 3.1, DeepSeek V3, or custom models at scale from 8 to 512+ GPUs with Float8, torch.compile, and distributed checkpointing.
 
 ## Skill metadata
 
@@ -346,9 +345,7 @@ Create seed checkpoint first (see Workflow 4, Step 1).
 |-------|-------|--------|
 | Llama 3.1 | 8B, 70B, 405B | Production |
 | Llama 4 | Various | Experimental |
-| DeepSeek V3 | 16B, 236B, 671B (MoE) | Experimental |
 | GPT-OSS | 20B, 120B (MoE) | Experimental |
-| Qwen 3 | Various | Experimental |
 | Flux | Diffusion | Experimental |
 
 ## Performance benchmarks (H100)

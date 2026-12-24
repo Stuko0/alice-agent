@@ -323,7 +323,7 @@ sequenceDiagram
     Agent-->>CLI: final response
 ```
 
-### Walkthrough
+###Walkthrough
 
 1. **User input** — [`cli.py:AliceCLI.run_session`](https://github.com/Stuko0/alice-agent/blob/main/optional-skills/software-development/code-wiki/<link>)
 2. **Message dispatch** — [`run_agent.py:AIAgent.chat`](https://github.com/Stuko0/alice-agent/blob/main/optional-skills/software-development/code-wiki/<link>)

@@ -45,7 +45,6 @@ pip install trl transformers datasets peft accelerate
 from trl import SFTTrainer
 
 trainer = SFTTrainer(
-    model="Qwen/Qwen2.5-0.5B",
     train_dataset=dataset,  # Prompt-completion pairs
 )
 trainer.train()
@@ -91,15 +90,12 @@ from trl import SFTTrainer, SFTConfig
 from datasets import load_dataset
 
 # Load model
-model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B")
-tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B")
 
 # Load instruction dataset
 dataset = load_dataset("trl-lib/Capybara", split="train")
 
 # Configure training
 training_args = SFTConfig(
-    output_dir="Qwen2.5-0.5B-SFT",
     per_device_train_batch_size=4,
     num_train_epochs=1,
     learning_rate=2e-5,
@@ -128,17 +124,14 @@ from trl import RewardTrainer, RewardConfig
 
 # Load SFT model as base
 model = AutoModelForSequenceClassification.from_pretrained(
-    "Qwen2.5-0.5B-SFT",
     num_labels=1  # Single reward score
 )
-tokenizer = AutoTokenizer.from_pretrained("Qwen2.5-0.5B-SFT")
 
 # Load preference data (chosen/rejected pairs)
 dataset = load_dataset("trl-lib/ultrafeedback_binarized", split="train")
 
 # Configure training
 training_args = RewardConfig(
-    output_dir="Qwen2.5-0.5B-Reward",
     per_device_train_batch_size=2,
     num_train_epochs=1,
     learning_rate=1e-5
@@ -161,10 +154,7 @@ Optimize policy using reward model:
 
 ```bash
 python -m trl.scripts.ppo \
-    --model_name_or_path Qwen2.5-0.5B-SFT \
-    --reward_model_path Qwen2.5-0.5B-Reward \
     --dataset_name trl-internal-testing/descriptiveness-sentiment-trl-style \
-    --output_dir Qwen2.5-0.5B-PPO \
     --learning_rate 3e-6 \
     --per_device_train_batch_size 64 \
     --total_episodes 10000
@@ -176,7 +166,6 @@ python -m trl.scripts.ppo \
 from transformers import pipeline
 
 # Load aligned model
-generator = pipeline("text-generation", model="Qwen2.5-0.5B-PPO")
 
 # Test
 prompt = "Explain quantum computing to a 10-year-old"
@@ -224,7 +213,6 @@ dataset = load_dataset("trl-lib/ultrafeedback_binarized", split="train")
 from trl import DPOConfig
 
 config = DPOConfig(
-    output_dir="Qwen2.5-0.5B-DPO",
     per_device_train_batch_size=4,
     num_train_epochs=1,
     learning_rate=5e-7,
@@ -241,8 +229,6 @@ config = DPOConfig(
 from transformers import AutoModelForCausalLM, AutoTokenizer
 from trl import DPOTrainer
 
-model = AutoModelForCausalLM.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
-tokenizer = AutoTokenizer.from_pretrained("Qwen/Qwen2.5-0.5B-Instruct")
 
 trainer = DPOTrainer(
     model=model,
@@ -258,9 +244,7 @@ trainer.save_model()
 **CLI alternative**:
 ```bash
 trl dpo \
-    --model_name_or_path Qwen/Qwen2.5-0.5B-Instruct \
     --dataset_name argilla/Capybara-Preferences \
-    --output_dir Qwen2.5-0.5B-DPO \
     --per_device_train_batch_size 4 \
     --learning_rate 5e-7 \
     --beta 0.1
@@ -323,7 +307,6 @@ def reward_from_model(completions, prompts, **kwargs):
 from trl import GRPOConfig
 
 config = GRPOConfig(
-    output_dir="Qwen2-GRPO",
     per_device_train_batch_size=4,
     num_train_epochs=1,
     learning_rate=1e-5,
@@ -342,7 +325,6 @@ from trl import GRPOTrainer
 dataset = load_dataset("trl-lib/tldr", split="train")
 
 trainer = GRPOTrainer(
-    model="Qwen/Qwen2-0.5B-Instruct",
     reward_funcs=reward_function,  # Your reward function
     args=config,
     train_dataset=dataset
@@ -354,9 +336,7 @@ trainer.train()
 **CLI**:
 ```bash
 trl grpo \
-    --model_name_or_path Qwen/Qwen2-0.5B-Instruct \
     --dataset_name trl-lib/tldr \
-    --output_dir Qwen2-GRPO \
     --num_generations 4
 ```
 

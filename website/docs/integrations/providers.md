@@ -20,23 +20,12 @@ You need at least one way to connect to an LLM. Use `alice model` to switch prov
 | **Anthropic** | `alice model` (Claude Max + extra usage credits via OAuth; also supports Anthropic API key or manual setup-token — see note below) |
 | **OpenRouter** | `OPENROUTER_API_KEY` in `~/.alice/.env` |
 | **NovitaAI** | `NOVITA_API_KEY` in `~/.alice/.env` (provider: `novita`, 200+ models, Model API, Agent Sandbox, GPU Cloud) |
-| **z.ai / GLM** | `GLM_API_KEY` in `~/.alice/.env` (provider: `zai`) |
-| **Kimi / Moonshot** | `KIMI_API_KEY` in `~/.alice/.env` (provider: `kimi-coding`) |
-| **Kimi / Moonshot (China)** | `KIMI_CN_API_KEY` in `~/.alice/.env` (provider: `kimi-coding-cn`; aliases: `kimi-cn`, `moonshot-cn`) |
 | **Arcee AI** | `ARCEEAI_API_KEY` in `~/.alice/.env` (provider: `arcee`; aliases: `arcee-ai`, `arceeai`) |
-| **GMI Cloud** | `GMI_API_KEY` in `~/.alice/.env` (provider: `gmi`; aliases: `gmi-cloud`, `gmicloud`) |
-| **MiniMax** | `MINIMAX_API_KEY` in `~/.alice/.env` (provider: `minimax`) |
-| **MiniMax China** | `MINIMAX_CN_API_KEY` in `~/.alice/.env` (provider: `minimax-cn`) |
 | **xAI (Grok) — Responses API** | `XAI_API_KEY` in `~/.alice/.env` (provider: `xai`) |
 | **xAI Grok OAuth (SuperGrok)** | `alice model` → "xAI Grok OAuth (SuperGrok / Premium+)" — browser login, no API key. See [guide](../guides/xai-grok-oauth.md) |
-| **Qwen Cloud (Alibaba DashScope)** | `DASHSCOPE_API_KEY` in `~/.alice/.env` (provider: `alibaba`) |
-| **Alibaba Cloud (Coding Plan)** | `DASHSCOPE_API_KEY` (provider: `alibaba-coding-plan`, alias: `alibaba_coding`) — separate billing SKU, different endpoint |
 | **Kilo Code** | `KILOCODE_API_KEY` in `~/.alice/.env` (provider: `kilocode`) |
-| **Xiaomi MiMo** | `XIAOMI_API_KEY` in `~/.alice/.env` (provider: `xiaomi`, aliases: `mimo`, `xiaomi-mimo`) |
-| **Tencent TokenHub** | `TOKENHUB_API_KEY` in `~/.alice/.env` (provider: `tencent-tokenhub`, aliases: `tencent`, `tokenhub`, `tencentmaas`) |
 | **OpenCode Zen** | `OPENCODE_ZEN_API_KEY` in `~/.alice/.env` (provider: `opencode-zen`) |
 | **OpenCode Go** | `OPENCODE_GO_API_KEY` in `~/.alice/.env` (provider: `opencode-go`) |
-| **DeepSeek** | `DEEPSEEK_API_KEY` in `~/.alice/.env` (provider: `deepseek`) |
 | **Hugging Face** | `HF_TOKEN` in `~/.alice/.env` (provider: `huggingface`, aliases: `hf`) |
 | **Google / Gemini** | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) in `~/.alice/.env` (provider: `gemini`) |
 | **OpenAI API (direct)** | `OPENAI_API_KEY` in `~/.alice/.env` (provider: `openai-api`, optional `OPENAI_BASE_URL`) |
@@ -44,9 +33,6 @@ You need at least one way to connect to an LLM. Use `alice model` to switch prov
 | **AWS Bedrock** | `alice model` → "AWS Bedrock" (provider: `bedrock`; standard AWS credentials chain via boto3) |
 | **NVIDIA Build** | `NVIDIA_API_KEY` in `~/.alice/.env` (provider: `nvidia`; NIM-hosted models on build.nvidia.com) |
 | **Ollama Cloud** | `alice model` → "Ollama Cloud" (provider: `ollama-cloud`; cloud-hosted Ollama API) |
-| **Qwen OAuth** | `alice model` → "Qwen OAuth" (provider: `qwen-oauth`; browser PKCE login) |
-| **MiniMax OAuth** | `alice model` → "MiniMax (OAuth)" (provider: `minimax-oauth`; browser PKCE login) |
-| **StepFun** | `STEPFUN_API_KEY` in `~/.alice/.env` (provider: `stepfun`) |
 | **LM Studio** | `alice model` → "LM Studio" (provider: `lmstudio`, optional `LM_API_KEY`) |
 | **Custom Endpoint** | `alice model` → choose "Custom endpoint" (saved in `config.yaml`) |
 
@@ -60,7 +46,6 @@ In the `model:` config section, you can use either `default:` or `model:` as the
 ### OpenRouter (recommended default)
 
 [OpenRouter](https://openrouter.ai) is a single API that routes to Claude, GPT,
-Gemini, DeepSeek, Qwen, Kimi, GLM, MiniMax, Grok, and hundreds of other
 models. It is **the simplest way to get Alice running**: one API key, no
 per-provider accounts, and model switching without reconfiguring auth.
 
@@ -223,62 +208,30 @@ These providers have built-in support with dedicated provider IDs. Set the API k
 
 ```bash
 # NovitaAI Model API
-alice chat --provider novita --model moonshotai/kimi-k2.5
 # Requires: NOVITA_API_KEY in ~/.alice/.env
 
-# z.ai / ZhipuAI GLM
-alice chat --provider zai --model glm-5
 # Requires: GLM_API_KEY in ~/.alice/.env
 
-# Kimi / Moonshot AI (international: api.moonshot.ai)
-alice chat --provider kimi-coding --model kimi-for-coding
-# Requires: KIMI_API_KEY in ~/.alice/.env
 
-# Kimi / Moonshot AI (China: api.moonshot.cn)
-alice chat --provider kimi-coding-cn --model kimi-k2.5
-# Requires: KIMI_CN_API_KEY in ~/.alice/.env
 
-# MiniMax (global endpoint)
-alice chat --provider minimax --model MiniMax-M2.7
-# Requires: MINIMAX_API_KEY in ~/.alice/.env
 
-# MiniMax (China endpoint)
-alice chat --provider minimax-cn --model MiniMax-M2.7
-# Requires: MINIMAX_CN_API_KEY in ~/.alice/.env
 
-# Qwen Cloud / DashScope (Qwen models)
-alice chat --provider alibaba --model qwen3.5-plus
-# Requires: DASHSCOPE_API_KEY in ~/.alice/.env
 
-# Xiaomi MiMo
-alice chat --provider xiaomi --model mimo-v2-pro
-# Requires: XIAOMI_API_KEY in ~/.alice/.env
 
-# Tencent TokenHub (Hy3 Preview)
-alice chat --provider tencent-tokenhub --model hy3-preview
-# Requires: TOKENHUB_API_KEY in ~/.alice/.env
 
 # Arcee AI (Trinity models)
 alice chat --provider arcee --model trinity-large-thinking
 # Requires: ARCEEAI_API_KEY in ~/.alice/.env
 
-# GMI Cloud
-# Use the exact model ID returned by GMI's /v1/models endpoint.
-alice chat --provider gmi --model zai-org/GLM-5.1-FP8
 # Requires: GMI_API_KEY in ~/.alice/.env
 ```
 
 Or set the provider permanently in `config.yaml`:
 ```yaml
 model:
-  provider: "gmi"
-  default: "zai-org/GLM-5.1-FP8"
 ```
 
-Base URLs can be overridden with `NOVITA_BASE_URL`, `GLM_BASE_URL`, `KIMI_BASE_URL`, `MINIMAX_BASE_URL`, `MINIMAX_CN_BASE_URL`, `DASHSCOPE_BASE_URL`, `XIAOMI_BASE_URL`, `GMI_BASE_URL`, or `TOKENHUB_BASE_URL` environment variables.
 
-:::note Z.AI Endpoint Auto-Detection
-When using the Z.AI / GLM provider, Alice automatically probes multiple endpoints (global, China, coding variants) to find one that accepts your API key. You don't need to set `GLM_BASE_URL` manually — the working endpoint is detected and cached automatically.
 :::
 
 ### xAI (Grok) — Responses API + Prompt Caching
@@ -308,18 +261,15 @@ alice migrate xai --apply  # rewrite ~/.alice/config.yaml in place
 
 ```bash
 # Use any available model
-alice chat --provider novita --model moonshotai/kimi-k2.5
 # Requires: NOVITA_API_KEY in ~/.alice/.env
 
 # Short alias
-alice chat --provider novita-ai --model deepseek/deepseek-v3-0324
 ```
 
 Or set it permanently in `config.yaml`:
 ```yaml
 model:
   provider: "novita"
-  default: "moonshotai/kimi-k2.5"
   base_url: "https://api.novita.ai/openai/v1"
 ```
 
@@ -333,7 +283,6 @@ Get your API key at [novita.ai/settings/key-management](https://novita.ai/settin
 alice model
 # → pick "Ollama Cloud"
 # → paste your OLLAMA_API_KEY
-# → select from discovered models (gpt-oss:120b, glm-4.6:cloud, qwen3-coder:480b-cloud, etc.)
 ```
 
 Or `config.yaml` directly:
@@ -343,7 +292,6 @@ model:
   default: "gpt-oss:120b"
 ```
 
-The model catalog is fetched dynamically from `ollama.com/v1/models` and cached for one hour. `model:tag` notation (e.g. `qwen3-coder:480b-cloud`) is preserved through normalization — don't use dashes.
 
 :::tip Ollama Cloud vs local Ollama
 Both speak the same OpenAI-compatible API. Cloud is a first-class provider (`--provider ollama-cloud`, `OLLAMA_API_KEY`); local Ollama is reached via the Custom Endpoint flow (base URL `http://localhost:11434/v1`, no key). Use cloud for large models you can't run locally; use local for privacy or offline work.
@@ -351,7 +299,6 @@ Both speak the same OpenAI-compatible API. Cloud is a first-class provider (`--p
 
 ### AWS Bedrock
 
-Anthropic Claude, Amazon Nova, DeepSeek v3.2, Meta Llama 4, and other models via AWS Bedrock. Uses the AWS SDK (`boto3`) credential chain — no API key, just standard AWS auth.
 
 ```bash
 # Simplest — named profile in ~/.aws/credentials
@@ -377,78 +324,51 @@ bedrock:
 
 Authentication uses the standard boto3 chain: explicit `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`, `AWS_PROFILE` from `~/.aws/credentials`, IAM role on EC2/ECS/Lambda, IMDS, or SSO. No env var is required if you're already authenticated with the AWS CLI.
 
-Bedrock uses the **Converse API** under the hood — requests are translated to Bedrock's model-agnostic shape, so the same config works for Claude, Nova, DeepSeek, and Llama models. Set `BEDROCK_BASE_URL` only if you're calling a non-default regional endpoint.
 
 See the [AWS Bedrock guide](/guides/aws-bedrock) for a walkthrough of IAM setup, region selection, and cross-region inference.
 
-### Qwen Portal (OAuth)
 
-Alibaba's Qwen Portal with browser-based OAuth login. Pick **Qwen OAuth (Portal)** in `alice model`, sign in through the browser, and Alice persists the refresh token.
 
 ```bash
 alice model
-# → pick "Qwen OAuth (Portal)"
-# → browser opens; sign in with your Alibaba account
 # → confirm — credentials are saved to ~/.alice/auth.json
 
-alice chat   # uses portal.qwen.ai/v1 endpoint
 ```
 
 Or configure `config.yaml`:
 ```yaml
 model:
-  provider: "qwen-oauth"
-  default: "qwen3-coder-plus"
 ```
 
-Set `ALICE_QWEN_BASE_URL` only if the portal endpoint relocates (default: `https://portal.qwen.ai/v1`).
 
-:::tip Qwen OAuth vs Qwen Cloud (Alibaba DashScope)
-`qwen-oauth` uses the consumer-facing Qwen Portal with OAuth login — ideal for individual users. The `alibaba` provider uses Qwen Cloud (Alibaba DashScope) with a `DASHSCOPE_API_KEY` — ideal for programmatic / production workloads. Both route to Qwen-family models but live at different endpoints.
 :::
 
-### Alibaba Cloud (Coding Plan)
 
-If you're subscribed to Alibaba's **Coding Plan** (a pricing SKU separate from standard DashScope API access), Alice exposes it as its own first-class provider: `alibaba-coding-plan`. Endpoint: `https://coding-intl.dashscope.aliyuncs.com/v1`. It's OpenAI-compatible like the regular `alibaba` provider but with a different base URL and billing surface.
 
 ```yaml
 model:
-  provider: alibaba_coding     # alias for alibaba-coding-plan
-  model: qwen3-coder-plus
 ```
 
 Or from the CLI:
 
 ```bash
-alice chat --provider alibaba_coding --model qwen3-coder-plus
 ```
 
-`alibaba_coding` uses the same `DASHSCOPE_API_KEY` your `alibaba` entry already uses — no separate key needed, just a different routing target. Before this provider was registered, users who set `provider: alibaba_coding` in `config.yaml` silently fell through to OpenRouter routing.
 
-### MiniMax (OAuth)
 
-MiniMax-M2.7 via browser OAuth login — no API key needed. Pick **MiniMax (OAuth)** in `alice model`, sign in through the browser, and Alice persists the access + refresh tokens. Uses the Anthropic Messages-compatible endpoint (`/anthropic`) under the hood.
 
 ```bash
 alice model
-# → pick "MiniMax (OAuth)"
-# → browser opens; sign in with your MiniMax account (global or CN region)
 # → confirm — credentials are saved to ~/.alice/auth.json
 
-alice chat   # uses api.minimax.io/anthropic endpoint
 ```
 
 Or configure `config.yaml`:
 ```yaml
 model:
-  provider: "minimax-oauth"
-  default: "MiniMax-M2.7"
 ```
 
-Supported models: `MiniMax-M2.7` (main) and `MiniMax-M2.7-highspeed` (wired as the default auxiliary model). The OAuth path ignores `MINIMAX_API_KEY` / `MINIMAX_BASE_URL`.
 
-:::tip MiniMax OAuth vs API key
-`minimax-oauth` uses MiniMax's consumer-facing portal with OAuth login — no billing setup required. The `minimax` and `minimax-cn` providers use `MINIMAX_API_KEY` / `MINIMAX_CN_API_KEY` — for programmatic access. See the [MiniMax OAuth guide](/guides/minimax-oauth) for a full walkthrough.
 :::
 
 ### NVIDIA NIM
@@ -477,43 +397,29 @@ For on-prem deployments (DGX Spark, local GPU), set `NVIDIA_BASE_URL=http://loca
 
 Alice automatically attaches the NIM billing-origin header on every request to `build.nvidia.com` — no configuration needed. This routes consumption against the correct origin in NVIDIA's billing dashboard.
 
-### GMI Cloud
 
-Open and reasoning models via [GMI Cloud](https://www.gmicloud.ai/) — OpenAI-compatible API, API key authentication.
 
 ```bash
-# GMI Cloud
-alice chat --provider gmi --model deepseek-ai/DeepSeek-V3.2
 # Requires: GMI_API_KEY in ~/.alice/.env
 ```
 
 Or set it permanently in `config.yaml`:
 ```yaml
 model:
-  provider: "gmi"
-  default: "deepseek-ai/DeepSeek-V3.2"
 ```
 
-The base URL can be overridden with `GMI_BASE_URL` (default: `https://api.gmi-serving.com/v1`).
 
-### StepFun
 
-Step-series models via [StepFun](https://platform.stepfun.com) — OpenAI-compatible API, API key authentication.
 
 ```bash
-# StepFun
-alice chat --provider stepfun --model step-3.5-flash
-# Requires: STEPFUN_API_KEY in ~/.alice/.env
 ```
 
 Or set it permanently in `config.yaml`:
 ```yaml
 model:
-  provider: "stepfun"
   default: "step-3.5-flash"
 ```
 
-The base URL can be overridden with `STEPFUN_BASE_URL` (default: `https://api.stepfun.com/v1`).
 
 ### Hugging Face Inference Providers
 
@@ -521,18 +427,15 @@ The base URL can be overridden with `STEPFUN_BASE_URL` (default: `https://api.st
 
 ```bash
 # Use any available model
-alice chat --provider huggingface --model Qwen/Qwen3.5-397B-A17B
 # Requires: HF_TOKEN in ~/.alice/.env
 
 # Short alias
-alice chat --provider hf --model deepseek-ai/DeepSeek-V3.2
 ```
 
 Or set it permanently in `config.yaml`:
 ```yaml
 model:
   provider: "huggingface"
-  default: "Qwen/Qwen3.5-397B-A17B"
 ```
 
 Get your token at [huggingface.co/settings/tokens](https://huggingface.co/settings/tokens) — make sure to enable the "Make calls to Inference Providers" permission. Free tier included ($0.10/month credit, no markup on provider rates).
@@ -585,7 +488,6 @@ Both approaches persist to `config.yaml`, which is the source of truth for model
 Once you have at least one custom endpoint configured, you can switch models mid-session:
 
 ```
-/model custom:qwen-2.5          # Switch to a model on your custom endpoint
 /model custom                    # Auto-detect the model from the endpoint
 /model openrouter:claude-sonnet-4 # Switch back to a cloud provider
 ```
@@ -593,7 +495,6 @@ Once you have at least one custom endpoint configured, you can switch models mid
 If you have **named custom providers** configured (see below), use the triple syntax:
 
 ```
-/model custom:local:qwen-2.5    # Use the "local" custom provider with model qwen-2.5
 /model custom:work:llama3       # Use the "work" custom provider with llama3
 ```
 
@@ -613,7 +514,6 @@ Everything below follows this same pattern — just change the URL, key, and mod
 
 ```bash
 # Install and run a model
-ollama pull qwen2.5-coder:32b
 ollama serve   # Starts on port 11434
 ```
 
@@ -624,14 +524,12 @@ alice model
 # Select "Custom endpoint (self-hosted / VLLM / etc.)"
 # Enter URL: http://localhost:11434/v1
 # Skip API key (Ollama doesn't need one)
-# Enter model name (e.g. qwen2.5-coder:32b)
 ```
 
 Or configure `config.yaml` directly:
 
 ```yaml
 model:
-  default: qwen2.5-coder:32b
   provider: custom
   base_url: http://localhost:11434/v1
   context_length: 64000   # See warning below
@@ -660,8 +558,6 @@ sudo systemctl edit ollama.service
 # Then: sudo systemctl daemon-reload && sudo systemctl restart ollama
 
 # Option 3: Bake it into a custom model (persistent per-model)
-echo -e "FROM qwen2.5-coder:32b\nPARAMETER num_ctx 64000" > Modelfile
-ollama create qwen2.5-coder-64k -f Modelfile
 ```
 
 **You cannot set context length through the OpenAI-compatible API** (`/v1/chat/completions`). It must be configured server-side or via a Modelfile. This is the #1 source of confusion when integrating Ollama with tools like Alice.
@@ -713,9 +609,7 @@ alice model
 | `--enable-auto-tool-choice` | Required for `tool_choice: "auto"` (the default in Alice) |
 | `--tool-call-parser <name>` | Parser for the model's tool call format |
 
-Supported parsers: `alice` (Qwen 2.5, __PROT_ALICE_MODEL__/3), `llama3_json` (Llama 3.x), `mistral`, `deepseek_v3`, `deepseek_v31`, `xlam`, `pythonic`. Without these flags, tool calls won't work — the model will output tool calls as text.
 
-**Qwen reasoning parsers:** Alice preserves structured reasoning metadata such as `reasoning`, `reasoning_content`, and streamed reasoning deltas when OpenAI-compatible servers return them. That metadata is treated as reasoning/thinking trace data, not as a replacement for the assistant's visible answer. For Qwen reasoning models served by vLLM, make sure the final user-visible response still appears in `content`. If `--reasoning-parser qwen3` leaves `content` empty in your deployment, either disable that parser or pass a server-supported request option such as `chat_template_kwargs.enable_thinking: false` through `extra_body`.
 
 :::tip
 vLLM supports human-readable sizes: `--max-model-len 64k` (lowercase k = 1000, uppercase K = 1024).
@@ -734,7 +628,6 @@ python -m sglang.launch_server \
   --port 30000 \
   --context-length 65536 \
   --tp 2 \
-  --tool-call-parser qwen
 ```
 
 Then configure Alice:
@@ -748,7 +641,6 @@ alice model
 
 **Context length:** SGLang reads from the model's config by default. Use `--context-length` to override. If you need to exceed the model's declared maximum, set `SGLANG_ALLOW_OVERWRITE_LONGER_CONTEXT_LEN=1`.
 
-**Tool calling:** Use `--tool-call-parser` with the appropriate parser for your model family: `qwen` (Qwen 2.5), `llama3`, `llama4`, `deepseekv3`, `mistral`, `glm`. Without this flag, tool calls come back as plain text.
 
 :::caution SGLang defaults to 128 max output tokens
 If responses seem truncated, add `max_tokens` to your requests or set `--default-max-tokens` on the server. SGLang's default is only 128 tokens per response if not specified in the request.
@@ -767,7 +659,6 @@ cmake -B build && cmake --build build --config Release
   --jinja -fa \
   -c 64000 \
   -ngl 99 \
-  -m models/qwen2.5-coder-32b-instruct-Q4_K_M.gguf \
   --port 8080 --host 0.0.0.0
 ```
 
@@ -788,7 +679,6 @@ This saves the endpoint to `config.yaml` so it persists across sessions.
 :::caution `--jinja` is required for tool calling
 Without `--jinja`, llama-server ignores the `tools` parameter entirely. The model will try to call tools by writing JSON in its response text, but Alice won't recognize it as a tool call — you'll see raw JSON like `{"name": "web_search", ...}` printed as a message instead of an actual search.
 
-Native tool calling support (best performance): Llama 3.x, Qwen 2.5 (including Coder), __PROT_ALICE_MODEL__/3, Mistral, DeepSeek, Functionary. All other models use a generic handler that works but may be less efficient. See the [llama.cpp function calling docs](https://github.com/ggml-org/llama.cpp/blob/master/docs/function-calling.md) for the full list.
 
 You can verify tool support is active by checking `http://localhost:8080/props` — the `chat_template` field should be present.
 :::
@@ -807,7 +697,6 @@ Start the server from the LM Studio app (Developer tab → Start Server), or use
 
 ```bash
 lms server start                        # Starts on port 1234
-lms load qwen2.5-coder --context-length 64000
 ```
 
 Then configure Alice:
@@ -836,7 +725,6 @@ You can use the CLI to estimate if the model will fit: `lms load model-name --co
 To set persistent per-model defaults: My Models tab → gear icon on the model → set context size.
 :::
 
-**Tool calling:** Supported since LM Studio 0.3.6. Models with native tool-calling training (Qwen 2.5, Llama 3.x, Mistral, Alice) are auto-detected and shown with a tool badge. Other models use a generic fallback that may be less reliable.
 
 ---
 
@@ -889,7 +777,6 @@ Use that IP in your Alice config:
 
 ```yaml
 model:
-  default: qwen2.5-coder:32b
   provider: custom
   base_url: http://172.29.192.1:11434/v1   # Windows host IP, not localhost
 ```
@@ -969,7 +856,6 @@ The model outputs something like `{"name": "web_search", "arguments": {...}}` as
 |--------|-----|
 | **llama.cpp** | Add `--jinja` to the startup command |
 | **vLLM** | Add `--enable-auto-tool-choice --tool-call-parser alice` |
-| **SGLang** | Add `--tool-call-parser qwen` (or appropriate parser) |
 | **Ollama** | Tool calling is enabled by default — make sure your model supports it (check with `ollama show model-name`) |
 | **LM Studio** | Update to 0.3.6+ and use a model with native tool support |
 
@@ -1079,9 +965,7 @@ Any service with an OpenAI-compatible API works. Some popular options:
 |----------|----------|-------|
 | [Together AI](https://together.ai) | `https://api.together.xyz/v1` | Cloud-hosted open models |
 | [Groq](https://groq.com) | `https://api.groq.com/openai/v1` | Ultra-fast inference |
-| [DeepSeek](https://deepseek.com) | `https://api.deepseek.com/v1` | DeepSeek models |
 | [Fireworks AI](https://fireworks.ai) | `https://api.fireworks.ai/inference/v1` | Fast open model hosting |
-| [GMI Cloud](https://www.gmicloud.ai/) | `https://api.gmi-serving.com/v1` | Managed OpenAI-compatible inference |
 | [Cerebras](https://cerebras.ai) | `https://api.cerebras.ai/v1` | Wafer-scale chip inference |
 | [Mistral AI](https://mistral.ai) | `https://api.mistral.ai/v1` | Mistral models |
 | [OpenAI](https://openai.com) | `https://api.openai.com/v1` | Direct OpenAI access |
@@ -1129,7 +1013,6 @@ To set the context length explicitly, add `context_length` to your model config:
 
 ```yaml
 model:
-  default: "qwen3.5:9b"
   base_url: "http://localhost:8080/v1"
   context_length: 131072  # tokens
 ```
@@ -1141,9 +1024,7 @@ custom_providers:
   - name: "My Local LLM"
     base_url: "http://localhost:11434/v1"
     models:
-      qwen3.5:27b:
         context_length: 64000
-      deepseek-r1:70b:
         context_length: 65536
 ```
 
@@ -1196,7 +1077,6 @@ extra_body:
     enable_thinking: true
 ```
 
-For Qwen reasoning models served by vLLM, this same shape can be used to disable thinking when a reasoning parser separates all generated text into reasoning fields and leaves the assistant `content` empty:
 
 ```yaml
 extra_body:
@@ -1212,7 +1092,6 @@ The `alice model` → Custom Endpoint wizard now prompts for `api_mode` explicit
 model:
   provider: custom
   base_url: http://localhost:8080/v1
-  default: qwen3.6-35b-a3b
   supports_vision: true   # send images natively; otherwise vision_analyze pre-describes them
 ```
 
@@ -1221,7 +1100,6 @@ The same key is honored on per-named-provider models (`custom_providers[*].model
 Switch between them mid-session with the triple syntax:
 
 ```
-/model custom:local:qwen-2.5       # Use the "local" endpoint with qwen-2.5
 /model custom:work:llama3-70b      # Use the "work" endpoint with llama3-70b
 /model custom:anthropic-proxy:claude-sonnet-4  # Use the proxy
 ```
@@ -1236,7 +1114,6 @@ The cloud providers listed in [Other Compatible Providers](#other-compatible-pro
 
 #### Together AI
 
-Hosts open-weight models (Llama, MiniMax, Gemma, DeepSeek, Qwen) at prices significantly below first-party APIs. Good default for multi-model fleets.
 
 ```yaml
 # ~/.alice/config.yaml
@@ -1247,7 +1124,6 @@ custom_providers:
     # api_mode: chat_completions  # default — no need to set
 
 model:
-  default: MiniMaxAI/MiniMax-M2.7   # or any model from together.ai/models
   provider: custom:together
 ```
 
@@ -1261,7 +1137,6 @@ Switch models mid-session:
 ```
 /model custom:together:meta-llama/Llama-3.3-70B-Instruct-Turbo
 /model custom:together:google/gemma-4-31b-it
-/model custom:together:deepseek-ai/DeepSeek-V3
 ```
 
 Together's `/v1/models` endpoint works, so `alice model` can auto-discover available models.
@@ -1325,7 +1200,6 @@ custom_providers:
     key_env: PERPLEXITY_API_KEY
 
 model:
-  default: MiniMaxAI/MiniMax-M2.7
   provider: custom:together      # boot to Together; switch freely after
 ```
 
@@ -1349,7 +1223,6 @@ model:
 | **Cost optimization** | ClawRouter or OpenRouter with `sort: "price"` |
 | **Maximum privacy** | Ollama, vLLM, or llama.cpp (fully local) |
 | **Enterprise / Azure** | Azure OpenAI with custom endpoint |
-| **Chinese AI models** | z.ai (GLM), Kimi/Moonshot (`kimi-coding` or `kimi-coding-cn`), MiniMax, Xiaomi MiMo, or Tencent TokenHub (first-class providers) |
 
 :::tip
 You can switch between providers at any time with `alice model` — no restart required. Your conversation history, memory, and skills carry over regardless of which provider you use.
@@ -1454,7 +1327,6 @@ fallback_model:
 
 When activated, the fallback swaps the model and provider mid-session without losing your conversation. The chain is tried entry-by-entry; activation is one-shot per session.
 
-Supported providers: `openrouter`, `novita`, `openai-codex`, `copilot`, `copilot-acp`, `anthropic`, `gemini`, `qwen-oauth`, `huggingface`, `zai`, `kimi-coding`, `kimi-coding-cn`, `minimax`, `minimax-cn`, `minimax-oauth`, `deepseek`, `nvidia`, `xai`, `xai-oauth`, `ollama-cloud`, `bedrock`, `azure-foundry`, `opencode-zen`, `opencode-go`, `kilocode`, `xiaomi`, `arcee`, `gmi`, `stepfun`, `lmstudio`, `alibaba`, `alibaba-coding-plan`, `tencent-tokenhub`, `custom`.
 
 :::tip
 Fallback is configured exclusively through `config.yaml` — or interactively via `alice fallback`. For full details on when it triggers, how the chain advances, and how it interacts with auxiliary tasks and delegation, see [Fallback Providers](/user-guide/features/fallback-providers).

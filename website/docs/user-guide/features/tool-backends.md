@@ -54,7 +54,6 @@ Image generation supports six backends:
 
 | Backend | Env var | Notes |
 |---------|---------|-------|
-| **FAL.ai** (default) | `FAL_KEY` | FLUX, GPT Image, Nano Banana, Ideogram, Recraft, Qwen, Z-Image |
 | **OpenAI** | `OPENAI_API_KEY` | GPT Image models |
 | **OpenRouter** | `OPENROUTER_API_KEY` | Image-capable models available on your OpenRouter account |
 | **xAI** | `XAI_API_KEY` or xAI OAuth | Grok image models |
@@ -76,7 +75,6 @@ The model picker lists the models the selected backend supports. See
 
 TTS providers include Edge TTS (free, no key), ElevenLabs
 (`ELEVENLABS_API_KEY`), OpenAI TTS (`OPENAI_API_KEY` or the dedicated
-`VOICE_TOOLS_OPENAI_KEY`), MiniMax (`MINIMAX_API_KEY`), Mistral, Google
 Gemini, xAI, NeuTTS, KittenTTS, and Piper. You can also declare a custom
 command provider that wraps any local TTS CLI.
 

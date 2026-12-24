@@ -1,0 +1,12 @@
+name = "alice-contact"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+# Custom domain: contact-api.stuko.dev -> this Worker (requires zone stuko.dev
+# on the same Cloudflare account).
+routes = [
+  { pattern = "contact-api.stuko.dev", custom_domain = true },
+]
+
+# The Worker secret RESEND_API_KEY is set with:
+#   npx wrangler secret put RESEND_API_KEY

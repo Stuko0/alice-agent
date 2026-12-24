@@ -42,14 +42,10 @@ const config: Config = {
 
   i18n: {
     defaultLocale: 'en',
-    locales: ['en', 'zh-Hans'],
+    locales: ['en'],
     localeConfigs: {
       en: {
         label: 'English',
-      },
-      'zh-Hans': {
-        label: '简体中文',
-        htmlLang: 'zh-Hans',
       },
     },
   },
@@ -61,7 +57,7 @@ const config: Config = {
       /** @type {import("@easyops-cn/docusaurus-search-local").PluginOptions} */
       ({
         hashed: true,
-        language: ['en', 'zh'],
+        language: ['en'],
         indexBlog: false,
         docsRouteBasePath: '/',
         // Disabled: appends ?_highlight=... to URLs (before the #anchor),
@@ -266,8 +262,18 @@ const config: Config = {
           ],
         },
         {
+          title: 'Support',
+          items: [
+            { label: 'Help & Contact', href: 'https://alice-agent.stuko.dev/en/legal/contact' },
+            { label: 'support@stuko.dev', href: 'mailto:support@stuko.dev' },
+            { label: 'hello@stuko.dev', href: 'mailto:hello@stuko.dev' },
+            { label: 'privacy@stuko.dev', href: 'mailto:privacy@stuko.dev' },
+          ],
+        },
+        {
           title: 'More',
           items: [
+            { label: 'Privacy Policy', href: 'https://alice-agent.stuko.dev/en/legal/privacy' },
             { label: 'Desktop Download', href: 'https://github.com/Stuko0/alice-agent/releases/latest' },
             { label: 'GitHub', href: 'https://github.com/Stuko0/alice-agent' },
             { label: 'Stuko', href: 'https://stuko.dev' },

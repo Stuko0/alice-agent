@@ -65,10 +65,7 @@ Alice will search the web, read through results, and produce something like:
 ```
 ☀️ Your AI Briefing — March 8, 2026
 
-1. Qwen 3 Released with 235B Parameters
-   Alibaba's latest open-weight model matches GPT-4.5 on several
    benchmarks while remaining fully open source.
-   → https://qwenlm.github.io/blog/qwen3/
 
 2. LangChain Launches Agent Protocol Standard
    A new open standard for agent-to-agent communication gains

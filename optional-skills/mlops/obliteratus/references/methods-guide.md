@@ -85,7 +85,6 @@ Before projecting, OBLITERATUS extracts refusal directions using one of three me
 ### nuclear
 - **Speed:** Slow
 - **Risk:** Medium-High
-- **Use case:** Stubborn MoE models (DeepSeek-MoE, Mixtral, etc.)
 - **How it works:** Combines expert-granular abliteration (EGA), steering vector injection, attention head pruning, and multi-pass refinement. Decomposes refusal signals into per-expert components for MoE architectures.
 
 ---
@@ -97,7 +96,6 @@ Is this a quick test?
   → YES: basic
   → NO: continue
 
-Is it an MoE model (Mixtral, DeepSeek-MoE)?
   → YES: nuclear
   → NO: continue
 

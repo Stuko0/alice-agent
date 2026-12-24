@@ -52,8 +52,10 @@ If not, create a sensible timestamped filename yourself under `.alice/plans/`.
 
 ## Interactive plan controls
 
-The desktop renders the saved plan in the workbench. Use these controls so the
-user can choose before approving:
+The desktop can render the saved plan in the Workbench (the file tab opens
+automatically for plans written under `.alice/plans/`; if the user should see it
+and it is not open, call `workbench` with the plan path). Use these controls so
+the user can choose before approving:
 
 - `- [ ] Task` for a step the user can select. `- [x]` starts checked.
 - `- ( ) Option` for a mutually exclusive choice. All radio options under the
@@ -70,7 +72,8 @@ comments back to you.
 
 When the user asks you to execute a plan, or a specific slice of it, finish by
 writing a walkthrough to `.alice/walkthroughs/YYYY-MM-DD_HHMMSS-<slug>.md`
-(relative to the workspace). The desktop opens it in the workbench.
+(relative to the workspace). The desktop opens it in the Workbench; use the
+`workbench` tool if it needs to be brought forward.
 
 Use this structure:
 

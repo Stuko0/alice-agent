@@ -583,7 +583,6 @@ Example 2 (json):
 
 Example 3 (yaml):
 ```yaml
-base_model: Qwen/Qwen2.5-3B
 model_type: AutoModelForTokenClassification
 num_labels: 2
 
@@ -1214,7 +1213,6 @@ fsdp_config:
   fsdp_offload_params: false
   fsdp_cpu_ram_efficient_loading: true
   fsdp_auto_wrap_policy: TRANSFORMER_BASED_WRAP
-  fsdp_transformer_layer_cls_to_wrap: Qwen3DecoderLayer
   fsdp_state_dict_type: FULL_STATE_DICT
   fsdp_sharding_strategy: FULL_SHARD
 ```
@@ -1226,7 +1224,6 @@ fsdp_config:
   offload_params: false
   cpu_ram_efficient_loading: true
   auto_wrap_policy: TRANSFORMER_BASED_WRAP
-  transformer_layer_cls_to_wrap: Qwen3DecoderLayer
   state_dict_type: FULL_STATE_DICT
   reshard_after_forward: true
 ```
@@ -1842,7 +1839,6 @@ datasets: Annotated[list[SFTDataset | DPODataset | KTODataset | StepwiseSupervis
   # tokenizer_default: Uses the chat template that is available in the
   # tokenizer_config.json. If the chat template is not available in the tokenizer, it
   # will raise an error. This is the default.
-  # alpaca/inst/chatml/gemma/cohere/llama3/phi_3/deepseek_v2/jamba: These chat templates
   # are available in the axolotl codebase at src/axolotl/utils/chat_templates.py.
   # tokenizer_default_fallback_*: where * is the name of the chat template to fallback
   # to if the tokenizer does not have a chat template else default to tokenizer. E.g.
@@ -1893,7 +1889,6 @@ datasets: Annotated[list[SFTDataset | DPODataset | KTODataset | StepwiseSupervis
   # containing `begin_offset` (start character index in content), `end_offset` (end
   # character index in content), and `train` (boolean whether to train).
   message_field_training_detail: str | None
-  # (for Qwen3 template only) Whether to split the assistant content based on a
   # reasoning trace inside delimited tags
   split_thinking: bool | None
   logprobs_field: str | None
@@ -1999,7 +1994,6 @@ test_datasets: Annotated[list[SFTDataset | DPODataset | KTODataset | StepwiseSup
   # tokenizer_default: Uses the chat template that is available in the
   # tokenizer_config.json. If the chat template is not available in the tokenizer, it
   # will raise an error. This is the default.
-  # alpaca/inst/chatml/gemma/cohere/llama3/phi_3/deepseek_v2/jamba: These chat templates
   # are available in the axolotl codebase at src/axolotl/utils/chat_templates.py.
   # tokenizer_default_fallback_*: where * is the name of the chat template to fallback
   # to if the tokenizer does not have a chat template else default to tokenizer. E.g.
@@ -2050,7 +2044,6 @@ test_datasets: Annotated[list[SFTDataset | DPODataset | KTODataset | StepwiseSup
   # containing `begin_offset` (start character index in content), `end_offset` (end
   # character index in content), and `train` (boolean whether to train).
   message_field_training_detail: str | None
-  # (for Qwen3 template only) Whether to split the assistant content based on a
   # reasoning trace inside delimited tags
   split_thinking: bool | None
   logprobs_field: str | None
@@ -2183,7 +2176,6 @@ pretraining_dataset: Annotated[list[PretrainingDataset | SFTDataset], MinLen(1)]
   # tokenizer_default: Uses the chat template that is available in the
   # tokenizer_config.json. If the chat template is not available in the tokenizer, it
   # will raise an error. This is the default.
-  # alpaca/inst/chatml/gemma/cohere/llama3/phi_3/deepseek_v2/jamba: These chat templates
   # are available in the axolotl codebase at src/axolotl/utils/chat_templates.py.
   # tokenizer_default_fallback_*: where * is the name of the chat template to fallback
   # to if the tokenizer does not have a chat template else default to tokenizer. E.g.
@@ -2234,7 +2226,6 @@ pretraining_dataset: Annotated[list[PretrainingDataset | SFTDataset], MinLen(1)]
   # containing `begin_offset` (start character index in content), `end_offset` (end
   # character index in content), and `train` (boolean whether to train).
   message_field_training_detail: str | None
-  # (for Qwen3 template only) Whether to split the assistant content based on a
   # reasoning trace inside delimited tags
   split_thinking: bool | None
   logprobs_field: str | None
@@ -2664,7 +2655,6 @@ low_cpu_mem_usage: bool | None
 # tokenizer_default: Uses the chat template that is available in the
 # tokenizer_config.json. If the chat template is not available in the tokenizer, it will
 # raise an error. This is the default value.
-# alpaca/inst/chatml/gemma/cohere/llama3/phi_3/deepseek_v2/jamba: These chat templates
 # are available in the axolotl codebase at src/axolotl/utils/chat_templates.py.
 # tokenizer_default_fallback_*: where * is the name of the chat template to fallback to.
 # E.g. tokenizer_default_fallback_chatml. This is useful when the chat template is not
@@ -2712,7 +2702,6 @@ is_llama_derived_model: bool | None
 # you set this to true, `padding_side` will be set to 'left' by default
 is_mistral_derived_model: bool | None
 # Internal use only - Used to identify which the model is based on
-is_qwen_derived_model: bool | None
 
 # Add plugins to extend the pipeline. See `src/axolotl/integrations` for the available
 # plugins or doc below for more details.

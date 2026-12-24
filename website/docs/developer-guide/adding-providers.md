@@ -121,15 +121,12 @@ When you add a plugin and it calls `register_provider()`, the following wire up 
 
 User plugins at `$ALICE_HOME/plugins/model-providers/<name>/` override bundled plugins of the same name (last-writer-wins in `register_provider()`) — so third parties can monkey-patch or replace any built-in profile without editing the repo.
 
-See `plugins/model-providers/nvidia/` or `plugins/model-providers/gmi/` as a template, and the full [Model Provider Plugin guide](/developer-guide/model-provider-plugin) for field reference, hook idioms, and end-to-end examples.
 
 ## Full path: OAuth and complex providers
 
 Use the full checklist below when your provider needs any of the following:
 
-- OAuth or token refresh (Codex, Qwen OAuth, Copilot)
 - A non-OpenAI API shape that requires a new adapter (Anthropic Messages, Codex Responses)
-- Custom endpoint detection or multi-region probing (z.ai, Kimi)
 - A curated static model catalog or live `/models` fetch
 - Provider-specific `alice model` menu entries with bespoke auth flows
 
@@ -140,8 +137,6 @@ Choose a single provider id and use it everywhere.
 Examples from the repo:
 
 - `openai-codex`
-- `kimi-coding`
-- `minimax-cn`
 
 That same id should appear in:
 
@@ -170,8 +165,6 @@ Also add aliases to `_PROVIDER_ALIASES`.
 
 Use the existing providers as templates:
 
-- simple API-key path: Z.AI, MiniMax
-- API-key path with endpoint detection: Kimi, Z.AI
 - native token resolution: Anthropic
 - OAuth / auth-store path: xAI OAuth, OpenAI Codex
 
@@ -202,7 +195,6 @@ This file is also what makes inputs like these work:
 
 ```text
 anthropic:claude-sonnet-4-6
-kimi:model-name
 ```
 
 If aliases are missing here, the provider may authenticate correctly but still fail in `/model` parsing.

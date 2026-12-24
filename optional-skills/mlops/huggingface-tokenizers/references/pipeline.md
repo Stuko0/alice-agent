@@ -220,9 +220,8 @@ from tokenizers.pre_tokenizers import BertPreTokenizer
 
 tokenizer.pre_tokenizer = BertPreTokenizer()
 
-# Splits on whitespace and punctuation, preserves CJK
-# Input: "Hello, 世界!"
-# Output: [("Hello", ...), (",", ...), ("世", ...), ("界", ...), ("!", ...)]
+# Splits on whitespace and punctuation, splits CJK ideographs per character
+# (see the comparison table below)
 ```
 
 ### Combining pre-tokenizers
@@ -248,7 +247,7 @@ tokenizer.pre_tokenizer = Sequence([
 | Punctuation       | Isolate symbols                 | "world!" → ["world", "!"]                  |
 | ByteLevel         | Multilingual, emojis            | "🌍" → byte tokens                          |
 | Metaspace         | SentencePiece-style             | "Hello" → ["▁Hello"]                       |
-| BertPreTokenizer  | BERT-style (CJK aware)          | "世界" → ["世", "界"]                        |
+| BertPreTokenizer  | BERT-style (CJK aware)          | splits CJK ideographs per character         |
 | Digits            | Handle numbers                  | "123" → ["1", "2", "3"] or ["123"]        |
 
 ## Models

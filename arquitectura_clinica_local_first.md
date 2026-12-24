@@ -494,7 +494,7 @@ class AppDatabase extends _$AppDatabase {
         .watch();
   }
 
-  // Ultimo vector_ts conocido para pedir solo cambios增量
+  // Ultimo vector_ts conocido para pedir solo cambios incrementales
   Future<DateTime?> lastSyncTimestamp() async {
     final row = await (select(meta)
           ..where((m) => m.key.equals('last_sync_ts')))

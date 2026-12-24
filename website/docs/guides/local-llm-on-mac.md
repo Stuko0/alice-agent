@@ -25,12 +25,9 @@ This guide targets Macs with Apple Silicon (M1 and later). Intel Macs will work 
 
 ## Choosing a model
 
-For getting started, we recommend **Qwen3.5-9B** — it's a strong reasoning model that fits comfortably in 8GB+ of unified memory with quantization.
 
 | Variant | Size on disk | RAM needed (128K context) | Backend |
 |---------|-------------|---------------------------|---------|
-| Qwen3.5-9B-Q4_K_M (GGUF) | 5.3 GB | ~10 GB with quantized KV cache | llama.cpp |
-| Qwen3.5-9B-mlx-lm-mxfp4 (MLX) | ~5 GB | ~12 GB | omlx |
 
 **Memory rule of thumb:** model size + KV cache. A 9B Q4 model is ~5 GB. The KV cache at 128K context with Q4 quantization adds ~4-5 GB. With default (f16) KV cache, that balloons to ~16 GB. The quantized KV cache flags in llama.cpp are the key trick for memory-constrained systems.
 
@@ -61,7 +58,6 @@ brew install huggingface-cli
 Then download:
 
 ```bash
-huggingface-cli download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf --local-dir ~/models
 ```
 
 :::tip Gated models
@@ -71,7 +67,6 @@ Some models on Hugging Face require authentication. Run `huggingface-cli login` 
 ### Start the server
 
 ```bash
-llama-server -m ~/models/Qwen3.5-9B-Q4_K_M.gguf \
   -ngl 99 \
   -c 131072 \
   -np 1 \
@@ -120,7 +115,6 @@ If you're still running out of memory, reduce context only while staying at or a
 curl -s http://localhost:8080/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "Qwen3.5-9B-Q4_K_M.gguf",
     "messages": [{"role": "user", "content": "Hello!"}],
     "max_tokens": 50
   }' | jq .choices[0].message.content
@@ -146,7 +140,6 @@ Download and install from [omlx.ai](https://omlx.ai). It provides a GUI for mode
 
 ### Download the model
 
-Use the omlx app to browse and download models. Search for `Qwen3.5-9B-mlx-lm-mxfp4` and download it. Models are stored locally (typically in `~/.omlx/models/`).
 
 ### Start the server
 
@@ -158,7 +151,6 @@ omlx serves models on `http://127.0.0.1:8000` by default. Start serving from the
 curl -s http://127.0.0.1:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "Qwen3.5-9B-mlx-lm-mxfp4",
     "messages": [{"role": "user", "content": "Hello!"}],
     "max_tokens": 50
   }' | jq .choices[0].message.content
@@ -176,7 +168,6 @@ curl -s http://127.0.0.1:8000/v1/models | jq '.data[].id'
 
 ## Benchmarks: llama.cpp vs MLX
 
-Both backends tested on the same machine (Apple M5 Max, 128 GB unified memory) running the same model (Qwen3.5-9B) at comparable quantization levels (Q4_K_M for GGUF, mxfp4 for MLX). Five diverse prompts, three runs each, backends tested sequentially to avoid resource contention.
 
 ### Results
 

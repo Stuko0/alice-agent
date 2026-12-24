@@ -16,7 +16,7 @@ Plan mode: write an actionable markdown plan to .alice/plans/, no execution. Bit
 |---|---|
 | Source | Bundled (installed by default) |
 | Path | `skills/software-development/plan` |
-| Version | `2.0.0` |
+| Version | `2.1.0` |
 | Author | Alice Agent (writing-craft adapted from obra/superpowers) |
 | License | MIT |
 | Platforms | linux, macos, windows |
@@ -67,6 +67,47 @@ Treat that as relative to the active working directory / backend workspace. Alic
 
 If the runtime provides a specific target path, use that exact path.
 If not, create a sensible timestamped filename yourself under `.alice/plans/`.
+
+## Interactive plan controls
+
+The desktop can render the saved plan in the Workbench (the file tab opens
+automatically for plans written under `.alice/plans/`; if the user should see it
+and it is not open, call `workbench` with the plan path). Use these controls so
+the user can choose before approving:
+
+- `- [ ] Task` for a step the user can select. `- [x]` starts checked.
+- `- ( ) Option` for a mutually exclusive choice. All radio options under the
+  same heading form one group; `- (x)` starts selected.
+- Keep each task/option on one line so it maps to a single block.
+- The user can comment on any block from the preview; those comments come back
+  to you in the approval or replan message.
+
+The preview's primary button is **Accept plan**; after approval it becomes
+**Replan**, which sends the user's selected options, checked steps, and block
+comments back to you.
+
+## Walkthrough output
+
+When the user asks you to execute a plan, or a specific slice of it, finish by
+writing a walkthrough to `.alice/walkthroughs/YYYY-MM-DD_HHMMSS-<slug>.md`
+(relative to the workspace). The desktop opens it in the Workbench; use the
+`workbench` tool if it needs to be brought forward.
+
+Use this structure:
+
+# &lt;Title> walkthrough
+One paragraph: what was done and what is now true.
+
+## What changed
+## Why
+## Files
+## Verification
+## How to try it
+## Next steps
+
+Include a screenshot or diagram when it makes the result easier to inspect.
+Keep it factual and specific: commands actually run, files actually changed,
+and the real verification output.
 
 ## Interaction style
 

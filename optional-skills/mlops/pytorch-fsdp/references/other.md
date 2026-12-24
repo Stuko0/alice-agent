@@ -4093,9 +4093,7 @@ This schedule will perform one forward and one backward on inputs for the microb
 
 This ZB-V schedule would have the “zero bubble” property only if time forward == time backward input == time backward weights. In practice, this is not likely true for real models so alternatively a greedy scheduler could be implemented for unequal/unbalanced time.
 
-The DualPipeV schedule. A more efficient schedule variant based on the DualPipe schedule introduced by DeepSeek in https://arxiv.org/pdf/2412.19437
 
-Based on the open sourced code from deepseek-ai/DualPipe
 
 Base class for single-stage schedules. Implements the step method. Derived classes should implement _step_microbatches.
 

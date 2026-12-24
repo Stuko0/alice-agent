@@ -1588,10 +1588,7 @@ class Migrator:
             "ANTHROPIC_API_KEY": "ANTHROPIC_API_KEY",
             "ELEVENLABS_API_KEY": "ELEVENLABS_API_KEY",
             "TELEGRAM_BOT_TOKEN": "TELEGRAM_BOT_TOKEN",
-            "DEEPSEEK_API_KEY": "DEEPSEEK_API_KEY",
             "GEMINI_API_KEY": "GEMINI_API_KEY",
-            "ZAI_API_KEY": "ZAI_API_KEY",
-            "MINIMAX_API_KEY": "MINIMAX_API_KEY",
         }
         for oc_key, alice_key in env_key_mapping.items():
             val = openclaw_env.get(oc_key, "").strip()
@@ -2493,7 +2490,6 @@ class Migrator:
         added = 0
 
         # Well-known providers: just extract API keys
-        WELL_KNOWN = {"openrouter", "openai", "anthropic", "deepseek", "google", "groq"}
 
         for prov_name, prov_cfg in providers.items():
             if not isinstance(prov_cfg, dict):

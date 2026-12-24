@@ -81,7 +81,6 @@ moa:
         - provider: openai-codex
           model: gpt-5.5
         - provider: openrouter
-          model: deepseek/deepseek-v4-pro
       aggregator:
         provider: openrouter
         model: anthropic/claude-opus-4.8
@@ -94,7 +93,6 @@ moa:
 Default preset:
 
 - reference: `openai-codex:gpt-5.5`
-- reference: `openrouter:deepseek/deepseek-v4-pro`
 - aggregator / acting model: `openrouter:anthropic/claude-opus-4.8`
 
 ## Terminal preset management

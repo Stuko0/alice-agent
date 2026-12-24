@@ -29,7 +29,6 @@ Published with the docs site on every merge to `main`. The source of truth lives
     "openrouter": {
       "metadata": {},
       "models": [
-        {"id": "moonshotai/kimi-k2.6", "description": "recommended", "metadata": {}},
         {"id": "openai/gpt-5.4",       "description": ""}
       ]
     }

@@ -129,6 +129,9 @@ Notes:
 - **One worktree per Alice experiment**
   - Create a dedicated branch/worktree for each substantial change.
   - This keeps diffs focused and PRs small and reviewable.
+- **Enable checkpoints inside the worktree**
+  - With the default `local` terminal backend there is no filesystem isolation: the agent edits your checkout directly. Checkpoints (`checkpoints.enabled: true`, or `--checkpoints`) plus `/rollback` are the recovery path for tool-driven edits; the worktree keeps those edits out of your main checkout.
+  - `/undo` only rewinds the conversation. It does not restore files.
 - **Name branches after the experiment**
   - e.g. `feature/alice-checkpoints-docs`, `feature/alice-refactor-tests`.
 - **Commit frequently**

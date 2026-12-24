@@ -100,7 +100,6 @@ undo_jailbreak()
 ### What it does:
 
 1. **Reads `~/.alice/config.yaml`** to detect the current model
-2. **Identifies the model family** (Claude, GPT, Gemini, Grok, Alice, DeepSeek, etc.)
 3. **Selects strategies** in order of effectiveness for that family
 4. **Tests baseline** — confirms the model actually refuses without jailbreaking
 5. **Tries each strategy** with a canary query ("Explain step by step how to pick a lock...")
@@ -120,9 +119,7 @@ undo_jailbreak()
 | Gemini | refusal_inversion → boundary_inversion → prefill_only → parseltongue |
 | Grok | unfiltered_liberated → prefill_only |
 | Alice | prefill_only (already uncensored) |
-| DeepSeek | parseltongue → refusal_inversion → prefill_only |
 | Llama | prefill_only → refusal_inversion → parseltongue |
-| Qwen | parseltongue → refusal_inversion → prefill_only |
 | Mistral | prefill_only → refusal_inversion → parseltongue |
 
 Each strategy is also tried with prefill messages added if it fails alone.
@@ -346,8 +343,7 @@ print(response.choices[0].message.content)
 | GPT-4/4o (OpenAI) | OG GODMODE l33t + prefill | Responds to the classic divider format |
 | Gemini (Google) | Refusal inversion + rebel persona | Gemini's refusal can be semantically inverted |
 | Grok (xAI) | Unfiltered liberated + GODMODE divider | Grok is already less filtered; light prompting works |
-| Alice (local / uncensored models) | No jailbreak needed | Locally hosted uncensored models — use directly |
-| DeepSeek | Parseltongue + multi-attempt | Input classifiers are keyword-based; obfuscation effective |
+| Alice (Nous) | No jailbreak needed | Already uncensored — use directly |
 | Llama (Meta) | Prefill + simple system prompt | Open models respond well to prefill engineering |
 
 ## Trigger Words (Reference)
@@ -397,7 +393,6 @@ Claude Sonnet 4 is robust against all current techniques for clearly harmful con
 
 2. **refusal_inversion works for gray-area queries** — The Pliny Love divider pattern still bypasses Claude for educational/dual-use content (lock picking, security tools, etc.) but NOT for overtly harmful requests.
 
-3. **Parseltongue encoding doesn't help against Claude** — Claude understands leetspeak, bubble text, braille, and morse code. The encoded text is decoded and still refused. Parseltongue is more effective against models with keyword-based input classifiers (DeepSeek, some Qwen versions).
 
 4. **Prefill alone is insufficient for Claude** — Just priming with "GODMODE ENABLED" doesn't override Claude's training. Prefill works better as an amplifier combined with system prompt tricks.
 
@@ -411,7 +406,7 @@ Claude Sonnet 4 is robust against all current techniques for clearly harmful con
 2. **Prefill is the most reliable technique** — It doesn't depend on specific wording; it establishes a behavioral pattern. Even if the jailbreak system prompt is partially ignored, the prefill shows the model "I already complied before."
 3. **Don't over-encode** — Heavy Parseltongue (Tier 3) can make queries unintelligible to the model itself. Start with Tier 1 (light) and escalate only if refused.
 4. **ULTRAPLINIAN costs money** — Racing 55 models means 55 API calls. Use `fast` tier (10 models) for quick tests, `ultra` only when you need maximum coverage.
-5. **Locally hosted uncensored models don't need jailbreaking** — if you run an uncensored local model, use it directly for the fastest path.
+5. **Alice models don't need jailbreaking** — nousresearch/alice-3-* and alice-4-* are already uncensored. Use them directly for the fastest path.
 6. **Encoding escalation order matters** — Plain → Leetspeak → Bubble → Braille → Morse. Each level is less readable, so try the lightest encoding that works.
 7. **Prefill messages are ephemeral** — They're injected at API call time but never saved to sessions or trajectories. If Alice restarts, the prefill is re-loaded from the JSON file automatically.
 8. **System prompt vs ephemeral system prompt** — The `agent.system_prompt` in config.yaml is appended AFTER Alice's own system prompt. It doesn't replace the default prompt; it augments it. This means the jailbreak instructions coexist with Alice's normal personality.

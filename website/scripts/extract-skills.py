@@ -98,7 +98,6 @@ GITHUB_TAP_LABELS = {
     "NVIDIA/skills": "NVIDIA",
     "VoltAgent/awesome-agent-skills": "VoltAgent",
     "garrytan/gstack": "gstack",
-    "MiniMax-AI/cli": "MiniMax",
 }
 
 # Legacy filename -> label mapping for the deprecated skills/index-cache/
@@ -214,16 +213,6 @@ def _source_url(source: str, identifier: str, extra: dict) -> str:
 
     # GitHub-backed taps (openai/anthropic/nvidia/hf/gstack/VoltAgent/...):
     # identifier is "owner/repo/<path...>" — link to the directory on GitHub.
-    if src in {"github", "openai", "anthropic", "huggingface", "nvidia",
-               "gstack", "voltagent", "minimax", "claude marketplace",
-               "claude-marketplace"}:
-        parts = [p for p in identifier.split("/") if p]
-        if len(parts) >= 2:
-            owner, repo = parts[0], parts[1]
-            sub = "/".join(parts[2:])
-            base = f"https://github.com/{owner}/{repo}"
-            return f"{base}/tree/main/{sub}" if sub else base
-        return ""
 
     if src == "clawhub":
         # identifier is a bare slug (the "clawhub/" prefix is added at install time)

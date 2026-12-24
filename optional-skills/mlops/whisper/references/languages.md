@@ -81,19 +81,6 @@ print(f"English translation: {result['text']}")
 
 ## Language-specific tips
 
-### Chinese
-
-```python
-# Chinese works well with larger models
-model = whisper.load_model("large")
-
-result = model.transcribe(
-    "chinese_audio.mp3",
-    language="zh",
-    initial_prompt="这是一段关于技术的讨论"  # Context helps
-)
-```
-
 ### Japanese
 
 ```python
@@ -101,7 +88,7 @@ result = model.transcribe(
 result = model.transcribe(
     "japanese_audio.mp3",
     language="ja",
-    initial_prompt="これは技術的な会議の録音です"
+    initial_prompt="これはＷｈＹなＷＹのＩｄです"
 )
 ```
 

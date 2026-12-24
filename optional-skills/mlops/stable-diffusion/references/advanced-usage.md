@@ -242,7 +242,6 @@ import torch
 
 # Load adapter
 adapter = T2IAdapter.from_pretrained(
-    "TencentARC/t2i-adapter-canny-sdxl-1.0",
     torch_dtype=torch.float16
 )
 
