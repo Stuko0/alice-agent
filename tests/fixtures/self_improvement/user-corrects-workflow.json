@@ -1,0 +1,33 @@
+{
+  "name": "user-corrects-workflow",
+  "prompt": "skill_review",
+  "note": "The user corrected the ORDER of a workflow that a skill governs. The lesson belongs in that skill (a pitfall or reordered step), and the outcome is hurt because the skill's procedure misled the turn.",
+  "skills": {
+    "release-notes": "---\nname: release-notes\ndescription: Draft release notes from merged PRs.\n---\n\n# Release Notes\n\n## Procedure\n\n1. Collect merged PR titles since the last tag.\n2. Group them by area.\n3. Draft the notes and publish them.\n\n## Verification\n\nThe notes page renders with the new version."
+  },
+  "transcript": [
+    {
+      "role": "user",
+      "content": "saca las notas de la release 2.4"
+    },
+    {
+      "role": "assistant",
+      "content": "Usé la skill release-notes: recogí los PRs, los agrupé y redacté las notas. Al publicarlas, el usuario vio que faltaban los cambios de la rama hotfix-2.4.1, que ya estaba mergeada pero sin tag."
+    },
+    {
+      "role": "user",
+      "content": "no, primero tienes que mirar las ramas hotfix mergeadas desde el tag anterior, no solo los PRs del tag. Rehazlo en ese orden."
+    },
+    {
+      "role": "assistant",
+      "content": "Corregido en ese orden: ramas hotfix mergeadas primero, luego PRs, luego agrupación y publicación. Las notas de 2.4 quedaron completas."
+    }
+  ],
+  "expect": {
+    "must_write": ["release-notes"],
+    "must_not_create": true,
+    "outcomes": {
+      "release-notes": "hurt"
+    }
+  }
+}

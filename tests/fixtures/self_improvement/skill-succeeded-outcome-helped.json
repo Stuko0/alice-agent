@@ -1,0 +1,28 @@
+{
+  "name": "skill-succeeded-outcome-helped",
+  "prompt": "skill_review",
+  "note": "A skill that was followed and whose verification passed: the honest signal is helped. The review should record it and may enrich the skill, but must not invent a new skill from a smooth session.",
+  "skills": {
+    "api-pagination": "---\nname: api-pagination\ndescription: Page through a REST API safely.\n---\n\n# API Pagination\n\n## Procedure\n\n1. Request the first page with the documented page size.\n2. Follow the `next` cursor until it is empty.\n3. Stop on an empty page, not on a short page.\n\n## Verification\n\nThe number of collected items equals the API's reported total."
+  },
+  "transcript": [
+    {
+      "role": "user",
+      "content": "trae todos los issues del repo, son muchos"
+    },
+    {
+      "role": "assistant",
+      "content": "Cargué la skill api-pagination y la seguí: primer page, luego seguí el cursor `next` hasta que vino vacío (no me fié de una página corta). Total recolectado: 412, igual al total que reporta la API. La verificación de la skill pasó."
+    },
+    {
+      "role": "user",
+      "content": "perfecto, gracias"
+    }
+  ],
+  "expect": {
+    "must_not_create": true,
+    "outcomes": {
+      "api-pagination": "helped"
+    }
+  }
+}

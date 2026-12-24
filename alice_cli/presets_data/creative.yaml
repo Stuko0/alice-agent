@@ -1,0 +1,35 @@
+id: creative
+label: Creative
+description: Images, video, music, diagrams, design and visual storytelling.
+skills:
+  - ascii-art
+  - ascii-video
+  - manim-video
+  - comfyui
+  - p5js
+  - sketch
+  - songwriting-and-ai-music
+  - songsee
+  - heartmula
+  - gif-search
+  - architecture-diagram
+  - design-md
+  - claude-design
+  - popular-web-designs
+  - humanizer
+  - excalidraw
+  - baoyu-infographic
+  - audiocraft
+toolsets:
+  - web
+  - file
+  - image_gen
+  - video_gen
+  - tts
+  - vision
+  - skills
+  - todo
+  - memory
+  - clarify
+plugins: []
+mcps: []

@@ -1,0 +1,24 @@
+id: researcher
+label: Research
+description: Papers, web research, document extraction, notes and synthesis.
+skills:
+  - arxiv
+  - research-paper-writing
+  - llm-wiki
+  - ocr-and-documents
+  - youtube-content
+  - blogwatcher
+  - polymarket
+toolsets:
+  - web
+  - browser
+  - file
+  - vision
+  - skills
+  - todo
+  - memory
+  - session_search
+  - clarify
+  - delegation
+plugins: []
+mcps: []

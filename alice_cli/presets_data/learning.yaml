@@ -1,0 +1,23 @@
+id: learning
+label: Learning
+description: Study, explain concepts, organise notes and revisit material.
+skills:
+  - llm-wiki
+  - research-paper-writing
+  - ocr-and-documents
+  - youtube-content
+  - notion
+  - obsidian
+  - powerpoint
+toolsets:
+  - web
+  - file
+  - vision
+  - tts
+  - skills
+  - memory
+  - session_search
+  - todo
+  - clarify
+plugins: []
+mcps: []

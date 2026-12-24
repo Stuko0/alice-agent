@@ -1,0 +1,32 @@
+id: office
+label: Work & office
+description: Meetings, documents, spreadsheets, email, CRM sheets and scheduling.
+skills:
+  - google-workspace
+  - airtable
+  - notion
+  - powerpoint
+  - nano-pdf
+  - seo-search-console
+  - teams-meeting-pipeline
+  - himalaya
+  - ocr-and-documents
+  - humanizer
+  - research-paper-writing
+toolsets:
+  - web
+  - browser
+  - file
+  - vision
+  - skills
+  - todo
+  - memory
+  - session_search
+  - clarify
+  - cronjob
+  - tts
+plugins:
+  - google_meet
+  - teams_pipeline
+mcps:
+  - linear

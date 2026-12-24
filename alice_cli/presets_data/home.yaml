@@ -1,0 +1,22 @@
+id: home
+label: Smart home
+description: Home automation, routines, reminders, location and household tasks.
+skills:
+  - openhue
+  - apple-notes
+  - apple-reminders
+  - maps
+  - findmy
+  - imessage
+toolsets:
+  - web
+  - homeassistant
+  - tts
+  - vision
+  - skills
+  - todo
+  - memory
+  - cronjob
+  - clarify
+plugins: []
+mcps: []

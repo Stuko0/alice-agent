@@ -1,0 +1,29 @@
+id: personal
+label: Personal assistant
+description: Everyday life — reminders, notes, messages, maps, documents and voice.
+skills:
+  - maps
+  - apple-reminders
+  - apple-notes
+  - imessage
+  - notion
+  - obsidian
+  - himalaya
+  - youtube-content
+  - ocr-and-documents
+  - google-workspace
+  - blogwatcher
+toolsets:
+  - web
+  - memory
+  - session_search
+  - skills
+  - todo
+  - cronjob
+  - vision
+  - tts
+  - clarify
+  - file
+plugins:
+  - spotify
+mcps: []

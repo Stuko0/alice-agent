@@ -1,0 +1,39 @@
+id: developer
+label: Developer
+description: Codebases, git hosting, debugging, reviews, tests and terminal workflows.
+skills:
+  - github-auth
+  - github-repo-management
+  - github-pr-workflow
+  - github-code-review
+  - github-issues
+  - gitea-auth
+  - gitea-repo-management
+  - gitea-code-review
+  - test-driven-development
+  - systematic-debugging
+  - requesting-code-review
+  - simplify-code
+  - plan
+  - spike
+  - python-debugpy
+  - node-inspect-debugger
+  - codebase-inspection
+  - browser
+  - alice-agent
+toolsets:
+  - web
+  - browser
+  - terminal
+  - file
+  - code_execution
+  - skills
+  - todo
+  - memory
+  - session_search
+  - clarify
+  - delegation
+  - vision
+plugins: []
+mcps:
+  - linear
