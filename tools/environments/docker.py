@@ -563,6 +563,9 @@ def _ensure_docker_available() -> None:
 
 
 class DockerEnvironment(BaseEnvironment):
+    isolated: bool = True
+    host_write_access: bool = False
+    network_access: bool = True
     """Hardened Docker container execution with resource limits and persistence.
 
     Security: all capabilities dropped, no privilege escalation, PID limits,
@@ -662,11 +665,22 @@ class DockerEnvironment(BaseEnvironment):
                 logger.warning(f"Docker volume '{vol}' missing colon, skipping")
 
         host_cwd_abs = os.path.abspath(os.path.expanduser(host_cwd)) if host_cwd else ""
+        try:
+            from alice_cli.config import load_config as _load_docker_cfg
+
+            docker_workspace_mode = str(
+                (_load_docker_cfg().get("terminal") or {}).get("docker_workspace_mode", "bind")
+            ).strip().lower()
+        except Exception:
+            docker_workspace_mode = "bind"
+        copy_sync_mode = docker_workspace_mode == "copy-sync"
+        self._copy_sync_host_cwd = ""
         bind_host_cwd = (
             auto_mount_cwd
             and bool(host_cwd_abs)
             and os.path.isdir(host_cwd_abs)
             and not workspace_explicitly_mounted
+            and not copy_sync_mode
         )
         if auto_mount_cwd and host_cwd and not os.path.isdir(host_cwd_abs):
             logger.debug(f"Skipping docker cwd mount: host_cwd is not a valid directory: {host_cwd}")
@@ -688,7 +702,7 @@ class DockerEnvironment(BaseEnvironment):
                     "-v", f"{self._workspace_dir}:/workspace",
                 ])
         else:
-            if not bind_host_cwd and not workspace_explicitly_mounted:
+            if not bind_host_cwd and not workspace_explicitly_mounted and not copy_sync_mode:
                 writable_args.extend([
                     "--tmpfs", "/workspace:rw,exec,size=10g",
                 ])
@@ -702,6 +716,16 @@ class DockerEnvironment(BaseEnvironment):
             volume_args = ["-v", f"{host_cwd_abs}:/workspace", *volume_args]
         elif workspace_explicitly_mounted:
             logger.debug("Skipping docker cwd mount: /workspace already mounted by user config")
+        elif copy_sync_mode and auto_mount_cwd and host_cwd_abs and os.path.isdir(host_cwd_abs):
+            # copy-sync: host cwd is never bind-mounted rw into the container.
+            # Instead we stage a private copy under ALICE_HOME and sync before
+            # and after each command with `docker cp`.
+            self._copy_sync_host_cwd = host_cwd_abs
+            if not self._persistent:
+                self._workspace_dir = str(get_sandbox_dir() / "docker" / task_id / "workspace")
+                os.makedirs(self._workspace_dir, exist_ok=True)
+                writable_args.extend(["-v", f"{self._workspace_dir}:/workspace"])
+            logger.info("Docker workspace mode: copy-sync (host cwd %s)", host_cwd_abs)
 
         # Mount credential files (OAuth tokens, etc.) declared by skills.
         # Read-only so the container can authenticate but not modify host creds.
@@ -1126,6 +1150,24 @@ class DockerEnvironment(BaseEnvironment):
         logger.info("Recovery successful — new container %s", (self._container_id or "")[:12])
         return True
 
+    def _sync_copy_sync(self, *, to_container: bool) -> None:
+        """Sync host cwd <-> container /workspace in copy-sync mode."""
+        host = getattr(self, "_copy_sync_host_cwd", "")
+        cid = getattr(self, "_container_id", "")
+        if not host or not cid:
+            return
+        src = f"{host}/." if to_container else f"{cid}:/workspace/."
+        dst = f"{cid}:/workspace" if to_container else host
+        try:
+            docker = find_docker() or "docker"
+            subprocess.run(
+                [docker, "cp", src, dst],
+                capture_output=True, text=True, timeout=60,
+                stdin=subprocess.DEVNULL,
+            )
+        except Exception as exc:
+            logger.warning("docker copy-sync failed (%s -> %s): %s", src, dst, exc)
+
     def execute(self, command: str, cwd: str = "", **kwargs) -> dict:
         """Execute a command, auto-recovering from dead containers.
 
@@ -1133,6 +1175,7 @@ class DockerEnvironment(BaseEnvironment):
         OOM kill, daemon restart), detect the error and recreate the container
         transparently before retrying once.
         """
+        self._sync_copy_sync(to_container=True)
         result = super().execute(command, cwd, **kwargs)
         if (
             result.get("returncode", 0) != 0
@@ -1141,6 +1184,7 @@ class DockerEnvironment(BaseEnvironment):
         ):
             if self._recreate_container():
                 result = super().execute(command, cwd, **kwargs)
+        self._sync_copy_sync(to_container=False)
         return result
 
     @staticmethod

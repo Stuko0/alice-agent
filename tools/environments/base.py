@@ -301,6 +301,26 @@ class BaseEnvironment(ABC):
     # Snapshot creation timeout (override for slow cold-starts).
     _snapshot_timeout: int = 30
 
+    # Capability flags — subclasses override for the isolation they provide.
+    isolated: bool = False
+    host_write_access: bool = True
+    network_access: bool = True
+
+    def capabilities(self) -> dict:
+        """Describe this backend's execution boundary (read-only metadata).
+
+        Used by ``check_fn`` gating and approval messaging so every execution
+        surface (terminal, execute_code, Workbench terminal) sees the same
+        policy without changing tool schemas mid-conversation.
+        """
+        return {
+            "backend": type(self).__name__,
+            "isolated": self.isolated,
+            "host_write_access": self.host_write_access,
+            "network_access": self.network_access,
+            "cwd": self.cwd,
+        }
+
     def get_temp_dir(self) -> str:
         """Return the backend temp directory used for session artifacts.
 

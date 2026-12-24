@@ -137,7 +137,6 @@ def _build_provider_env_blocklist() -> frozenset:
         "CLAUDE_CODE_OAUTH_TOKEN",
         "LLM_MODEL",
         "GOOGLE_API_KEY",
-        "DEEPSEEK_API_KEY",
         "MISTRAL_API_KEY",
         "GROQ_API_KEY",
         "TOGETHER_API_KEY",
@@ -738,6 +737,12 @@ class LocalEnvironment(BaseEnvironment):
         if cwd:
             cwd = os.path.expanduser(cwd)
         super().__init__(cwd=cwd or os.getcwd(), timeout=timeout, env=env)
+        try:
+            from alice_cli.execution_policy import resolve_execution_policy
+
+            self._execution_policy = resolve_execution_policy()
+        except Exception:
+            self._execution_policy = None
         self.init_session()
 
     def get_temp_dir(self) -> str:
@@ -760,7 +765,6 @@ class LocalEnvironment(BaseEnvironment):
         string resolves in both Git Bash and native Python.
         """
         if _IS_WINDOWS:
-            # Derive a Windows-safe temp dir under ALICE_HOME.  Using
             # forward slashes makes the same string work unchanged in bash
             # command interpolations AND in Python ``open()`` — Windows
             # accepts forward slashes in filesystem paths, and we control
@@ -780,6 +784,19 @@ class LocalEnvironment(BaseEnvironment):
                 return candidate.rstrip("/") or "/"
 
         if os.path.isdir("/tmp") and os.access("/tmp", os.W_OK | os.X_OK):
+            # With OS sandboxing, /tmp is a fresh tmpfs per command, so session
+            # snapshot/cwd files must live in a persistent ALICE_HOME dir bound
+            # read-write into the sandbox by wrap_local_command().
+            try:
+                from alice_cli.execution_policy import (
+                    execution_state_dir,
+                    resolve_execution_policy,
+                )
+
+                if resolve_execution_policy().sandbox_backend != "off":
+                    return execution_state_dir()
+            except Exception:
+                pass
             return "/tmp"
 
         candidate = tempfile.gettempdir()
@@ -803,6 +820,13 @@ class LocalEnvironment(BaseEnvironment):
             if init_files:
                 cmd_string = _prepend_shell_init(cmd_string, init_files)
         args = [bash, "-l", "-c", cmd_string] if login else [bash, "-c", cmd_string]
+        if self._execution_policy is not None:
+            from alice_cli.execution_policy import _SANDBOX_COMMANDS, wrap_local_command
+
+            if _SANDBOX_COMMANDS.get():
+                args, warning = wrap_local_command(args, self.cwd, self._execution_policy)
+                if warning:
+                    logger.warning("Execution policy fallback: %s", warning)
         run_env = _make_run_env(self.env)
 
         # Recover when the cwd has been deleted out from under us — usually by
