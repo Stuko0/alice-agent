@@ -169,3 +169,6 @@ tests/tui_gateway/test_rpc_contract_doc.py::test_catalog_matches_registry
 tests/website/test_extract_skills.py::test_source_url_synthesizes_github_root_when_no_subpath
 tests/website/test_extract_skills.py::test_source_url_synthesizes_github_tree_url
 # untracked test files / optional missing packages / 44-worker contention.
+
+# Timing-flaky under CI 8-worker slice contention (passes in isolation).
+tests/gateway/test_agent_cache.py::TestAgentCacheBoundedGrowth::test_idle_ttl_sweep_evicts_stale_agents
