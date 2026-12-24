@@ -81,6 +81,10 @@ export type GatewayEventPayload = {
   label?: string
   index?: number
   aggregator?: string
+  // workbench.show / workbench.close (agent presentation requests)
+  target?: string
+  activate?: boolean
+  mode?: string
 }
 
 export function textPart(text: string): ChatMessagePart {

@@ -22,7 +22,7 @@ function renderPane() {
         onActivateFile={() => undefined}
         onActivateFolder={() => undefined}
         overlayOpen={false}
-        requestGateway={async () => ({})}
+        requestGateway={async <T,>() => ({}) as T}
       />
     </I18nProvider>
   )

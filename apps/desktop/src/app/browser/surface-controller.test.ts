@@ -113,7 +113,7 @@ describe('surface controller', () => {
   })
 
   it('reattaches the stream when the upstream port changes', async () => {
-    const sockets = []
+    const sockets: Array<{ close: () => void }> = []
     let port = 1111
 
     const controller = createSurfaceController({

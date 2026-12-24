@@ -453,7 +453,7 @@ export function useGatewayBoot({
           void ensureGatewayForProfile(profileKey)
           log('[Boot] Step 3.5 OK')
         } catch (e) {
-          log('[Boot] Step 3.5 error: ' + (e?.message || String(e)))
+          log('[Boot] Step 3.5 error: ' + ((e as { message?: string })?.message || String(e)))
           $activeGatewayProfile.set('default')
         }
 

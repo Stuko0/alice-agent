@@ -318,6 +318,21 @@ export function initWailsBridge(): void {
     },
     notify: async () => true,
     requestMicrophoneAccess: async () => true,
+    media: {
+      requestAccess: async (mediaType: 'camera' | 'microphone') => {
+        if (mediaType === 'microphone') {
+          return { granted: true, status: 'granted' };
+        }
+        return { granted: false, status: 'unsupported', error: 'Camera access is not available in the Wails shell' };
+      },
+    },
+    browserHistory: {
+      import: async () => ({
+        entries: [],
+        sources: [],
+        error: 'Browser history import is not available in the Wails shell',
+      }),
+    },
     readFileText: async (path) => {
       try {
         // `App.ReadFileText` returns a ReadTextResult object (path/text/
@@ -522,6 +537,40 @@ export function initWailsBridge(): void {
         return { entries: [], error: err?.message || String(err) };
       }
     },
+    searchFiles: async (rootPath, query, limit = 50) => {
+      const needle = String(query || '').toLowerCase();
+      const files: string[] = [];
+      const queue: Array<{ path: string; depth: number }> = [{ path: rootPath, depth: 0 }];
+      const seen = new Set<string>();
+      while (queue.length && files.length < limit) {
+        const current = queue.shift();
+        if (!current || current.depth > 4 || seen.has(current.path)) continue;
+        seen.add(current.path);
+        try {
+          const entries = (await FSService.ReadDir(current.path)) || [];
+          for (const entry of entries) {
+            if (files.length >= limit) break;
+            const p = String(entry.path || '');
+            if (!p) continue;
+            const name = String(entry.name || p.split(/[\\/]/).pop() || '');
+            if (needle && name.toLowerCase().includes(needle)) files.push(p);
+            if (entry.isDir && current.depth < 4) queue.push({ path: p, depth: current.depth + 1 });
+          }
+        } catch {
+          // Skip unreadable directories.
+        }
+      }
+      return { root: rootPath, files };
+    },
+    openPath: async (path) => {
+      try {
+        await FSService.OpenExternal(path);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    startDrag: async () => false,
     gitRoot: async (path) => {
       try {
         return await GitService.GetGitRoot(path);

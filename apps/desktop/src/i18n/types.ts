@@ -1528,15 +1528,6 @@ export interface Translations {
     freeProviderVerifying: string
 
     featuredPitch: string
-    freeProviderTitle: string
-    freeProviderBadge: string
-    freeProviderPitch: string
-    freeProviderStarting: string
-    freeProviderFailed: string
-    freeProviderBadgeBusy: string
-    freeProviderRetry: string
-    freeProviderForce: string
-    freeProviderVerifying: string
     openRouterPitch: string
     apiKeyOptions: Record<string, { short: string; description: string }>
     backToSignIn: string

@@ -32,13 +32,13 @@ describe('useLiveCompletionAdapter', () => {
       useLiveCompletionAdapter({ debounceMs: 10, enabled: true, fetcher, toItem })
     )
 
-    act(() => result.current.adapter.search('a'))
+    act(() => { result.current.adapter.search?.('a') })
     act(() => vi.advanceTimersByTime(10))
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     // Two more keystrokes while 'a' is still in flight: no extra requests.
-    act(() => result.current.adapter.search('ab'))
-    act(() => result.current.adapter.search('abc'))
+    act(() => { result.current.adapter.search?.('ab') })
+    act(() => { result.current.adapter.search?.('abc') })
     expect(fetcher).toHaveBeenCalledTimes(1)
 
     await act(async () => {
