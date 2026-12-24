@@ -1,15 +1,18 @@
 name: Publish to PyPI
 
-# Triggered by CalVer tag pushes from scripts/release.py (e.g. v2026.5.15)
-# Can also be triggered manually from the Actions tab as an escape hatch.
+# Called by release.yml after the single SemVer Release exists (e.g. v0.27.0).
+# No `push: tags` trigger: release.yml is the sole publisher.
 on:
-  push:
-    tags:
-      - "v20*" # CalVer tags: v2026.5.15, v2026.5.15.2, etc.
+  workflow_call:
+    inputs:
+      tag:
+        description: "Existing SemVer tag created by release.yml"
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       confirm_tag:
-        description: "Tag to publish (e.g. v2026.5.15). Must already exist."
+        description: "Tag to publish (e.g. v0.27.0). Must already exist."
         required: true
         type: string
 
@@ -30,15 +33,19 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-          # On workflow_dispatch, check out the confirmed tag.
-          ref: ${{ inputs.confirm_tag || github.ref }}
+          # On workflow_call / workflow_dispatch, check out the confirmed tag.
+          ref: ${{ inputs.tag || inputs.confirm_tag || github.ref }}
           fetch-tags: true
 
+      - name: Validate SemVer release tag
+        run: python3 scripts/validate_release_tag.py "${{ inputs.tag || inputs.confirm_tag || github.ref_name }}"
+
       - name: Validate tag exists
-        if: github.event_name == 'workflow_dispatch'
+        if: inputs.tag != '' || inputs.confirm_tag != ''
         run: |
-          if ! git tag -l "${{ inputs.confirm_tag }}" | grep -q .; then
-            echo "::error::Tag '${{ inputs.confirm_tag }}' does not exist in the repo"
+          tag="${{ inputs.tag || inputs.confirm_tag }}"
+          if ! git tag -l "$tag" | grep -q .; then
+            echo "::error::Tag '$tag' does not exist in the repo"
             exit 1
           fi
 
@@ -110,9 +117,8 @@ jobs:
 
   sign:
     name: Sign and attach to GitHub Release
-    # Only runs on tag pushes — release.py creates the GitHub Release,
-    # and workflow_dispatch won't have a matching release to attach to.
-    if: startsWith(github.ref, 'refs/tags/')
+    # Called by release.yml with an explicit tag (or manual dispatch with confirm_tag).
+    if: inputs.tag != ''
     needs: publish
     runs-on: ubuntu-latest
     permissions:
@@ -129,18 +135,19 @@ jobs:
       - name: Wait for GitHub Release to exist
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        # release.py creates the GitHub Release after pushing the tag,
-        # but this workflow starts from the tag push — wait for it.
+          RELEASE_TAG: ${{ inputs.tag || inputs.confirm_tag || github.ref_name }}
+        # release.yml creates the GitHub Release right after pushing the tag,
+        # so artifact workflows may start before the release object exists.
         run: |
           for i in $(seq 1 30); do
-            if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              echo "Release $GITHUB_REF_NAME found"
+            if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              echo "Release $RELEASE_TAG found"
               exit 0
             fi
             echo "Waiting for release... ($i/30)"
             sleep 10
           done
-          echo "::warning::Release $GITHUB_REF_NAME not found after 5 minutes — skipping signature upload"
+          echo "::warning::Release $RELEASE_TAG not found after 5 minutes — skipping signature upload"
           echo "skip_sign=true" >> "$GITHUB_ENV"
 
       - name: Sign with Sigstore
@@ -155,10 +162,10 @@ jobs:
         if: env.skip_sign != 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        # release.py already created the GitHub Release — just upload
-        # the Sigstore signatures alongside the existing assets.
+          RELEASE_TAG: ${{ inputs.tag || inputs.confirm_tag || github.ref_name }}
+        # Upload Sigstore signatures alongside the existing assets.
         run: >-
           gh release upload
-          "$GITHUB_REF_NAME" dist/*.sigstore.json
+          "$RELEASE_TAG" dist/*.sigstore.json
           --repo "$GITHUB_REPOSITORY"
           --clobber

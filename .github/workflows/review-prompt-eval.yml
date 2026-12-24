@@ -1,0 +1,82 @@
+name: Review prompt eval
+
+# A2.2: keeps the background-review prompt from silently degrading.
+#  - offline job: validates the frozen fixtures (no model, always runs).
+#  - live job: scores the prompt against the fixtures with a minimum score.
+#    It only runs when the OPENROUTER_API_KEY secret exists (forks don't get it)
+#    and is non-blocking for the repo's other checks.
+
+on:
+  pull_request:
+    paths:
+      - 'agent/background_review.py'
+      - 'scripts/eval_review_prompt.py'
+      - 'tests/fixtures/self_improvement/**'
+      - 'tests/scripts/test_eval_review_prompt.py'
+  push:
+    branches: [main]
+    paths:
+      - 'agent/background_review.py'
+      - 'scripts/eval_review_prompt.py'
+      - 'tests/fixtures/self_improvement/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Validate fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: "3.11"
+
+      # Harness schema only (seeded skills exist, expectations reference them).
+      # It says nothing about prompt quality.
+      - name: Validate eval fixtures
+        run: python scripts/eval_review_prompt.py
+
+  live:
+    name: Score prompt against fixtures
+    needs: offline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: uv sync --locked --python 3.11 --extra all --extra dev
+
+      - name: Score the prompt
+        if: env.OPENROUTER_API_KEY != ''
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          # Raise the floor as the prompt improves; override per repo settings.
+          MIN_SCORE: ${{ vars.REVIEW_EVAL_MIN_SCORE || '70' }}
+          EVAL_MODEL: ${{ vars.REVIEW_EVAL_MODEL || 'google/gemini-3-flash-preview' }}
+        run: |
+          source .venv/bin/activate
+          python scripts/eval_review_prompt.py --live \
+            --provider openrouter --model "$EVAL_MODEL" \
+            --min-score "$MIN_SCORE" --json
+
+      - name: No model credentials
+        if: env.OPENROUTER_API_KEY == ''
+        run: echo "OPENROUTER_API_KEY is not set — live scoring skipped (offline validation still ran)."

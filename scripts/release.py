@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Alice Agent Release Script
+"""Alice Agent Release Script (SemVer vMAJOR.MINOR.PATCH)
 
-Generates changelogs and creates GitHub releases with CalVer tags.
+Generates changelogs and creates GitHub releases with SemVer tags.
 
 Usage:
-    # Preview changelog (dry run)
+    # Preview changelog with automatic Conventional-Commit bump
     python scripts/release.py
 
-    # Preview with semver bump
+    # Preview with an explicit semver bump
     python scripts/release.py --bump minor
 
     # Create the release
@@ -16,8 +16,8 @@ Usage:
     # First release (no previous tag)
     python scripts/release.py --bump minor --publish --first-release
 
-    # Override CalVer date (e.g. for a belated release)
-    python scripts/release.py --bump minor --publish --date 2026.3.15
+    # Prerelease
+    python scripts/release.py --bump minor --prerelease rc.1
 """
 
 import argparse
@@ -364,7 +364,6 @@ AUTHOR_MAP = {
     "32201324+simpolism@users.noreply.github.com": "simpolism",
     "simpolism@gmail.com": "simpolism",
     "jake@nousresearch.com": "simpolism",
-    "mgongzai@gmail.com": "vKongv",
     "0x.badfriend@gmail.com": "discodirector",
     "altriatree@gmail.com": "TruaShamu",
     "contact-me@stark-x.cn": "Stark-X",
@@ -652,8 +651,6 @@ AUTHOR_MAP = {
     "sr@samirusani": "samrusani",
     "angelclaw@AngelMacBook.local": "angel12",
     "charles@cryptoassetrecovery.com": "charles-brooks",
-    # DeepSeek v4 + Kimi thinking-mode reasoning_content salvage (April 2026)
-    "luwinyang@deepseek.com": "lsdsjy",
     "season.saw@gmail.com": "season179",
     "heathley@Heathley-MacBook-Air.local": "heathley",
     "maliyldzhn@gmail.com": "heathley",
@@ -727,7 +724,6 @@ AUTHOR_MAP = {
     "web3blind@users.noreply.github.com": "web3blind",
     "julia@alexland.us": "alexg0bot",
     "christian@scheid.tech": "scheidti",
-    # Moonshot schema anyOf+enum salvage (May 2026)
     "git@local.invalid": "hendrixfreire",
     "1060770+benjaminsehl@users.noreply.github.com": "benjaminsehl",
     "nerijusn76@gmail.com": "Nerijusas",
@@ -756,7 +752,6 @@ AUTHOR_MAP = {
     "71184274+MassiveMassimo@users.noreply.github.com": "MassiveMassimo",
     "massivemassimo@users.noreply.github.com": "MassiveMassimo",
     "82637225+kshitijk4poor@users.noreply.github.com": "kshitijk4poor",
-    "keifergu@tencent.com": "keifergu",
     "kshitijk4poor@users.noreply.github.com": "kshitijk4poor",
     "SHL0MS@users.noreply.github.com": "SHL0MS",
     "abner.the.foreman@agentmail.to": "Abnertheforeman",
@@ -1144,8 +1139,6 @@ AUTHOR_MAP = {
     "libo1106@foxmail.com": "libo1106",
     "295367131@qq.com": "295367131",
     "295367132@qq.com": "IxAres",
-    "danieldliu@tencent.com": "danieldliu",
-    "loongzhao@tencent.com": "loongzhao",
     "Bartok9@users.noreply.github.com": "Bartok9",
     "LeonSGP43@users.noreply.github.com": "LeonSGP43",
     "kshitijk4poor@users.noreply.github.com": "kshitijk4poor",
@@ -1262,8 +1255,6 @@ AUTHOR_MAP = {
     "xin.peng.dr@gmail.com": "xinpengdr",
     "mike@mikewaters.net": "mikewaters",
     "65117428+WadydX@users.noreply.github.com": "WadydX",
-    "216480837+isaachuangGMICLOUD@users.noreply.github.com": "isaachuangGMICLOUD",
-    "isaac.h@gmicloud.ai": "isaachuangGMICLOUD",
     "nukuom976228@gmail.com": "hsy5571616",
     "11462216+Nan93@users.noreply.github.com": "Nan93",
     "l973401489@126.com": "zhouxiaoya12",
@@ -1274,7 +1265,6 @@ AUTHOR_MAP = {
     "nilesh@cloudgeni.us": "lvnilesh",
     "63502660+azhengbot@users.noreply.github.com": "azhengbot",
     "sharvil.saxena@gmail.com": "sharziki",
-    "yuanhe@minimaxi.com": "RyanLee-Dev",
     "curtis992250@gmail.com": "TaroballzChen",
     "92638503+Lind3ey@users.noreply.github.com": "Lind3ey",
     "1352808998@qq.com": "phpoh",
@@ -1405,9 +1395,6 @@ AUTHOR_MAP = {
     "roque@priveperfumeshn.com": "priveperfumes",
     "shijianzhi@shijianzhideMacBook-Pro.local": "sjz-ks",
     "topcheer@me.com": "topcheer",
-    "walli@tencent.com": "walli",
-    "zhuofengwang@tencent.com": "Zhuofeng-Wang",
-    "simonweng@tencent.com": "Contentment003111",
     # April 2026 salvage-PR batch (#14920, #14986, #14966)
     "mrunmayeerane17@gmail.com": "mrunmayee17",
     "69489633+camaragon@users.noreply.github.com": "camaragon",
@@ -1427,7 +1414,7 @@ AUTHOR_MAP = {
     # v0.16.0 additions
     "teknium@nous.dev": "teknium1",
     "alaamohanad169@gmail.com": "alaamohanad169-ship-it",
-    "archer@ouyangdeMac-mini.local": "Archerouyang",  # display name 欧阳
+    "archer@ouyangdeMac-mini.local": "Archerouyang",  # display name ｂｘ
     "batosk2@gmail.com": "Sarbai",  # git email for PR #33438 author (display: Брагарник Дмитро)
     "info@aminvakil.com": "aminvakil",
     "nikpolale@gmail.com": "polnikale",
@@ -1789,26 +1776,6 @@ def git_result(*args, cwd=None):
         text=True,
         cwd=cwd or str(REPO_ROOT),
     )
-
-
-def get_last_tag():
-    """Get the most recent CalVer tag."""
-    tags = git("tag", "--list", "v20*", "--sort=-v:refname")
-    if tags:
-        return tags.split("\n")[0]
-    return None
-
-
-def next_available_tag(base_tag: str) -> tuple[str, str]:
-    """Return a tag/calver pair, suffixing same-day releases when needed."""
-    if not git("tag", "--list", base_tag):
-        return base_tag, base_tag.removeprefix("v")
-
-    suffix = 2
-    while git("tag", "--list", f"{base_tag}.{suffix}"):
-        suffix += 1
-    tag_name = f"{base_tag}.{suffix}"
-    return tag_name, tag_name.removeprefix("v")
 
 
 def get_current_version():
@@ -2200,66 +2167,72 @@ def generate_changelog(commits, tag_name, semver, repo_url="https://github.com/S
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Alice Agent Release Tool")
-    parser.add_argument("--bump", choices=["major", "minor", "patch"],
-                        help="Which semver component to bump")
+    sys.path.insert(0, str(REPO_ROOT))
+    from scripts.release_core import (
+        bump_version as semver_bump,
+        infer_bump,
+        is_active_line_tag,
+        is_release_tag,
+        semver_key,
+    )
+
+    parser = argparse.ArgumentParser(description="Alice Agent Release Tool (SemVer)")
+    parser.add_argument("--bump", choices=["auto", "major", "minor", "patch"],
+                        default="auto", help="Which semver component to bump (default: auto from commits)")
     parser.add_argument("--publish", action="store_true",
                         help="Actually create the tag and GitHub release (otherwise dry run)")
-    parser.add_argument("--date", type=str,
-                        help="Override CalVer date (format: YYYY.M.D)")
+    parser.add_argument("--prerelease", default="", help="Prerelease suffix (e.g. rc.1)")
     parser.add_argument("--first-release", action="store_true",
                         help="Mark as first release (no previous tag expected)")
     parser.add_argument("--output", type=str,
                         help="Write changelog to file instead of stdout")
     args = parser.parse_args()
 
-    # Determine CalVer date
-    if args.date:
-        calver_date = args.date
-    else:
-        now = datetime.now()
-        calver_date = f"{now.year}.{now.month}.{now.day}"
-
-    base_tag = f"v{calver_date}"
-    tag_name, calver_date = next_available_tag(base_tag)
-    if tag_name != base_tag:
-        print(f"Note: Tag {base_tag} already exists, using {tag_name}")
-
-    # Determine semver
+    # Single versioning scheme: SemVer tags vMAJOR.MINOR.PATCH (CalVer retired).
+    all_tags = [line.strip() for line in git_result("tag", "-l").stdout.splitlines() if line.strip()]
     current_version = get_current_version()
-    if args.bump:
-        new_version = bump_version(current_version, args.bump)
+    release_tags = sorted(
+        [t for t in all_tags if is_active_line_tag(t, current_version)], key=semver_key
+    )
+    prev_tag = release_tags[-1] if release_tags else None
+    if args.bump == "auto" and prev_tag:
+        commits_for_bump = get_commits(since_tag=prev_tag)
+        bump_part = infer_bump(c["message"] for c in commits_for_bump)
     else:
-        new_version = current_version
+        bump_part = "patch" if args.bump == "auto" else args.bump
+    new_version = (
+        semver_bump(current_version, bump_part, prerelease=args.prerelease or None)
+        if prev_tag or not args.first_release else current_version
+    )
+    tag_name = f"v{new_version}"
 
-    # Get previous tag
-    prev_tag = get_last_tag()
-    if not prev_tag and not args.first_release:
-        print("No previous tags found. Use --first-release for the initial release.")
-        print(f"Would create tag: {tag_name}")
-        print(f"Would set version: {new_version}")
+    if prev_tag and semver_key(tag_name) <= semver_key(prev_tag):
+        print(f"Error: target {tag_name} is not greater than previous tag {prev_tag}.", file=sys.stderr)
+        return
+    if tag_name in all_tags:
+        print(f"Error: tag {tag_name} already exists.", file=sys.stderr)
         return
 
-    # Get commits
     commits = get_commits(since_tag=prev_tag)
-    if not commits:
+    if not commits and not args.first_release:
         print("No new commits since last tag.")
-        if not args.first_release:
-            return
+        return
+
+    now = datetime.now()
+    calver_date = f"{now.year}.{now.month}.{now.day}"
 
     print(f"{'='*60}")
-    print(f"  Alice Agent Release Preview")
+    print(f"  Alice Agent Release Preview (SemVer)")
     print(f"{'='*60}")
-    print(f"  CalVer tag:      {tag_name}")
-    print(f"  SemVer:          v{current_version} → v{new_version}")
-    print(f"  Previous tag:    {prev_tag or '(none — first release)'}")
-    print(f"  Commits:         {len(commits)}")
-    print(f"  Unique authors:  {len({c['github_author'] for c in commits})}")
-    print(f"  Mode:            {'PUBLISH' if args.publish else 'DRY RUN'}")
+    print(f"  Tag:            {tag_name}")
+    print(f"  SemVer:         v{current_version} → v{new_version} ({bump_part})")
+    print(f"  Previous tag:   {prev_tag or '(none — first release)'}")
+    print(f"  Commits:        {len(commits)}")
+    print(f"  Unique authors: {len({c['github_author'] for c in commits})}")
+    print(f"  Mode:           {'PUBLISH' if args.publish else 'DRY RUN'}")
     print(f"{'='*60}")
     print()
 
-    # Generate changelog
     changelog = generate_changelog(
         commits, tag_name, new_version,
         prev_tag=prev_tag,
@@ -2272,102 +2245,79 @@ def main():
     else:
         print(changelog)
 
-    if args.publish:
-        print(f"\n{'='*60}")
-        print("  Publishing release...")
-        print(f"{'='*60}")
-
-        # Update version files
-        if args.bump:
-            update_version_files(new_version, calver_date)
-            print(f"  ✓ Updated version files to v{new_version} ({calver_date})")
-
-            # Commit version bump
-            add_files = [str(VERSION_FILE), str(PYPROJECT_FILE)]
-            if ACP_REGISTRY_MANIFEST.exists():
-                add_files.append(str(ACP_REGISTRY_MANIFEST))
-            add_result = git_result("add", *add_files)
-            if add_result.returncode != 0:
-                print(f"  ✗ Failed to stage version files: {add_result.stderr.strip()}")
-                return
-
-            commit_result = git_result(
-                "commit", "-m", f"chore: bump version to v{new_version} ({calver_date})"
-            )
-            if commit_result.returncode != 0:
-                print(f"  ✗ Failed to commit version bump: {commit_result.stderr.strip()}")
-                return
-            print(f"  ✓ Committed version bump")
-
-        # Create annotated tag
-        tag_result = git_result(
-            "tag", "-a", tag_name, "-m",
-            f"Alice Agent v{new_version} ({calver_date})\n\nWeekly release"
-        )
-        if tag_result.returncode != 0:
-            print(f"  ✗ Failed to create tag {tag_name}: {tag_result.stderr.strip()}")
-            return
-        print(f"  ✓ Created tag {tag_name}")
-
-        # Push
-        push_result = git_result("push", "origin", "HEAD", "--tags")
-        if push_result.returncode == 0:
-            print(f"  ✓ Pushed to origin")
-        else:
-            print(f"  ✗ Failed to push to origin: {push_result.stderr.strip()}")
-            print("    Continue manually after fixing access:")
-            print("    git push origin HEAD --tags")
-
-        # Build semver-named Python artifacts so downstream packagers
-        # (e.g. Homebrew) can target them without relying on CalVer tag names.
-        artifacts = build_release_artifacts(new_version)
-        if artifacts:
-            print("  ✓ Built release artifacts:")
-            for artifact in artifacts:
-                print(f"    - {artifact.relative_to(REPO_ROOT)}")
-
-        # Create GitHub release
-        changelog_file = REPO_ROOT / ".release_notes.md"
-        changelog_file.write_text(changelog, encoding="utf-8")
-
-        gh_cmd = [
-            "gh", "release", "create", tag_name,
-            "--title", f"Alice Agent v{new_version} ({calver_date})",
-            "--notes-file", str(changelog_file),
-        ]
-        gh_cmd.extend(str(path) for path in artifacts)
-
-        gh_bin = shutil.which("gh")
-        if gh_bin:
-            result = subprocess.run(
-                gh_cmd,
-                capture_output=True, text=True,
-                cwd=str(REPO_ROOT),
-            )
-        else:
-            result = None
-
-        if result and result.returncode == 0:
-            changelog_file.unlink(missing_ok=True)
-            print(f"  ✓ GitHub release created: {result.stdout.strip()}")
-            print(f"\n  🎉 Release v{new_version} ({tag_name}) published!")
-        else:
-            if result is None:
-                print("  ✗ GitHub release skipped: `gh` CLI not found.")
-            else:
-                print(f"  ✗ GitHub release failed: {result.stderr.strip()}")
-            print(f"    Release notes kept at: {changelog_file}")
-            print(f"    Tag was created locally. Create the release manually:")
-            print(
-                f"    gh release create {tag_name} --title 'Alice Agent v{new_version} ({calver_date})' "
-                f"--notes-file .release_notes.md {' '.join(str(path) for path in artifacts)}"
-            )
-            print(f"\n  ✓ Release artifacts prepared for manual publish: v{new_version} ({tag_name})")
-    else:
+    if not args.publish:
         print(f"\n{'='*60}")
         print(f"  Dry run complete. To publish, add --publish")
-        print(f"  Example: python scripts/release.py --bump minor --publish")
         print(f"{'='*60}")
+        return
+
+    print(f"\n{'='*60}")
+    print("  Publishing release...")
+    print(f"{'='*60}")
+
+    if new_version != current_version:
+        update_version_files(new_version, calver_date)
+        print(f"  ✓ Updated version files to v{new_version}")
+
+        add_files = [str(VERSION_FILE), str(PYPROJECT_FILE)]
+        if ACP_REGISTRY_MANIFEST.exists():
+            add_files.append(str(ACP_REGISTRY_MANIFEST))
+        desktop_pkg = REPO_ROOT / "apps" / "desktop" / "package.json"
+        if desktop_pkg.exists():
+            add_files.append(str(desktop_pkg))
+        add_result = git_result("add", *add_files)
+        if add_result.returncode != 0:
+            print(f"  ✗ Failed to stage version files: {add_result.stderr.strip()}")
+            return
+        commit_result = git_result(
+            "commit", "-m", f"chore(release): bump version to v{new_version}"
+        )
+        if commit_result.returncode != 0:
+            print(f"  ✗ Failed to commit version bump: {commit_result.stderr.strip()}")
+            return
+        print(f"  ✓ Committed version bump")
+
+    tag_result = git_result("tag", "-a", tag_name, "-m", f"Alice Agent v{new_version}\n\nSemVer release")
+    if tag_result.returncode != 0:
+        print(f"  ✗ Failed to create tag {tag_name}: {tag_result.stderr.strip()}")
+        return
+    print(f"  ✓ Created tag {tag_name}")
+
+    push_result = git_result("push", "origin", "HEAD", "--tags")
+    if push_result.returncode == 0:
+        print(f"  ✓ Pushed to origin")
+    else:
+        print(f"  ✗ Failed to push to origin: {push_result.stderr.strip()}")
+        print("    Continue manually: git push origin HEAD --tags")
+
+    artifacts = build_release_artifacts(new_version)
+    if artifacts:
+        print("  ✓ Built release artifacts:")
+        for artifact in artifacts:
+            print(f"    - {artifact.relative_to(REPO_ROOT)}")
+
+    changelog_file = REPO_ROOT / ".release_notes.md"
+    changelog_file.write_text(changelog, encoding="utf-8")
+
+    gh_cmd = [
+        "gh", "release", "create", tag_name,
+        "--title", f"Alice Agent v{new_version}",
+        "--notes-file", str(changelog_file),
+    ]
+    if args.prerelease:
+        gh_cmd.append("--prerelease")
+    gh_cmd.extend(str(path) for path in artifacts)
+
+    gh_bin = shutil.which("gh")
+    result = subprocess.run(gh_cmd, capture_output=True, text=True, cwd=str(REPO_ROOT)) if gh_bin else None
+    if result and result.returncode == 0:
+        changelog_file.unlink(missing_ok=True)
+        print(f"  ✓ GitHub release created: {result.stdout.strip()}")
+        print(f"\n  🎉 Release v{new_version} published!")
+    else:
+        print(f"    Release notes kept at: {changelog_file}")
+        print(f"    gh release create {tag_name} --title 'Alice Agent v{new_version}' --notes-file .release_notes.md")
+        print(f"\n  ✓ Release artifacts prepared for manual publish: v{new_version}")
 
 
 if __name__ == "__main__":

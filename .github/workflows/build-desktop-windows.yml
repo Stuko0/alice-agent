@@ -12,10 +12,15 @@
 
 name: Build Windows Wails Desktop
 
+# No `push: tags` trigger: release.yml owns tag pushes and the single Release.
+
 on:
-  push:
-    tags:
-      - 'v*'
+  workflow_call:
+    inputs:
+      publish_tag:
+        description: 'Existing SemVer release tag created by release.yml'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       arch:
@@ -36,7 +41,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: build-desktop-${{ github.ref }}
+  group: build-desktop-${{ inputs.publish_tag || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -49,7 +54,14 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          ref: ${{ inputs.publish_tag || github.ref }}
           fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate SemVer release tag
+        if: inputs.publish_tag != ''
+        shell: bash
+        run: python3 scripts/validate_release_tag.py "${{ inputs.publish_tag }}"
 
       - name: Compute artifact suffix
         # github.ref_name contains "/" on branch dispatches, which is invalid in
@@ -63,7 +75,7 @@ jobs:
         shell: pwsh
 
       - name: Install Node.js
-        uses: actions/setup-node@v5  # v5.0.0
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5  # v5.0.0
         with:
           node-version: '22.x'
           cache: 'npm'
@@ -72,7 +84,7 @@ jobs:
             apps/desktop/package-lock.json
 
       - name: Set up Go
-        uses: actions/setup-go@v5  # v5.3.0
+        uses: actions/setup-go@f111f3307d8850f501ac008e886eec1fd1932a34 # v5.3.0  # v5.3.0
         with:
           go-version: '1.25.x'
           cache-dependency-path: apps/desktop-wails/go.sum
@@ -240,29 +252,11 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
-      - name: Prepare release notes
-        shell: bash
-        run: |
-          tag="${{ inputs.publish_tag != '' && inputs.publish_tag || github.ref_name }}"
-          notes=".github/release-notes/${tag}.md"
-          if [ -f "$notes" ]; then
-            cp "$notes" release-notes.md
-          else
-            echo "Release ${tag}" > release-notes.md
-          fi
-          echo "Using release notes:"
-          cat release-notes.md
-
-      - name: Upload to release (tag push or manual publish)
-        # Tag pushes publish automatically. A workflow_dispatch can publish to
-        # an existing tag too (publish_tag), which is how a release can be
-        # re-cut with the installer without bumping the version.
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_tag != ''
-        uses: softprops/action-gh-release@v2  # v2.2.1
+      - name: Upload desktop assets to existing release
+        if: inputs.publish_tag != ''
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: ${{ inputs.publish_tag != '' && inputs.publish_tag || github.ref_name }}
-          make_latest: true
-          body_path: release-notes.md
+          tag_name: ${{ inputs.publish_tag }}
           files: |
             apps/desktop-wails/build/bin/alice-desktop.exe
             apps/desktop-wails/build/bin/alice-desktop.exe.sha256

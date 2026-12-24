@@ -1,0 +1,87 @@
+name: Agent eval
+
+# A5.4: runs the recorded eval tasks (evals/tasks) against the measured
+# baseline (evals/baseline.json) so a regression in the agent loop shows up as
+# a failed task instead of a vague "feels worse".
+#
+# Needs the provider credential as a repo secret (OPENCODE_GO_API_KEY). Without
+# it the job prepares nothing and exits cleanly, so forks stay green.
+
+on:
+  pull_request:
+    paths:
+      - 'agent/**'
+      - 'tools/**'
+      - 'run_agent.py'
+      - 'scripts/eval_agent.py'
+      - 'evals/**'
+  push:
+    branches: [main]
+    paths:
+      - 'agent/**'
+      - 'tools/**'
+      - 'run_agent.py'
+      - 'scripts/eval_agent.py'
+      - 'evals/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  eval:
+    name: Recorded tasks vs baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Non-blocking until the first real CI run validates the secret/endpoint;
+    # flip to false once it has produced a trustworthy baseline.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+        with:
+          enable-cache: true
+          cache-dependency-glob: |
+            pyproject.toml
+            uv.lock
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: uv sync --locked --python 3.11 --extra all --extra dev
+
+      - name: Prepare isolated Alice home
+        env:
+          OPENCODE_GO_API_KEY: ${{ secrets.OPENCODE_GO_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENCODE_GO_API_KEY:-}" ]; then
+            echo "OPENCODE_GO_API_KEY is not set - eval skipped."
+            exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/alice-home"
+          cat > "$RUNNER_TEMP/alice-home/config.yaml" <<'YAML'
+          model:
+            provider: opencode-go
+            default: hy4-flash
+          YAML
+          printf 'OPENCODE_GO_API_KEY=%s\n' "$OPENCODE_GO_API_KEY" > "$RUNNER_TEMP/alice-home/.env"
+          echo "ALICE_EVAL_HOME=$RUNNER_TEMP/alice-home" >> "$GITHUB_ENV"
+
+      - name: Run eval
+        if: env.ALICE_EVAL_HOME != ''
+        env:
+          # hy4-flash is the cheapest model in the provider's catalog; override
+          # with a repo variable if that changes.
+          EVAL_TASKS: ${{ vars.EVAL_TASKS || 'write-and-verify,fix-failing-test,summarize-and-save' }}
+        run: |
+          source .venv/bin/activate
+          python scripts/eval_agent.py --json \
+            --baseline evals/baseline.json \
+            --alice-home "$ALICE_EVAL_HOME" \
+            --only "$EVAL_TASKS"

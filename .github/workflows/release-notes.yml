@@ -1,48 +1,40 @@
-name: Release notes
+name: Release notes backfill (manual)
 
-# Keeps the published releases' notes in sync with the checked-in notes files.
-# New tag builds create their release with the notes file and mark it latest;
-# this workflow backfills the older releases without changing the latest flag.
+# Manual escape hatch to update notes on an existing release. The release
+# orchestrator (.github/workflows/release.yml) creates notes for new SemVer
+# tags automatically; this workflow never runs on main pushes and never
+# changes the "latest" flag.
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - ".github/release-notes/**"
-      - ".github/workflows/release-notes.yml"
+    inputs:
+      tag:
+        description: 'Existing tag (e.g. v0.26.0)'
+        required: true
+        type: string
+      notes_path:
+        description: 'Repo-relative path to the markdown notes file'
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 concurrency:
-  group: release-notes
+  group: release-notes-backfill
   cancel-in-progress: true
 
 jobs:
   update:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Update v0.25.0 notes
-        uses: softprops/action-gh-release@v2.2.1
+      - name: Backfill release notes
+        uses: softprops/action-gh-release@c95fe1489396fe8a9eb87c0abf8aa5b2ef267fda # v2.2.1
         with:
-          tag_name: v0.25.0
-          name: Alice 0.25.0
-          body_path: .github/release-notes/v0.25.0.md
-          make_latest: false
-          generate_release_notes: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Update v0.26.0 notes
-        uses: softprops/action-gh-release@v2.2.1
-        with:
-          tag_name: v0.26.0
-          name: Alice 0.26.0
-          body_path: .github/release-notes/v0.26.0.md
+          tag_name: ${{ inputs.tag }}
+          body_path: ${{ inputs.notes_path }}
           make_latest: false
           generate_release_notes: false
         env:

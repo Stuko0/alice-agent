@@ -985,6 +985,32 @@ test(tools): add unit tests for file_operations
 
 ---
 
+## Releases (SemVer)
+
+Alice uses a single versioning scheme: `vMAJOR.MINOR.PATCH` SemVer tags
+(`v0.27.0`), derived from the versions in `alice_cli/__init__.py`,
+`pyproject.toml`, `apps/desktop/package.json`, and `acp_registry/agent.json`.
+All four files must stay in lockstep (verified in CI by `scripts/release_prepare.py`).
+
+Releases are cut through the **Release (SemVer)** GitHub Actions workflow
+(`.github/workflows/release.yml`), which:
+
+1. Computes the next version (`auto` infers from Conventional Commits since
+   the last SemVer tag; `major`/`minor`/`patch` override it).
+2. Updates all version files and generates `.github/release-notes/vX.Y.Z.md`.
+3. Commits `chore(release): vX.Y.Z`, creates an annotated tag, and creates
+   **one** GitHub Release with those notes.
+4. Fans out to CLI, Windows desktop, and PyPI artifact builds, then publishes
+   `SHA256SUMS`, a CycloneDX `sbom.cdx.json`, and a build-provenance attestation.
+
+Run it from GitHub Actions → **Release (SemVer)** → *Run workflow*, or locally
+preview with `python3 scripts/release_prepare.py --bump auto` /
+`python3 scripts/release.py --bump minor`. Do not push tags manually; the
+workflow validates the tag's SemVer format and active major line before
+publishing. Prereleases (`--prerelease rc.1`) never become `latest`.
+
+---
+
 ## Reporting Issues
 
 - Use [GitHub Issues](https://10.1.200.116:3000/arquant-admin/NewAlice/issues)

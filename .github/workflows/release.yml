@@ -1,0 +1,222 @@
+name: Release (SemVer)
+
+# Single release orchestrator. Creates ONE SemVer tag (vMAJOR.MINOR.PATCH),
+# ONE GitHub Release with the checked-in notes, and then fans out to the
+# artifact builders. Never creates CalVer tags.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Version component (auto infers from Conventional Commits)'
+        required: true
+        default: 'auto'
+        type: choice
+        options: [auto, patch, minor, major]
+      prerelease:
+        description: 'Prerelease suffix (e.g. rc.1); empty = stable'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'Compute version + notes without committing or tagging'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: release-semver
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Preflight (main, clean tree, CI green)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Verify dispatch from up-to-date main
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "Dry run: skipping branch/CI gates"
+            exit 0
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::Releases must be dispatched from main (got $GITHUB_REF)"
+            exit 1
+          fi
+          git fetch origin main --quiet
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::error::origin/main has advanced beyond $GITHUB_SHA; rerun on latest main"
+            exit 1
+          fi
+          echo "Branch: main @ $GITHUB_SHA"
+
+      - name: Verify clean working tree
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            exit 0
+          fi
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::Working tree is dirty"
+            git status --short
+            exit 1
+          fi
+          echo "Working tree: clean"
+
+      - name: Verify all-checks-pass on SHA
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            exit 0
+          fi
+          conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
+            --jq '[.check_runs[] | select(.name == "All required checks pass")] | map(.conclusion) | last // ""')
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::'All required checks pass' on ${GITHUB_SHA} is '${conclusion}' (expected success)"
+            exit 1
+          fi
+          echo "All required checks pass: success"
+
+  prepare:
+    name: Prepare SemVer release
+    needs: preflight
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
+      dry_run: ${{ steps.plan.outputs.dry_run }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        with:
+          python-version: '3.13'
+
+      - uses: astral-sh/setup-uv@fac544c07dec837d0ccb6301d7b5580bf5edae39 # 8.2.0
+
+      - name: Verify version lockstep
+        run: python -c "from pathlib import Path; import sys; sys.path.insert(0,'.'); from scripts.release_core import validate_version_lockstep; ok, src = validate_version_lockstep(Path('.')); print(src); assert ok, src"
+
+      - name: Compute plan
+        id: plan
+        run: |
+          python scripts/release_prepare.py \
+            --bump "${{ inputs.bump }}" \
+            --prerelease "${{ inputs.prerelease }}" \
+            ${{ inputs.dry_run && '' || '--apply' }} > release_plan.json
+          cat release_plan.json
+          echo "tag=$(python -c 'import json;print(json.load(open("release_plan.json"))["tag"])')" >> "$GITHUB_OUTPUT"
+          echo "version=$(python -c 'import json;print(json.load(open("release_plan.json"))["new_version"])')" >> "$GITHUB_OUTPUT"
+          echo "dry_run=${{ inputs.dry_run }}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit + tag + create the single GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.plan.outputs.tag }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add alice_cli/__init__.py pyproject.toml uv.lock apps/desktop/package.json acp_registry/agent.json ".github/release-notes/${TAG}.md"
+          git diff --cached --quiet || git commit -m "chore(release): v${VERSION}"
+          git tag -a "${TAG}" -m "Alice Agent v${VERSION}"
+          git push origin HEAD
+          git push origin "${TAG}"
+          title="Alice Agent v${VERSION}"
+          flags=""
+          if [ -n "$PRERELEASE" ]; then flags="--prerelease"; fi
+          gh release create "$TAG" --title "$title" --notes-file ".github/release-notes/${TAG}.md" $flags
+
+  publish-cli:
+    name: Linux CLI artifact
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/build-cli-linux.yml
+    with:
+      publish_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  publish-desktop:
+    name: Windows desktop artifact
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/build-desktop-windows.yml
+    with:
+      publish_tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  publish-pypi:
+    name: PyPI package
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/upload_to_pypi.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  publish-docker:
+    name: Docker image
+    needs: prepare
+    if: ${{ !inputs.dry_run }}
+    uses: ./.github/workflows/docker.yml
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+    secrets: inherit
+
+  finalize:
+    name: Checksums, SBOM and provenance
+    needs: [prepare, publish-cli, publish-desktop, publish-pypi, publish-docker]
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+
+      - name: Download release assets
+        run: |
+          mkdir -p release-assets
+          gh release download "$TAG" --dir release-assets --skip-existing || true
+
+      - name: Generate SHA256SUMS and CycloneDX SBOM
+        run: |
+          cd release-assets
+          find . -maxdepth 1 -type f -printf '%f\n' | sort | while read -r f; do
+            sha256sum "$f"
+          done > ../SHA256SUMS
+          cd ..
+          python3 scripts/generate_sbom.py --output sbom.cdx.json
+          cp SHA256SUMS sbom.cdx.json release-assets/
+          cat SHA256SUMS
+
+      - name: Upload checksums and SBOM to release
+        run: gh release upload "$TAG" SHA256SUMS sbom.cdx.json --clobber
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@96278af6caaf10aea03fd8d33a09a777ca52d62f # v3.2.0
+        with:
+          subject-path: SHA256SUMS
+
