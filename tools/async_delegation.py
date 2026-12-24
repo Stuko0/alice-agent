@@ -50,14 +50,33 @@ from tools.thread_context import propagate_context_to_thread
 logger = logging.getLogger(__name__)
 
 
-class _DaemonThreadPoolExecutor(ThreadPoolExecutor):
-    """ThreadPoolExecutor variant whose workers do not block process exit.
+def _daemon_worker(executor_ref, work_queue) -> None:
+    """Minimal daemon worker compatible across Python 3.10–3.14.
 
-    Stdlib ``ThreadPoolExecutor`` workers are non-daemon. Background
-    delegation is explicitly best-effort detached work, so a long child should
-    be interruptible by ``/stop``/shutdown but must not keep a CLI process alive
-    after the user exits.
+    Newer CPython removed ``_initializer``/``_initargs`` from
+    ``ThreadPoolExecutor`` and changed ``concurrent.futures.thread._worker``'s
+    signature, so the old private-attribute override broke async delegation
+    on 3.14. This loop uses only the stable ``_work_queue``/``_idle_semaphore``
+    attributes and calls ``work_item.run()`` directly.
     """
+    while True:
+        work_item = work_queue.get(block=True)
+        if work_item is None:
+            return
+        executor = executor_ref()
+        if executor is None:
+            return
+        try:
+            work_item.run()
+            del work_item
+        except BaseException:
+            pass
+        finally:
+            executor._idle_semaphore.release()
+
+
+class _DaemonThreadPoolExecutor(ThreadPoolExecutor):
+    """ThreadPoolExecutor variant whose workers do not block process exit."""
 
     def _adjust_thread_count(self) -> None:
         if self._idle_semaphore.acquire(timeout=0):
@@ -71,13 +90,8 @@ class _DaemonThreadPoolExecutor(ThreadPoolExecutor):
             thread_name = "%s_%d" % (self._thread_name_prefix or self, num_threads)
             t = threading.Thread(
                 name=thread_name,
-                target=_worker,
-                args=(
-                    weakref.ref(self, weakref_cb),
-                    self._work_queue,
-                    self._initializer,
-                    self._initargs,
-                ),
+                target=_daemon_worker,
+                args=(weakref.ref(self, weakref_cb), self._work_queue),
                 daemon=True,
             )
             t.start()
@@ -519,6 +533,36 @@ def list_async_delegations() -> List[Dict[str, Any]]:
             {k: v for k, v in r.items() if k != "interrupt_fn"}
             for r in _records.values()
         ]
+
+
+def interrupt_session(session_key: str, reason: str = "session interrupt") -> int:
+    """Signal every running async delegation owned by *session_key* to stop.
+
+    Scoped counterpart to :func:`interrupt_all`: stopping one chat does not
+    cancel background workers belonging to other conversations.
+    """
+    if not session_key:
+        return 0
+    count = 0
+    with _records_lock:
+        targets = [
+            r for r in _records.values()
+            if r.get("status") == "running" and r.get("session_key") == session_key
+        ]
+    for r in targets:
+        fn = r.get("interrupt_fn")
+        if callable(fn):
+            try:
+                fn()
+                count += 1
+            except Exception as exc:
+                logger.debug(
+                    "interrupt_session: %s interrupt failed: %s",
+                    r.get("delegation_id"), exc,
+                )
+    if count:
+        logger.info("Interrupted %d async delegation(s) for %s (%s)", count, session_key, reason)
+    return count
 
 
 def interrupt_all(reason: str = "shutdown") -> int:

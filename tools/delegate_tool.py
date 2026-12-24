@@ -1286,7 +1286,6 @@ def _build_child_agent(
     effective_api_key = override_api_key or parent_api_key
     # Bug #20558 / PR #20563: api_mode must NOT be inherited when the child uses a
     # different provider than the parent — each provider has its own API surface
-    # (e.g. MiniMax uses anthropic_messages, DeepSeek uses chat_completions).
     # Inheriting the parent's mode causes 404 errors when the child routes to the
     # wrong endpoint.  Derive the mode from the target provider when it differs.
     _parent_provider = getattr(parent_agent, "provider", None) or ""
@@ -1321,7 +1320,6 @@ def _build_child_agent(
         else (getattr(parent_agent, "acp_args", []) or [])
     )
 
-    # When override_provider is set (e.g. delegation.provider: minimax-cn),
     # the subagent must use direct API calls — not the parent's ACP transport.
     # Inheriting acp_command unconditionally causes run_agent.py to initialize
     # CopilotACPClient, bypassing override credentials entirely (issue #16816).
@@ -1797,6 +1795,49 @@ def _apply_summary_budget(results: List[Dict[str, Any]], parent_agent) -> None:
             cap,
             spill_path or "none",
         )
+
+
+def _get_child_max_retries() -> int:
+    """Bounded retries for transient child failures (delegation.child_max_retries)."""
+    try:
+        val = int(_load_config().get("child_max_retries", 1))
+        return max(0, min(val, 3))
+    except (ValueError, TypeError, Exception):
+        return 1
+
+
+def _run_single_child_with_retries(
+    task_index: int,
+    goal: str,
+    child,
+    parent_agent=None,
+) -> Dict[str, Any]:
+    """Retry a failed child up to ``child_max_retries`` times.
+
+    Only transient ``status == "error"`` results are retried; ``ok``,
+    ``timeout`` and ``interrupted`` are final. The child agent is re-used so
+    its identity, toolset and terminal session stay stable across retries.
+    """
+    max_retries = _get_child_max_retries()
+    result = _run_single_child(task_index, goal, child, parent_agent)
+    for attempt in range(max_retries):
+        if result.get("status") != "error":
+            break
+        if getattr(parent_agent, "_interrupt_requested", False):
+            break
+        try:
+            if hasattr(child, "clear_interrupt"):
+                child.clear_interrupt()
+            if hasattr(child, "_interrupt_requested"):
+                child._interrupt_requested = False
+        except Exception:
+            pass
+        logger.info(
+            "delegate_task: retrying child %d (%d/%d) after transient error",
+            task_index, attempt + 1, max_retries,
+        )
+        result = _run_single_child(task_index, goal, child, parent_agent)
+    return result
 
 
 def _run_single_child(
@@ -2615,7 +2656,7 @@ def delegate_task(
         if n_tasks == 1:
             # Single task -- run directly (no thread pool overhead)
             _i, _t, child = children[0]
-            result = _run_single_child(_i, _t["goal"], child, parent_agent)
+            result = _run_single_child_with_retries(_i, _t["goal"], child, parent_agent)
             results.append(result)
         else:
             # Batch -- run in parallel with per-task progress lines
@@ -2626,7 +2667,7 @@ def delegate_task(
                 futures = {}
                 for i, t, child in children:
                     future = executor.submit(
-                        _run_single_child,
+                        _run_single_child_with_retries,
                         task_index=i,
                         goal=t["goal"],
                         child=child,
@@ -3081,13 +3122,11 @@ def _resolve_delegation_credentials(cfg: dict, parent_agent) -> dict:
         # falls back to the parent agent's API key via the credential inheritance
         # path (effective_api_key = override_api_key or parent_api_key). This
         # lets providers that store their key in a non-OPENAI_API_KEY env var
-        # (e.g. MINIMAX_API_KEY, DASHSCOPE_API_KEY) work without requiring
         # callers to duplicate the key under delegation.api_key.
         api_key = configured_api_key  # None → inherited from parent in _build_child_agent
 
         # Use the shared URL-based api_mode detector (same path the main agent's
         # runtime resolver uses) so Anthropic-compatible direct endpoints with a
-        # /anthropic suffix — Azure AI Foundry, MiniMax, Zhipu GLM, LiteLLM
         # proxies — pick the right transport automatically. Without this,
         # subagents would default to chat_completions and hit 404s on endpoints
         # that only speak the Anthropic Messages protocol. Fixes #10213.
@@ -3102,12 +3141,6 @@ def _resolve_delegation_credentials(cfg: dict, parent_agent) -> dict:
         ):
             provider = "openai-codex"
             api_mode = "codex_responses"
-        elif base_url_hostname(configured_base_url) == "api.anthropic.com":
-            provider = "anthropic"
-            api_mode = "anthropic_messages"
-        elif "api.kimi.com/coding" in base_lower:
-            provider = "custom"
-            api_mode = "anthropic_messages"
 
         # Explicit delegation.api_mode in config always wins. Lets users force
         # a transport for non-standard endpoints the URL heuristic can't detect.
@@ -3180,9 +3213,11 @@ def _load_config() -> dict:
     except Exception:
         pass
     try:
-        from alice_cli.config import load_config
+        from alice_cli.config import load_config_readonly
 
-        full = load_config()
+        # Read-only accessor: load_config() deepcopies the whole ~15 KB
+        # config (~1.5 ms) and this runs on every tool-schema rebuild.
+        full = load_config_readonly()
         return full.get("delegation") or {}
     except Exception:
         return {}

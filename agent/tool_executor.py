@@ -13,12 +13,14 @@ extracted functions reach back through the ``run_agent`` module via
 from __future__ import annotations
 
 import concurrent.futures
+import contextvars
 import json
 import logging
 import os
 import random
 import threading
 import time
+import uuid
 from typing import Any, Optional
 
 from agent.display import (
@@ -78,7 +80,27 @@ def _budget_for_agent(agent) -> BudgetConfig:
 
 # Maximum number of concurrent worker threads for parallel tool execution.
 # Mirrors the constant in ``run_agent`` for tests/imports that look here.
+def _max_parallel_tool_workers() -> int:
+    """Bounded concurrent tool workers per assistant turn (config.yaml)."""
+    try:
+        from alice_cli.config import load_config
+
+        val = int((load_config().get("agent") or {}).get("max_parallel_tool_calls", 4))
+        return max(1, min(val, _MAX_TOOL_WORKERS))
+    except (ValueError, TypeError, Exception):
+        return min(4, _MAX_TOOL_WORKERS)
+
+
 _MAX_TOOL_WORKERS = 8
+_parallel_group_var = contextvars.ContextVar("alice_parallel_tool_group", default="")
+
+
+def current_parallel_group() -> str:
+    """Group id for tools dispatched concurrently in the same assistant turn."""
+    try:
+        return _parallel_group_var.get()
+    except Exception:
+        return ""
 
 
 def _flush_session_db_after_tool_progress(
@@ -623,7 +645,8 @@ def execute_tool_calls_concurrent(agent, assistant_message, messages: list, effe
         ]
         futures = []
         if runnable_calls:
-            max_workers = min(len(runnable_calls), _MAX_TOOL_WORKERS)
+            max_workers = min(len(runnable_calls), _max_parallel_tool_workers())
+            _parallel_group_var.set(uuid.uuid4().hex[:8] if len(runnable_calls) > 1 else "")
             with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
                 for submit_index, (i, tc, name, args) in enumerate(runnable_calls):
                     # Propagate the agent turn's ContextVars (e.g.
@@ -708,6 +731,7 @@ def execute_tool_calls_concurrent(agent, assistant_message, messages: list, effe
                             f"{len(not_done)} remaining: {', '.join(_still_running[:3])})"
                         )
     finally:
+        _parallel_group_var.set("")
         if spinner:
             # Build a summary message for the spinner stop
             completed = sum(1 for r in results if r is not None)
@@ -1191,6 +1215,27 @@ def execute_tool_calls_sequential(agent, assistant_message, messages: list, effe
             tool_duration = time.time() - tool_start_time
             if agent._should_emit_quiet_tool_messages():
                 agent._vprint(f"  {_get_cute_tool_message_impl('read_terminal', function_args, tool_duration, result=function_result)}")
+        elif function_name == "workbench":
+            def _execute(next_args: dict) -> Any:
+                from tools.workbench_tool import workbench_tool as _workbench_tool
+                return _workbench_tool(
+                    action=next_args.get("action", ""),
+                    target=next_args.get("target"),
+                    mode=next_args.get("mode", "keep"),
+                    activate=next_args.get("activate", True),
+                    callback=getattr(agent, "workbench_callback", None),
+                )
+            function_result, function_args = _run_agent_tool_execution_middleware(
+                agent,
+                function_name=function_name,
+                function_args=function_args,
+                effective_task_id=effective_task_id,
+                tool_call_id=getattr(tool_call, "id", "") or "",
+                execute=_execute,
+            )
+            tool_duration = time.time() - tool_start_time
+            if agent._should_emit_quiet_tool_messages():
+                agent._vprint(f"  {_get_cute_tool_message_impl('workbench', function_args, tool_duration, result=function_result)}")
         elif function_name == "delegate_task":
             tasks_arg = function_args.get("tasks")
             if tasks_arg and isinstance(tasks_arg, list):
