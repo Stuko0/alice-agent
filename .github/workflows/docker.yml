@@ -6,8 +6,9 @@ on:
   workflow_call:
     inputs:
       tag:
-        description: 'Existing SemVer release tag created by release.yml'
-        required: true
+        description: 'Existing SemVer release tag created by release.yml (empty = build/test only)'
+        required: false
+        default: ''
         type: string
 
 permissions:
