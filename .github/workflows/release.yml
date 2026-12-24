@@ -25,7 +25,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
   actions: read
 
 concurrency:
@@ -92,6 +92,9 @@ jobs:
     name: Prepare SemVer release
     needs: preflight
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
@@ -147,6 +150,8 @@ jobs:
     name: Linux CLI artifact
     needs: prepare
     if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: write
     uses: ./.github/workflows/build-cli-linux.yml
     with:
       publish_tag: ${{ needs.prepare.outputs.tag }}
@@ -156,6 +161,9 @@ jobs:
     name: Windows desktop artifact
     needs: prepare
     if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: write
+      packages: read
     uses: ./.github/workflows/build-desktop-windows.yml
     with:
       publish_tag: ${{ needs.prepare.outputs.tag }}
@@ -165,6 +173,9 @@ jobs:
     name: PyPI package
     needs: prepare
     if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: write
+      id-token: write
     uses: ./.github/workflows/upload_to_pypi.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}
@@ -174,6 +185,8 @@ jobs:
     name: Docker image
     needs: prepare
     if: ${{ !inputs.dry_run }}
+    permissions:
+      contents: read
     uses: ./.github/workflows/docker.yml
     with:
       tag: ${{ needs.prepare.outputs.tag }}

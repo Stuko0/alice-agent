@@ -218,6 +218,27 @@ def test_no_duplicate_tag_publish_triggers():
     } <= called
 
 
+def test_called_workflow_permissions_are_granted():
+    import yaml
+
+    wf = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+    caller = yaml.safe_load((wf / "release.yml").read_text(encoding="utf-8"))
+    for job_id, job in caller["jobs"].items():
+        uses = job.get("uses", "")
+        if not uses.startswith("./.github/workflows/"):
+            continue
+        callee = yaml.safe_load((wf / uses.split("/")[-1]).read_text(encoding="utf-8"))
+        granted = dict(caller.get("permissions") or {})
+        granted.update(job.get("permissions") or {})
+        required = dict(callee.get("permissions") or {})
+        for callee_job in (callee.get("jobs") or {}).values():
+            required.update(callee_job.get("permissions") or {})
+        for scope, level in required.items():
+            assert granted.get(scope) == level, (
+                f"{job_id} calling {uses}: permission {scope}={level} not granted ({granted})"
+            )
+
+
 def test_sbom_generator():
     from scripts.generate_sbom import build_sbom
 
