@@ -17,6 +17,16 @@ from tools.computer_use import wayland_backend as wb
 from tools.computer_use.backend import CaptureResult
 
 
+@pytest.fixture(autouse=True)
+def _assume_compositor_tools(monkeypatch):
+    """Hermetic CI: `hyprctl`/`grim` may not be installed on the runner."""
+    monkeypatch.setattr(
+        wb.shutil,
+        "which",
+        lambda name, *a, **kw: f"/usr/bin/{name}" if name in ("hyprctl", "grim") else None,
+    )
+
+
 HYPR_CLIENTS = [
     {
         "address": "0x55c8bac0c4f0",

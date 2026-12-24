@@ -106,6 +106,7 @@ def test_build_uses_the_resolved_binary(tmp_path, monkeypatch):
         returncode = 0
 
     monkeypatch.setattr(alice_main, "ensure_wails_binary", lambda: "/opt/go/bin/wails")
+    monkeypatch.setattr(alice_main, "resolve_go_binary", lambda: "/opt/go/bin/go")
     monkeypatch.setattr(alice_main.subprocess, "run", lambda argv, **kw: calls.append((argv, kw)) or Done())
 
     alice_main._build_wails_desktop("npm", desktop_dir, wails_dir)

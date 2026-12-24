@@ -10,6 +10,14 @@ from toolsets import TOOLSETS
 
 
 @pytest.fixture(autouse=True)
+def _assume_computer_use_host(monkeypatch):
+    """Hermetic availability: CI runners are headless with no compositor."""
+    from tools.computer_use import wayland_backend as wb
+
+    monkeypatch.setattr(wb, "wayland_backend_available", lambda: True)
+
+
+@pytest.fixture(autouse=True)
 def _clear_tool_defs_cache():
     import model_tools
 

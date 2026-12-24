@@ -60,8 +60,13 @@ def _get_platform_default_alice_home() -> Path:
         return new_path
     new_path = Path.home() / ".alice"
     legacy_path = Path.home() / ".hermes"
-    if not new_path.exists() and legacy_path.exists():
-        _migrate_legacy_home(legacy_path, new_path)
+    try:
+        if not new_path.exists() and legacy_path.exists():
+            _migrate_legacy_home(legacy_path, new_path)
+    except OSError:
+        # Unreadable home (e.g. system unit with a different target user):
+        # skip legacy migration and let callers handle paths explicitly.
+        pass
     return new_path
 
 

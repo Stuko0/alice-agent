@@ -137,14 +137,20 @@ def test_http_auth_challenge_is_answered_over_cdp(surface):
         threading.Thread(target=lambda: bs.surface_act("navigate", url=url), daemon=True).start()
 
         challenge = None
+        navigated = False
         deadline = time.time() + 15
         while time.time() < deadline:
             challenge = (bs.surface_act("auth").get("data") or {}).get("auth")
             if challenge:
                 break
+            if not navigated and time.time() > deadline - 10:
+                # Some Chromium builds miss the first fetch() auth challenge
+                # while Fetch.enable is still attaching to the new target.
+                navigated = True
+                threading.Thread(target=lambda: bs.surface_act("navigate", url=url), daemon=True).start()
             time.sleep(0.2)
 
-        assert challenge and challenge.get("source") == "XHR", challenge
+        assert challenge and challenge.get("source") in ("XHR", "Fetch"), challenge
         answered = bs.surface_act("auth_respond", username="alice", password="secret", choice="provide")
         assert answered["success"], answered
 
@@ -181,6 +187,18 @@ def test_webauthn_virtual_authenticator_registers_and_persists(surface):
             },
         )
         credential_id = (evaluated.get("result") or {}).get("value")
+        if not credential_id and "already pending" in json.dumps(evaluated):
+            # Chromium can leave a WebAuthn request pending across targets.
+            time.sleep(1)
+            evaluated = bs._cdp_call(
+                "Runtime.evaluate",
+                {
+                    "expression": "createPasskey()",
+                    "awaitPromise": True,
+                    "returnByValue": True,
+                },
+            )
+            credential_id = (evaluated.get("result") or {}).get("value")
         assert credential_id, evaluated
 
         status = bs.surface_act("webauthn_status")

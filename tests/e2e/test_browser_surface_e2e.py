@@ -130,6 +130,9 @@ def test_surface_is_the_browser_the_agent_drives(site, surface, tmp_path):
         " return {x: r.x + r.width / 2, y: r.y + r.height / 2}; })()"
     )
     assert surface_input({"kind": "click", "x": box["x"], "y": box["y"]})["success"]
+    focus_deadline = time.time() + 3
+    while time.time() < focus_deadline and _js("document.activeElement && document.activeElement.id") != "email":
+        time.sleep(0.1)
     assert _js("document.activeElement && document.activeElement.id") == "email"
     assert surface_input({"kind": "text", "text": "e2e@example.com"})["success"]
     assert _js("document.getElementById('email').value") == "e2e@example.com"
