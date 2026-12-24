@@ -331,6 +331,9 @@ def cron_create(args):
         script=getattr(args, "script", None),
         workdir=getattr(args, "workdir", None),
         no_agent=getattr(args, "no_agent", False) or None,
+        max_runtime_seconds=getattr(args, "max_runtime_seconds", None),
+        max_retries=getattr(args, "max_retries", None),
+        dead_letter=getattr(args, "dead_letter", False),
     )
     if not result.get("success"):
         print(color(f"Failed to create job: {result.get('error', 'unknown error')}", Colors.RED))
@@ -467,6 +470,29 @@ def cron_command(args):
         return _job_action("resume", args.job_id, "Resumed")
 
     if subcmd == "run":
+        if getattr(args, "dry_run", False):
+            from cron.jobs import AmbiguousJobReference, resolve_job_ref
+
+            try:
+                job = resolve_job_ref(args.job_id)
+            except AmbiguousJobReference as exc:
+                print(color(str(exc), Colors.RED))
+                return 1
+            if not job:
+                print(color(f"Job not found: {args.job_id}", Colors.RED))
+                return 1
+            print(f"Dry run — job {job['id']} ({job.get('name', '')})")
+            print(f"  Schedule: {job.get('schedule_display', '')}")
+            print(f"  Prompt:   {(job.get('prompt') or '')[:400] or '(none)'}")
+            if job.get("script"):
+                print(f"  Script:   {job['script']}")
+            if job.get("workdir"):
+                print(f"  Workdir:  {job['workdir']}")
+            print(f"  Skills:   {', '.join(job.get('skills') or []) or '(none)'}")
+            print(f"  Budget:   {job.get('max_runtime_seconds') or 'unlimited'}s / "
+                  f"retries {job.get('max_retries') or 'unlimited'}"
+                  f"{' / dead-letter' if job.get('dead_letter') else ''}")
+            return 0
         return _job_action("run", args.job_id, "Triggered")
 
     if subcmd in {"remove", "rm", "delete"}:

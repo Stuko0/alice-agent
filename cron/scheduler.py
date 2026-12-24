@@ -39,6 +39,7 @@ from typing import List, Optional
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from alice_constants import get_alice_home
+_get_alice_home = get_alice_home  # legacy alias used by tests
 from alice_cli._subprocess_compat import windows_hide_flags
 from alice_cli.config import load_config, _expand_env_vars
 from alice_time import now as _alice_now
@@ -2342,7 +2343,6 @@ def run_job(job: dict) -> tuple[bool, str, str, Optional[str]]:
             # already prefers persisted config over stale shell/env overrides when
             # no explicit provider is requested. Passing the env var here short-
             # circuits that precedence and can resurrect old providers (for
-            # example DeepSeek) for cron jobs that do not pin provider/model.
             runtime_kwargs = {
                 "requested": job.get("provider"),
             }

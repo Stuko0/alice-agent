@@ -865,6 +865,9 @@ def create_job(
     workdir: Optional[str] = None,
     no_agent: bool = False,
     attach_to_session: Optional[bool] = None,
+    max_runtime_seconds: Optional[int] = None,
+    max_retries: Optional[int] = None,
+    dead_letter: bool = False,
 ) -> Dict[str, Any]:
     """
     Create a new cron job.
@@ -942,6 +945,17 @@ def create_job(
     normalized_no_agent = bool(no_agent)
     normalized_attach = attach_to_session if isinstance(attach_to_session, bool) else None
 
+    def _nonneg_int(value, cap: int) -> Optional[int]:
+        if value is None:
+            return None
+        try:
+            return max(0, min(int(value), cap))
+        except (ValueError, TypeError):
+            return None
+
+    normalized_max_runtime = _nonneg_int(max_runtime_seconds, 21600)
+    normalized_max_retries = _nonneg_int(max_retries, 20)
+
     # no_agent jobs are meaningless without a script — the script IS the job.
     # Surface this as a clear ValueError at create time so bad configs never
     # reach the scheduler.
@@ -986,6 +1000,10 @@ def create_job(
         "script": normalized_script,
         "no_agent": normalized_no_agent,
         "context_from": context_from,
+        "max_runtime_seconds": normalized_max_runtime,
+        "max_retries": normalized_max_retries,
+        "dead_letter": bool(dead_letter),
+        "consecutive_failures": 0,
         "schedule": parsed_schedule,
         "schedule_display": parsed_schedule.get("display", schedule),
         "repeat": {

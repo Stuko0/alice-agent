@@ -587,6 +587,9 @@ def cronjob(
     workdir: Optional[str] = None,
     no_agent: Optional[bool] = None,
     attach_to_session: Optional[bool] = None,
+    max_runtime_seconds: Optional[int] = None,
+    max_retries: Optional[int] = None,
+    dead_letter: Optional[bool] = None,
     task_id: str = None,
 ) -> str:
     """Unified cron job management tool."""
@@ -654,6 +657,9 @@ def cronjob(
                 workdir=_normalize_optional_job_value(workdir),
                 no_agent=_no_agent,
                 attach_to_session=attach_to_session,
+                max_runtime_seconds=max_runtime_seconds,
+                max_retries=max_retries,
+                dead_letter=bool(dead_letter),
             )
             _notify_provider_jobs_changed_safe()
             _create_message = f"Cron job '{job['name']}' created."

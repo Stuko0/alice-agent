@@ -70,6 +70,23 @@ def build_cron_parser(subparsers, *, cmd_cron: Callable) -> None:
         "--workdir",
         help="Absolute path for the job to run from. Injects AGENTS.md / CLAUDE.md / .cursorrules from that directory and uses it as the cwd for terminal/file/code_exec tools. Omit to preserve old behaviour (no project context files).",
     )
+    cron_create.add_argument(
+        "--max-runtime-seconds",
+        type=int,
+        default=None,
+        help="Hard execution budget in seconds for this job (0 = unlimited).",
+    )
+    cron_create.add_argument(
+        "--max-retries",
+        type=int,
+        default=None,
+        help="Max consecutive failures before auto-pausing this job (0 = unlimited).",
+    )
+    cron_create.add_argument(
+        "--dead-letter",
+        action="store_true",
+        help="Pause and record a dead-letter reason after max-retries is exhausted.",
+    )
 
     # cron edit
     cron_edit = cron_subparsers.add_parser(
@@ -146,6 +163,11 @@ def build_cron_parser(subparsers, *, cmd_cron: Callable) -> None:
         "run", help="Run a job on the next scheduler tick"
     )
     cron_run.add_argument("job_id", help="Job ID to trigger")
+    cron_run.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show the resolved job (prompt, script, schedule, workdir, budgets) without executing it",
+    )
     add_accept_hooks_flag(cron_run)
 
     cron_remove = cron_subparsers.add_parser(
