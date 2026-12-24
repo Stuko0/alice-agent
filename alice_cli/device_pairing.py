@@ -296,13 +296,9 @@ def _pid_alive(pid: int) -> bool:
     if pid <= 0:
         return True
     try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
+        import psutil
+        return bool(psutil.pid_exists(pid))
+    except Exception:
         return True
 
 

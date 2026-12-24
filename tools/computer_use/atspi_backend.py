@@ -74,7 +74,7 @@ def atspi_available() -> bool:
     try:
         import glob
 
-        uid = os.getuid()
+        uid = os.getuid() if hasattr(os, "getuid") else -1
         if not glob.glob(f"/run/user/{uid}/at-spi/bus*"):
             return False
         import dbus_next  # noqa: F401

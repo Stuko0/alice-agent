@@ -1152,7 +1152,7 @@ def build_environment_hints() -> str:
         try:
             import pwd as _pwd
 
-            _login_shell = _pwd.getpwuid(os.getuid()).pw_shell or ""
+            _login_shell = _pwd.getpwuid(os.getuid()).pw_shell or "" if hasattr(os, "getuid") else ""
         except Exception:
             _login_shell = ""
         if _login_shell:

@@ -90,7 +90,7 @@ def _compositor_env() -> Dict[str, str]:
     import os
 
     env = dict(os.environ)
-    uid = os.getuid()
+    uid = os.getuid() if hasattr(os, "getuid") else -1
     runtime = env.get("XDG_RUNTIME_DIR") or f"/run/user/{uid}"
     env.setdefault("XDG_RUNTIME_DIR", runtime)
 
@@ -149,7 +149,7 @@ def _is_wayland_session() -> bool:
         return True
     if os.environ.get("XDG_SESSION_TYPE", "").strip().lower() == "wayland":
         return True
-    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+    runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid() if hasattr(os, 'getuid') else -1}"
     try:
         return any(
             p.name.removeprefix("wayland-").isdigit()
