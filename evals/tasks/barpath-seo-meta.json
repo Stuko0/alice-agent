@@ -1,0 +1,10 @@
+{
+  "id": "barpath-seo-meta",
+  "prompt": "Trabajas en la web publica de Bar Path (Astro) en este directorio. En src/layouts/Base.astro anade metadatos sociales y datos estructurados: og:image apuntando a /og.png (mas og:image:width 1200 y og:image:height 630), twitter:card con valor summary_large_image, twitter:title, twitter:description y twitter:image, y un script JSON-LD application/ld+json con un objeto SoftwareApplication (name Bar Path, applicationCategory SportsApplication, operatingSystem Android/Web, description) que incluya un array offers con un Offer por cada plan de c.pricing.plans (name, price sin simbolos, priceCurrency BOB, description con la nota del plan) y un provider Organization con addressLocality Cochabamba y addressCountry BO. No toques otras paginas.",
+  "setup": {"fixture": "barpath-landing"},
+  "checks": [
+    {"type": "command", "command": "grep -q 'og:image' src/layouts/Base.astro && grep -q 'twitter:card' src/layouts/Base.astro && grep -q 'summary_large_image' src/layouts/Base.astro"},
+    {"type": "command", "command": "grep -q 'application/ld+json' src/layouts/Base.astro && grep -q 'SoftwareApplication' src/layouts/Base.astro && grep -q 'priceCurrency' src/layouts/Base.astro && grep -q 'Cochabamba' src/layouts/Base.astro"}
+  ],
+  "timeout_s": 600
+}

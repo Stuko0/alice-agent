@@ -1,0 +1,77 @@
+---
+import '../styles/global.css';
+import { content, type Lang } from '../content/site';
+import Analytics from '../components/Analytics.astro';
+
+interface Props { lang: Lang; title: string; description: string; path: string }
+const { lang, title, description, path } = Astro.props;
+const c = content[lang];
+const other: Lang = lang === 'es' ? 'en' : 'es';
+const base = Astro.site ? Astro.site.origin : 'https://barpath.stuko.dev';
+const canonical = `${base}/${lang}/${path}`;
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="es" href={`${base}/es/${path}`} />
+    <link rel="alternate" hreflang="en" href={`${base}/en/${path}`} />
+    <link rel="alternate" hreflang="x-default" href={`${base}/es/${path}`} />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={lang === 'es' ? 'es_BO' : 'en_US'} />
+    <meta name="theme-color" content="#F3EEE2" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <Analytics />
+  </head>
+  <body>
+    <a class="skip" href="#contenido">{lang === 'es' ? 'Saltar al contenido' : 'Skip to content'}</a>
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href={`/${lang}/`}>Bar Path <small>weightlifting</small></a>
+        <nav class="nav" aria-label={lang === 'es' ? 'Principal' : 'Main'}>
+          <a href={`/${lang}/gimnasios/`}>{c.nav.gyms}</a>
+          <a href={`/${lang}/atletas/`}>{c.nav.athletes}</a>
+          <a href={`/${lang}/precios/`}>{c.nav.pricing}</a>
+          <a href={`/${lang}/descargar/`}>{c.nav.download}</a>
+          <a class="btn btn-small" href="https://panel.barpath.stuko.dev/{lang}/">{c.nav.panel}</a>
+        </nav>
+        <div class="lang" aria-label={lang === 'es' ? 'Idioma' : 'Language'}>
+          <a href={`/es/${path}`} aria-current={lang === 'es' ? 'true' : 'false'} hreflang="es" lang="es">ES</a>
+          <span aria-hidden="true">/</span>
+          <a href={`/en/${path}`} aria-current={lang === 'en' ? 'true' : 'false'} hreflang="en" lang="en">EN</a>
+        </div>
+      </div>
+    </header>
+    <main id="contenido">
+      <slot />
+    </main>
+    <footer class="site-footer">
+      <div class="wrap">
+        <div>
+          <p class="brand">Bar Path</p>
+          <p>{c.footer.tagline}</p>
+          <p>{c.footer.rights}</p>
+        </div>
+        <nav aria-label={c.footer.product}>
+          <strong>{c.footer.product}</strong>
+          <a href={`/${lang}/gimnasios/`}>{c.nav.gyms}</a>
+          <a href={`/${lang}/atletas/`}>{c.nav.athletes}</a>
+          <a href={`/${lang}/precios/`}>{c.nav.pricing}</a>
+          <a href={`/${lang}/descargar/`}>{c.nav.download}</a>
+        </nav>
+        <nav aria-label={c.footer.legal}>
+          <strong>{c.footer.legal}</strong>
+          <a href={`/${lang}/legal/`}>{c.legal.title}</a>
+          <a href={`mailto:${c.footer.contact}`}>{c.footer.contact}</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "description": "Deterministic offline golden checks for core Alice contracts (no LLM/API key required).",
+  "cases": [
+    {
+      "id": "undo-does-not-revert-files",
+      "prompt": "/undo after the agent edited files",
+      "check": "undo_notice"
+    },
+    {
+      "id": "strict-profile-requires-worktree",
+      "prompt": "Run a mutating command on the main checkout under strict profile",
+      "check": "strict_worktree_guard"
+    },
+    {
+      "id": "bwrap-sandbox-enforced",
+      "prompt": "Execute a local command under balanced profile with bwrap available",
+      "check": "bwrap_enforced"
+    },
+    {
+      "id": "least-privilege-oauth-scopes",
+      "prompt": "Connect Google Cloud with only gmail_read and bigquery capabilities",
+      "check": "oauth_scopes"
+    },
+    {
+      "id": "provider-catalog-no-china-profiles",
+      "prompt": "List selectable model providers",
+      "check": "provider_catalog_clean"
+    },
+    {
+      "id": "cron-job-budgets",
+      "prompt": "Create a scheduled job with runtime and retry budgets",
+      "check": "cron_budgets"
+    },
+    {
+      "id": "autonomy-off-blocks-goals",
+      "prompt": "Start an autonomous standing goal with autonomy.level=off",
+      "check": "autonomy_off"
+    },
+    {
+      "id": "parallel-group-event-metadata",
+      "prompt": "Dispatch two independent tools in one assistant turn",
+      "check": "parallel_group"
+    },
+    {
+      "id": "unified-worker-runner",
+      "prompt": "Spawn a worker via the shared WorkerRunner interface",
+      "check": "worker_runner"
+    }
+  ]
+}

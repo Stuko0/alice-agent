@@ -1,0 +1,43 @@
+{
+  "_comment": "Eval baseline (RSI A0.5). Refresh with scripts/eval_agent.py --write-baseline.",
+  "meta": {
+    "captured_at": "2026-12-20T09:03:45Z",
+    "commit": null,
+    "machine": null
+  },
+  "tasks": {
+    "fix-failing-test": {
+      "success": true,
+      "tokens": 17546,
+      "ms": 27719
+    },
+    "summarize-and-save": {
+      "success": true,
+      "tokens": 16962,
+      "ms": 19800
+    },
+    "write-and-verify": {
+      "success": true,
+      "tokens": 16905,
+      "ms": 21789
+    },
+    "barpath-seo-meta": {
+      "success": true,
+      "success_rate": 1.0,
+      "tokens": 42823,
+      "ms": 128197
+    },
+    "barpath-showcase": {
+      "success": true,
+      "success_rate": 1.0,
+      "tokens": 47000,
+      "ms": 183211
+    },
+    "barpath-license-form": {
+      "success": true,
+      "success_rate": 1.0,
+      "tokens": 104120,
+      "ms": 427501
+    }
+  }
+}

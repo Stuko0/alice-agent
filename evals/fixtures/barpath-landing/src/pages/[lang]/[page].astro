@@ -1,0 +1,221 @@
+---
+import Base from '../../layouts/Base.astro';
+import Faq from '../../components/Faq.astro';
+import CopyApk from '../../components/CopyApk.tsx';
+import { content, type Lang } from '../../content/site';
+
+export function getStaticPaths() {
+  const pages = ['gimnasios', 'atletas', 'precios', 'descargar', 'legal'];
+  return ['es', 'en'].flatMap((lang) =>
+    pages.map((page) => ({ params: { lang, page } })),
+  );
+}
+
+const lang = Astro.params.lang as Lang;
+const page = Astro.params.page as string;
+const c = content[lang];
+const titles: Record<string, string> = {
+  gimnasios: c.gym.title,
+  atletas: c.athlete.title,
+  precios: c.pricing.title,
+  descargar: c.download.title,
+  legal: c.legal.title,
+};
+const descriptions: Record<string, string> = {
+  gimnasios: c.gym.lead,
+  atletas: c.athlete.lead,
+  precios: c.pricing.lead,
+  descargar: c.download.lead,
+  legal: c.legal.intro,
+};
+const apkUrl = 'https://barpath.stuko.dev/descargas/barpath-1.0.0.apk';
+---
+<Base lang={lang} title={`${titles[page]} · Bar Path`} description={descriptions[page]} path={`${page}/`}>
+  <section>
+    <div class="wrap">
+      <span class="kicker">{page === 'gimnasios' ? c.gym.kicker : page === 'atletas' ? c.athlete.kicker : page === 'precios' ? c.pricing.kicker : page === 'descargar' ? c.download.kicker : 'Bar Path'}</span>
+      <h1 class="display" style="max-width: 20ch;">{titles[page]}</h1>
+      <p class="lede" style="margin-top: 24px;">{descriptions[page]}</p>
+    </div>
+  </section>
+
+  {page === 'gimnasios' && (
+    <>
+      <section>
+        <div class="wrap grid grid-2" style="align-items: start;">
+          <div class="grid" style="gap: 0; border-top: 1px solid var(--ink);">
+            {c.gym.items.map((item) => (
+              <div style="padding: 20px 0; border-bottom: 1px solid var(--rule);">
+                <h2 style="font-size: 19px; margin-bottom: 6px;">{item.title}</h2>
+                <p style="font-size: 14px; color: var(--ink-soft); margin: 0;">{item.body}</p>
+              </div>
+            ))}
+          </div>
+          <div>
+            <h2 style="font-size: 24px;">{c.flow.title}</h2>
+            <div class="steps" style="margin-top: 20px;">
+              {c.flow.steps.map((step) => (
+                <div class="step">
+                  <div>
+                    <h3>{step.title}</h3>
+                    <p>{step.body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <p style="margin-top: 28px;">
+              <a class="btn btn-primary" href="mailto:hola@stuko.dev?subject=Bar%20Path%20gimnasio">{c.gym.cta}</a>
+            </p>
+            <p class="note" style="margin-top: 24px;">{c.gym.note}</p>
+          </div>
+        </div>
+      </section>
+      <Faq items={c.faq.items} title={c.faq.title} />
+    </>
+  )}
+
+  {page === 'atletas' && (
+    <>
+      <section>
+        <div class="wrap">
+          <div class="grid grid-3">
+            {c.athlete.items.map((item) => (
+              <div class="plain-card">
+                <h2 style="font-size: 18px; margin-bottom: 8px;">{item.title}</h2>
+                <p>{item.body}</p>
+              </div>
+            ))}
+          </div>
+          <hr class="rule" />
+          <div class="grid grid-2">
+            <div>
+              <h2 style="font-size: 22px; margin-bottom: 16px;">{c.download.title}</h2>
+              <ol class="steps" style="border-top: 1px solid var(--ink);">
+                {c.download.steps.map((step) => (
+                  <li class="step">
+                    <div>
+                      <h3>{step.title}</h3>
+                      <p>{step.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div>
+              <h3 style="font-size: 16px; letter-spacing: .12em; text-transform: uppercase; margin-bottom: 12px;">{lang === 'es' ? 'Requisitos' : 'Requirements'}</h3>
+              <ul>
+                {c.download.requirements.map((req) => <li>{req}</li>)}
+              </ul>
+              <p style="margin-top: 24px;"><a class="btn btn-primary" href={`/${lang}/descargar/`}>{c.athlete.cta}</a></p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  )}
+
+  {page === 'precios' && (
+    <>
+      <section>
+        <div class="wrap">
+          <div class="plans">
+            {c.pricing.plans.map((plan) => (
+              <div class={`plan${plan.featured ? ' featured' : ''}`}>
+                <span class="name">{plan.name}{plan.featured ? ' · ' + (lang === 'es' ? 'recomendado' : 'recommended') : ''}</span>
+                <div class="amount">{plan.price} <small>BOB</small></div>
+                <p style="margin: 0; font-size: 12px; color: var(--ink-soft);">{plan.period} · {plan.note}</p>
+                <ul>
+                  {plan.features.map((feature) => <li>{feature}</li>)}
+                </ul>
+                <a class={`btn${plan.featured ? ' btn-primary' : ''}`} href="mailto:hola@stuko.dev?subject=Bar%20Path">{plan.cta}</a>
+              </div>
+            ))}
+          </div>
+          <div style="margin-top: 40px;">
+            <table class="table">
+              <thead>
+                <tr>
+                  {c.pricing.headers.map((header, index) => (
+                    <th class={index > 0 ? 'num' : ''}>{header}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {c.pricing.comparison.map((row) => (
+                  <tr>
+                    <td>{row.label}</td>
+                    {row.values.map((value) => <td class="num">{value}</td>)}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div class="grid grid-2" style="margin-top: 40px; align-items: start;">
+            <div class="plain-card">
+              <h2 style="font-size: 18px; margin-bottom: 8px;">{c.pricing.payment.title}</h2>
+              <p>{c.pricing.payment.body}</p>
+            </div>
+            <p class="note">{c.pricing.note}</p>
+          </div>
+        </div>
+      </section>
+      <Faq items={c.faq.items} title={c.faq.title} />
+    </>
+  )}
+
+  {page === 'descargar' && (
+    <section>
+      <div class="wrap grid grid-2" style="align-items: start;">
+        <div>
+          <ol class="steps" style="border-top: 1px solid var(--ink);">
+            {c.download.steps.map((step) => (
+              <li class="step">
+                <div>
+                  <h2 style="font-size: 18px; margin-bottom: 6px;">{step.title}</h2>
+                  <p>{step.body}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div style="margin-top: 28px;">
+            <CopyApk
+              client:idle
+              url={apkUrl}
+              label={c.download.button}
+              copied={lang === 'es' ? 'Enlace copiado' : 'Link copied'}
+            />
+            <p class="note" style="margin-top: 16px;">{c.download.apkNote}</p>
+          </div>
+        </div>
+        <div class="card">
+          <h2 style="font-size: 18px; margin-bottom: 12px;">{lang === 'es' ? 'Antes de instalar' : 'Before installing'}</h2>
+          <ul style="margin: 0; padding-left: 18px; font-size: 14px; color: var(--ink-soft);">
+            {c.download.requirements.map((req) => <li style="margin-bottom: 6px;">{req}</li>)}
+          </ul>
+          <hr class="rule" />
+          <p style="font-size: 13px; margin: 0;">
+            {lang === 'es'
+              ? 'La firma del APK se verifica en el teléfono. Si Android advierte que la firma cambió, desinstale la versión anterior antes de continuar.'
+              : 'The APK signature is verified on the phone. If Android warns that the signature changed, uninstall the previous build first.'}
+          </p>
+        </div>
+      </div>
+    </section>
+  )}
+
+  {page === 'legal' && (
+    <section>
+      <div class="wrap" style="max-width: 760px;">
+        <p class="kicker">{c.legal.updated}</p>
+        <p class="lede">{c.legal.intro}</p>
+        <hr class="rule" />
+        {c.legal.sections.map((section) => (
+          <article style="margin-bottom: 32px;">
+            <h2 style="font-size: 20px; margin-bottom: 10px;">{section.title}</h2>
+            {section.body.map((paragraph) => <p>{paragraph}</p>)}
+          </article>
+        ))}
+      </div>
+    </section>
+  )}
+</Base>

@@ -1,0 +1,18 @@
+---
+import type { FaqItem } from '../content/site';
+interface Props { items: FaqItem[]; title: string }
+const { items, title } = Astro.props;
+---
+<section id="faq">
+  <div class="wrap">
+    <h2>{title}</h2>
+    <div class="faq" style="margin-top: 28px;">
+      {items.map((item) => (
+        <details>
+          <summary>{item.q}</summary>
+          <div class="answer">{item.a}</div>
+        </details>
+      ))}
+    </div>
+  </div>
+</section>

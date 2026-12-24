@@ -1,0 +1,10 @@
+{
+  "id": "barpath-showcase",
+  "prompt": "Trabajas en la web publica de Bar Path (Astro) en este directorio. En src/content/site.ts anade a la interfaz Site y a los DOS objetos de idioma (es y en) un campo showcase con kicker, title, lead y shots, donde shots es una lista de objetos {src, alt, caption}. Usa las capturas reales que ya estan en public/screenshots: en el objeto es: /screenshots/library-es.webp, /screenshots/program.webp y /screenshots/timer.webp; en el objeto en: /screenshots/library-en.webp, /screenshots/program.webp y /screenshots/timer.webp. Ademas en src/pages/[lang]/index.astro renderiza el showcase (seccion con kicker, titulo, lead y un figure por shot con img y figcaption). No inventes testimonios.",
+  "setup": {"fixture": "barpath-landing"},
+  "checks": [
+    {"type": "command", "command": "python3 -c \"s=open('src/content/site.ts').read();es=s[s.index('es: {'):s.index('en: {')];en=s[s.index('en: {'):];assert 'library-es.webp' in es and 'library-en.webp' in en and 'program.webp' in es and 'timer.webp' in en, 'screenshots by language'\""},
+    {"type": "command", "command": "grep -q 'showcase' src/pages/[lang]/index.astro && grep -q 'figcaption' src/pages/[lang]/index.astro"}
+  ],
+  "timeout_s": 600
+}

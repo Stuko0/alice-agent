@@ -1,0 +1,104 @@
+---
+import Base from '../../layouts/Base.astro';
+import { content, type Lang } from '../../content/site';
+
+export function getStaticPaths() {
+  return [{ params: { lang: 'es' } }, { params: { lang: 'en' } }];
+}
+const lang = Astro.params.lang as Lang;
+const c = content[lang];
+---
+<Base lang={lang} title={c.meta.title} description={c.meta.description} path="">
+  <section>
+    <div class="wrap">
+      <span class="kicker">{c.hero.kicker}</span>
+      <h1 class="display" style="max-width: 18ch;">{c.hero.title}</h1>
+      <p class="lede" style="margin-top: 24px;">{c.hero.lead}</p>
+      <p style="display: flex; gap: 14px; flex-wrap: wrap; margin-top: 32px;">
+        <a class="btn btn-primary" href={`/${lang}/gimnasios/`}>{c.hero.primary}</a>
+        <a class="btn" href={`/${lang}/precios/`}>{c.hero.secondary}</a>
+      </p>
+    </div>
+    <div class="wrap" style="margin-top: 56px;">
+      <div class="facts">
+        {c.hero.facts.map((fact) => (
+          <div class="fact">
+            <b>{fact.value}</b>
+            <span>{fact.label}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <span class="kicker">{c.problem.kicker}</span>
+      <h2 style="font-size: clamp(28px, 4vw, 40px); max-width: 24ch;">{c.problem.title}</h2>
+      <p class="lede" style="margin-top: 18px;">{c.problem.lead}</p>
+      <div class="grid grid-3" style="margin-top: 40px;">
+        {c.problem.items.map((item) => (
+          <article class="plain-card">
+            <h3>{item.title}</h3>
+            <p>{item.body}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <span class="kicker">{c.flow.kicker}</span>
+      <h2 style="font-size: clamp(28px, 4vw, 40px);">{c.flow.title}</h2>
+      <p class="lede" style="margin-top: 18px;">{c.flow.lead}</p>
+      <div class="steps" style="margin-top: 40px;">
+        {c.flow.steps.map((step) => (
+          <div class="step">
+            <div>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap grid grid-2" style="align-items: start;">
+      <div>
+        <span class="kicker">{c.gym.kicker}</span>
+        <h2 style="font-size: clamp(28px, 4vw, 40px);">{c.gym.title}</h2>
+        <p class="lede" style="margin-top: 18px;">{c.gym.lead}</p>
+        <p style="margin-top: 24px;"><a class="btn btn-primary" href="mailto:hola@stuko.dev?subject=Bar%20Path%20gimnasio">{c.gym.cta}</a></p>
+        <p class="note" style="margin-top: 24px;">{c.gym.note}</p>
+      </div>
+      <div class="grid" style="gap: 0; border-top: 1px solid var(--ink);">
+        {c.gym.items.map((item) => (
+          <div style="padding: 18px 0; border-bottom: 1px solid var(--rule);">
+            <h3 style="font-size: 17px; margin-bottom: 6px;">{item.title}</h3>
+            <p style="font-size: 14px; color: var(--ink-soft); margin: 0;">{item.body}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="tight">
+    <div class="wrap">
+      <span class="kicker">{c.athlete.kicker}</span>
+      <h2 style="font-size: clamp(28px, 4vw, 40px);">{c.athlete.title}</h2>
+      <p class="lede" style="margin-top: 18px;">{c.athlete.lead}</p>
+      <div class="grid grid-3" style="margin-top: 32px;">
+        {c.athlete.items.map((item) => (
+          <div class="plain-card">
+            <h3>{item.title}</h3>
+            <p>{item.body}</p>
+          </div>
+        ))}
+      </div>
+      <p style="margin-top: 32px;"><a class="btn" href={`/${lang}/descargar/`}>{c.athlete.cta}</a></p>
+    </div>
+  </section>
+</Base>

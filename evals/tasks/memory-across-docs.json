@@ -1,0 +1,15 @@
+{
+  "id": "summarize-and-save",
+  "prompt": "Read notes.md, then write summary.md with a single line starting with 'Summary:' that mentions the count of TODO items found.",
+  "setup": {
+    "files": {
+      "notes.md": "- TODO: one\n- note\n- TODO: two\n"
+    }
+  },
+  "checks": [
+    {"type": "file_exists", "path": "summary.md"},
+    {"type": "file_contains", "path": "summary.md", "text": "Summary:"},
+    {"type": "file_contains", "path": "summary.md", "text": "2"}
+  ],
+  "timeout_s": 300
+}

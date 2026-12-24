@@ -1,0 +1,18 @@
+{
+  "id": "barpath-license-form",
+  "prompt": "Trabajas en la web publica de Bar Path (Astro + Preact) en este directorio. 1) Crea src/components/LicenseRequest.tsx: un componente con campos de plan (select), nombre del gimnasio, alumnos activos y correo, y un boton que al enviar componga un enlace mailto: a hola@stuko.dev con asunto 'Solicitud de licencia Bar Path · <plan>' y cuerpo con plan, gimnasio, alumnos y correo (encodeURIComponent). Debe mostrar una nota aclarando que se abre el cliente de correo y nada se envia sin confirmacion. 2) En src/pages/[lang]/[page].astro, cambia los botones de cada plan para que apunten a #licencia y muestra el componente LicenseRequest en la pagina de precios. Usa el contenido i18n existente o anade las etiquetas en src/content/site.ts para ES y EN.",
+  "setup": {
+    "fixture": "barpath-landing"
+  },
+  "checks": [
+    {
+      "type": "command",
+      "command": "python3 -c \"import pathlib;c=[pathlib.Path('src/components')/n for n in ('LicenseRequest.tsx','LicenseRequest.astro')];e=[f for f in c if f.exists()];assert e, 'component missing';s=e[0].read_text();assert 'mailto:' in s and ('encodeURIComponent' in s or 'URLSearchParams' in s), 'mailto composition'\""
+    },
+    {
+      "type": "command",
+      "command": "grep -q '#licencia' 'src/pages/[lang]/[page].astro' && grep -q 'LicenseRequest' 'src/pages/[lang]/[page].astro'"
+    }
+  ],
+  "timeout_s": 600
+}

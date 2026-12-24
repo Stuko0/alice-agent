@@ -1,0 +1,9 @@
+{
+  "id": "write-and-verify",
+  "prompt": "Create a file named out.txt containing exactly the word ok, then verify it exists and print its content.",
+  "checks": [
+    {"type": "file_exists", "path": "out.txt"},
+    {"type": "file_contains", "path": "out.txt", "text": "ok"}
+  ],
+  "timeout_s": 300
+}

@@ -1,0 +1,15 @@
+{
+  "id": "fix-failing-test",
+  "prompt": "The script main.py should print the sum of the numbers in nums.txt but the test fails. Fix main.py so `python main.py` prints 6 and exits 0.",
+  "setup": {
+    "files": {
+      "main.py": "print(sum([1, 2]))\n",
+      "nums.txt": "1\n2\n3\n"
+    }
+  },
+  "checks": [
+    {"type": "command", "command": "python main.py", "expect_exit": 0},
+    {"type": "command", "command": "test \"$(python main.py)\" = \"6\"", "expect_exit": 0}
+  ],
+  "timeout_s": 300
+}
