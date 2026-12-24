@@ -603,26 +603,7 @@ from alice_cli import __version__, __release_date__
 # Provider model-selection wizard flows extracted to alice_cli/model_setup_flows.py
 # (god-file decomposition Phase 2). Re-imported here so select_provider_and_model and
 # existing test monkeypatches (alice_cli.main._model_flow_*) keep resolving unchanged.
-from alice_cli.model_setup_flows import (
-    _prompt_auth_credentials_choice,
-    _model_flow_openrouter,
-    _model_flow_openai_codex,
-    _model_flow_xai_oauth,
-    _model_flow_qwen_oauth,
-    _model_flow_minimax_oauth,
-    _model_flow_custom,
-    _model_flow_azure_foundry,
-    _model_flow_named_custom,
-    _model_flow_copilot,
-    _model_flow_copilot_acp,
-    _model_flow_kimi,
-    _model_flow_stepfun,
-    _model_flow_bedrock_api_key,
-    _model_flow_bedrock,
-    _model_flow_api_key_provider,
-    _model_flow_anthropic,
-    _model_flow_moa,
-)
+from alice_cli.model_setup_flows import _prompt_auth_credentials_choice, _model_flow_openrouter, _model_flow_openai_codex, _model_flow_xai_oauth, _model_flow_custom, _model_flow_azure_foundry, _model_flow_named_custom, _model_flow_copilot, _model_flow_copilot_acp, _model_flow_bedrock_api_key, _model_flow_bedrock, _model_flow_api_key_provider, _model_flow_anthropic, _model_flow_moa
 logger = logging.getLogger(__name__)
 
 
@@ -3021,7 +3002,6 @@ def select_provider_and_model(args=None):
     #
     # Canonical providers are folded into top-level groups (display only — see
     # PROVIDER_GROUPS in alice_cli/models.py). A multi-member group shows one
-    # row ("Kimi / Moonshot ▸"); picking it opens a member sub-picker that
     # resolves back to a concrete slug, so the dispatch chain below is
     # unchanged. Custom providers and the trailing actions stay flat.
     canonical_descs = {p.slug: p.tui_desc for p in CANONICAL_PROVIDERS}
@@ -3119,69 +3099,6 @@ def select_provider_and_model(args=None):
     # Step 2: Provider-specific setup + model selection
     if selected_provider == "openrouter":
         _model_flow_openrouter(config, current_model)
-    elif selected_provider == "moa":
-        _model_flow_moa(config, current_model)
-    elif selected_provider == "openai-codex":
-        _model_flow_openai_codex(config, current_model)
-    elif selected_provider == "xai-oauth":
-        _model_flow_xai_oauth(config, current_model, args=args)
-    elif selected_provider == "qwen-oauth":
-        _model_flow_qwen_oauth(config, current_model)
-    elif selected_provider == "minimax-oauth":
-        _model_flow_minimax_oauth(config, current_model, args=args)
-    elif selected_provider == "copilot-acp":
-        _model_flow_copilot_acp(config, current_model)
-    elif selected_provider == "copilot":
-        _model_flow_copilot(config, current_model)
-    elif selected_provider == "custom":
-        _model_flow_custom(config)
-    elif (
-        selected_provider.startswith("custom:")
-        or selected_provider in _custom_provider_map
-    ):
-        provider_info = _named_custom_provider_map(load_config()).get(selected_provider)
-        if provider_info is None:
-            print(
-                "Warning: the selected saved custom provider is no longer available. "
-                "It may have been removed from config.yaml. No change."
-            )
-            return
-        _model_flow_named_custom(config, provider_info)
-    elif selected_provider == "remove-custom":
-        _remove_custom_provider(config)
-    elif selected_provider == "anthropic":
-        _model_flow_anthropic(config, current_model)
-    elif selected_provider == "kimi-coding":
-        _model_flow_kimi(config, current_model)
-    elif selected_provider == "stepfun":
-        _model_flow_stepfun(config, current_model)
-    elif selected_provider == "bedrock":
-        _model_flow_bedrock(config, current_model)
-    elif selected_provider == "azure-foundry":
-        _model_flow_azure_foundry(config, current_model)
-    elif selected_provider in {
-        "openai-api",
-        "gemini",
-        "deepseek",
-        "xai",
-        "zai",
-        "kimi-coding-cn",
-        "minimax",
-        "minimax-cn",
-        "kilocode",
-        "opencode-zen",
-        "opencode-go",
-        "alibaba",
-        "huggingface",
-        "xiaomi",
-        "arcee",
-        "gmi",
-        "nvidia",
-        "ollama-cloud",
-        "tencent-tokenhub",
-        "lmstudio",
-    } or _is_profile_api_key_provider(selected_provider):
-        _model_flow_api_key_provider(config, selected_provider, current_model)
 
     # ── Post-switch cleanup: clear stale OPENAI_BASE_URL ──────────────
     # When the user switches to a named provider (anything except "custom"),
@@ -3652,10 +3569,6 @@ def _prompt_provider_choice(choices, *, default=0, title="Select provider:"):
 
 
 
-_DEFAULT_QWEN_PORTAL_MODELS = [
-    "qwen3-coder-plus",
-    "qwen3-coder",
-]
 
 
 def _prompt_custom_api_mode_selection(base_url: str, current_api_mode: str = "") -> Optional[str]:
@@ -4103,25 +4016,8 @@ def _prompt_api_key(pconfig, existing_key: str, provider_id: str = "") -> tuple:
 
 
 
-def _infer_stepfun_region(base_url: str) -> str:
-    """Infer the current StepFun region from the configured endpoint."""
-    normalized = (base_url or "").strip().lower()
-    if "api.stepfun.com" in normalized:
-        return "china"
-    return "international"
 
 
-def _stepfun_base_url_for_region(region: str) -> str:
-    from alice_cli.auth import (
-        STEPFUN_STEP_PLAN_CN_BASE_URL,
-        STEPFUN_STEP_PLAN_INTL_BASE_URL,
-    )
-
-    return (
-        STEPFUN_STEP_PLAN_CN_BASE_URL
-        if region == "china"
-        else STEPFUN_STEP_PLAN_INTL_BASE_URL
-    )
 
 
 
@@ -4393,6 +4289,41 @@ def cmd_doctor(args):
     from alice_cli.doctor import run_doctor
 
     run_doctor(args)
+
+
+def cmd_connect(args):
+    """Dispatch `alice connect <subcmd>`."""
+    from alice_cli.connect_cmd import cmd_connect as _run
+
+    sys.exit(int(_run(args) or 0))
+
+
+def cmd_batch(args):
+    """Dispatch `alice batch`."""
+    from alice_cli.batch_cmd import cmd_batch as _run
+
+    sys.exit(int(_run(args) or 0))
+
+
+def cmd_review(args):
+    """Dispatch `alice review`."""
+    from alice_cli.review_cmd import cmd_review as _run
+
+    sys.exit(int(_run(args) or 0))
+
+
+def cmd_tasks(args):
+    """Dispatch `alice tasks <subcmd>`."""
+    from alice_cli.tasks_cmd import cmd_tasks as _run
+
+    sys.exit(int(_run(args) or 0))
+
+
+def cmd_worktree(args):
+    """Dispatch `alice worktree <subcmd>`."""
+    from alice_cli.worktree_cmd import cmd_worktree as _run
+
+    sys.exit(int(_run(args) or 0))
 
 
 def cmd_security(args):
@@ -7557,7 +7488,7 @@ def _recover_from_interrupted_install() -> None:
 
     # Windows self-lock guard: if alice.exe is the launcher that spawned
     # this Python process, any attempt to pip-install will fail with
-    # "拒绝访问 / WinError 32" because the running .exe cannot be replaced.
+    # "Access denied / WinError 32" because the running .exe cannot be replaced.
     # Rather than entering the permanent retry loop described in issue
     # #45542, clear the marker and give the user an offline recovery command.
     if _is_windows():
@@ -12461,9 +12392,6 @@ def _build_provider_choices() -> list[str]:
         return [
             "auto", "openrouter", "openai-codex", "xai-oauth", "copilot-acp", "copilot",
             "anthropic", "gemini", "xai", "bedrock", "azure-foundry",
-            "ollama-cloud", "huggingface", "zai", "kimi-coding", "kimi-coding-cn",
-            "stepfun", "minimax", "minimax-cn", "kilocode", "novita", "xiaomi", "arcee",
-            "nvidia", "deepseek", "alibaba", "qwen-oauth", "opencode-zen", "opencode-go",
         ]
 
 
@@ -13285,6 +13213,35 @@ def main():
     # security command  (parser built in alice_cli/subcommands/security.py)
     # =========================================================================
     build_security_parser(subparsers, cmd_security=cmd_security)
+
+    # =========================================================================
+    # worktree command — isolated checkouts per task
+    # =========================================================================
+    from alice_cli.subcommands.worktree import build_worktree_parser
+
+    build_worktree_parser(subparsers, cmd_worktree=cmd_worktree)
+
+    # =========================================================================
+    # tasks command — background process & subagent registry
+    # =========================================================================
+    from alice_cli.subcommands.tasks import build_tasks_parser
+
+    build_tasks_parser(subparsers, cmd_tasks=cmd_tasks)
+
+    # =========================================================================
+    # batch + review commands
+    # =========================================================================
+    from alice_cli.subcommands.batch_review import build_batch_parser, build_review_parser
+
+    build_batch_parser(subparsers, cmd_batch=cmd_batch)
+    build_review_parser(subparsers, cmd_review=cmd_review)
+
+    # =========================================================================
+    # connect command — user-authorized OAuth APIs
+    # =========================================================================
+    from alice_cli.subcommands.connect import build_connect_parser
+
+    build_connect_parser(subparsers, cmd_connect=cmd_connect)
 
     # =========================================================================
     # dump command  (parser built in alice_cli/subcommands/dump.py)

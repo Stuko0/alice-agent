@@ -258,25 +258,25 @@ def browser_act(
         if not selector:
             return _fail(f"{action} requires 'selector'")
         result = _run(task_id, action, [selector])
-        return _ok_or_fail(result, action)
+        return _ok_or_fail(result, action, task_id)
 
     if action == "select":
         if not selector or value is None:
             return _fail("select requires 'selector' and 'value'")
-        return _ok_or_fail(_run(task_id, "select", [selector, str(value)]), action)
+        return _ok_or_fail(_run(task_id, "select", [selector, str(value)]), action, task_id)
 
     if action == "drag":
         if not source or not destination:
             return _fail("drag requires 'source' and 'destination'")
-        return _ok_or_fail(_run(task_id, "drag", [source, destination]), action)
+        return _ok_or_fail(_run(task_id, "drag", [source, destination]), action, task_id)
 
     if action == "wait":
         if timeout_ms is not None:
-            return _ok_or_fail(_run(task_id, "wait", [str(int(timeout_ms))]), action)
+            return _ok_or_fail(_run(task_id, "wait", [str(int(timeout_ms))]), action, task_id)
         if selector:
-            return _ok_or_fail(_run(task_id, "wait", [selector]), action)
+            return _ok_or_fail(_run(task_id, "wait", [selector]), action, task_id)
         if value:
-            return _ok_or_fail(_run(task_id, "wait", ["--url", value]), action)
+            return _ok_or_fail(_run(task_id, "wait", ["--url", value]), action, task_id)
         return _fail("wait requires 'selector', 'timeout_ms' or 'value' (url pattern)")
 
     if action == "find":
@@ -287,17 +287,17 @@ def browser_act(
         args = [str(locator), str(value)]
         if text:
             args.append(str(text))
-        return _ok_or_fail(_run(task_id, "find", args), action)
+        return _ok_or_fail(_run(task_id, "find", args), action, task_id)
 
     if action == "upload":
         if not selector or not files:
             return _fail("upload requires 'selector' and 'files'")
-        return _ok_or_fail(_run(task_id, "upload", [selector, *map(str, files)]), action)
+        return _ok_or_fail(_run(task_id, "upload", [selector, *map(str, files)]), action, task_id)
 
     if action == "download":
         if not selector or not path:
             return _fail("download requires 'selector' and 'path'")
-        return _ok_or_fail(_run(task_id, "download", [selector, path], timeout=120), action)
+        return _ok_or_fail(_run(task_id, "download", [selector, path], timeout=120), action, task_id)
 
     if action == "pdf":
         if not path:
@@ -310,7 +310,9 @@ def browser_act(
     return _fail(f"unknown action: {action!r}")
 
 
-def _ok_or_fail(result: Dict[str, Any], action: str) -> str:
+def _ok_or_fail(
+    result: Dict[str, Any], action: str, task_id: Optional[str] = None
+) -> str:
     if not result.get("success"):
         return _fail(str(result.get("error") or f"{action} failed"))
     data = result.get("data")
@@ -321,6 +323,30 @@ def _ok_or_fail(result: Dict[str, Any], action: str) -> str:
         for key in ("url", "title", "snapshot", "refs", "element", "matches"):
             if data.get(key) is not None:
                 payload[key] = data[key]
+        from tools.browser_perception import (
+            get_page_state,
+            remember_page_state,
+            verification_result,
+        )
+
+        before = get_page_state(task_id)
+        if before is not None:
+            after = remember_page_state(task_id, data)
+            payload["verified"] = verification_result(
+                before.get("snapshot", ""), after.get("snapshot", ""),
+                before_url=before.get("url", ""), after_url=after.get("url", ""),
+                before_title=before.get("title", ""), after_title=after.get("title", ""),
+            )
+            if payload["verified"]["changed"] is False:
+                payload["reflection"] = (
+                    "The observed page state did not change. Re-snapshot, check "
+                    "for a dialog/login wall, and try a different element or "
+                    "strategy instead of repeating the same action."
+                )
+        elif isinstance(data, dict) and any(
+            data.get(key) is not None for key in ("url", "title", "snapshot")
+        ):
+            remember_page_state(task_id, data)
     return _json(payload)
 
 

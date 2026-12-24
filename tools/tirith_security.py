@@ -35,6 +35,7 @@ import time
 import urllib.request
 
 from alice_constants import get_alice_home
+_get_alice_home = get_alice_home  # legacy alias used by tests
 
 logger = logging.getLogger(__name__)
 

@@ -186,7 +186,7 @@ async def test_dispatch_group_preserves_text_and_attachment(
         "items": [
             {
                 "id": "p:0/spc-msg-mixed",
-                "content": {"type": "text", "text": "请分析这张图的重点"},
+                "content": {"type": "text", "text": "ｄＱＳｊＱＯＹｐｘ"},
             },
             {
                 "id": "p:1/spc-msg-mixed",
@@ -206,7 +206,7 @@ async def test_dispatch_group_preserves_text_and_attachment(
 
     assert len(captured) == 1
     ev = captured[0]
-    assert ev.text == "请分析这张图的重点"
+    assert ev.text == "ｄＱＳｊＱＯＹｐｘ"
     assert ev.message_type == MessageType.PHOTO
     assert ev.media_types == ["image/png"]
     assert len(ev.media_urls) == 1

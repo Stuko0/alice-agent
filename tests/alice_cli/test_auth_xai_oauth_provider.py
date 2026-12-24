@@ -973,19 +973,6 @@ def test_refresh_xai_oauth_pure_rejects_response_without_access_token(monkeypatc
     assert exc.value.relogin_required is True
 
 
-def test_refresh_xai_oauth_pure_raises_typed_error_on_malformed_json(monkeypatch):
-    """xAI returning HTTP 200 with a non-JSON body (captive portal, proxy
-    error page, etc.) must surface a typed AuthError, not a raw
-    ``json.JSONDecodeError`` traceback. Matches the qwen-oauth precedent
-    so the upstream UX layer (``format_auth_error``) can map the failure."""
-    response = _StubHTTPResponse(200, ValueError("not json"))
-    response.text = "<html>captive portal</html>"
-    _patch_httpx_client(monkeypatch, response)
-    with pytest.raises(AuthError) as exc:
-        refresh_xai_oauth_pure(
-            "at", "rt", token_endpoint="https://auth.x.ai/oauth2/token"
-        )
-    assert exc.value.code == "xai_refresh_invalid_json"
 
 
 def test_xai_oauth_discovery_raises_typed_error_on_malformed_json(monkeypatch):

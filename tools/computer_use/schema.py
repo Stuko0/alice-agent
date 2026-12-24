@@ -50,6 +50,14 @@ COMPUTER_USE_SCHEMA: Dict[str, Any] = {
                     "wait_for",
                     "assert_visible",
                     "scroll_into_view",
+                    "wait_until_stable",
+                    "launch_app",
+                    "list_windows",
+                    "wait_for_window",
+                    "close_window",
+                    "move_window",
+                    "resize_window",
+                    "ground",
                 ],
                 "description": (
                     "Which action to perform. `capture` is free (no side "
@@ -94,6 +102,51 @@ COMPUTER_USE_SCHEMA: Dict[str, Any] = {
                     "`app='screen'` to capture a specific display instead of "
                     "the active window. Multi-monitor capture returns one "
                     "image per call; pass the target output explicitly."
+                ),
+            },
+            "target": {
+                "type": "string",
+                "description": (
+                    "Natural-language description for action='ground' "
+                    "(e.g. 'the Save button'). Uses the configured vision "
+                    "grounding model to return pixel coordinates."
+                ),
+            },
+            "click": {
+                "type": "boolean",
+                "description": "With action='ground', click the resolved point too.",
+            },
+            "window": {
+                "type": "string",
+                "description": (
+                    "Window address from `list_windows` / `list_apps`, used by "
+                    "close_window, move_window and resize_window on Linux."
+                ),
+            },
+            "width": {"type": "integer", "description": "Width for resize_window or region capture."},
+            "height": {"type": "integer", "description": "Height for resize_window or region capture."},
+            "region": {
+                "type": "object",
+                "description": (
+                    "Optional region for `action='capture'` to zoom into: "
+                    "{x, y, width, height} in logical pixels. Returns the "
+                    "native-resolution crop instead of downscaling the whole "
+                    "screen — useful for reading small text in a large window."
+                ),
+                "properties": {
+                    "x": {"type": "integer"}, "y": {"type": "integer"},
+                    "width": {"type": "integer"}, "height": {"type": "integer"},
+                },
+            },
+            "all_apps": {
+                "type": "boolean",
+                "description": (
+                    "Optional. On Linux/AT-SPI, include every accessibility "
+                    "root app in a screen-wide snapshot instead of only apps "
+                    "with a visible window. Default false — daemons with "
+                    "stale subtrees can make a full-tree snapshot time out. "
+                    "Use only when the target app has no visible window but "
+                    "still exposes a widget tree."
                 ),
             },
             "max_elements": {

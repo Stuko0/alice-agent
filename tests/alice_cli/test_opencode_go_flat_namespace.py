@@ -43,24 +43,10 @@ _OPENCODE_GO_LIVE = [
 # ---------------------------------------------------------------------------
 
 
-def test_opencode_go_strips_deepseek_prefix():
-    assert normalize_model_for_provider(
-        "deepseek/deepseek-v4-flash", "opencode-go"
-    ) == "deepseek-v4-flash"
 
 
-def test_opencode_go_strips_minimax_prefix():
-    assert normalize_model_for_provider(
-        "minimax/minimax-m2.7", "opencode-go"
-    ) == "minimax-m2.7"
 
 
-def test_opencode_go_strips_moonshotai_prefix():
-    # Moonshot's aggregator vendor is `moonshotai/...` — a common copy-paste
-    # from OpenRouter slugs.  opencode-go serves it bare as `kimi-k2.6`.
-    assert normalize_model_for_provider(
-        "moonshotai/kimi-k2.6", "opencode-go"
-    ) == "kimi-k2.6"
 
 
 def test_opencode_go_bare_name_unchanged():
@@ -133,27 +119,7 @@ def _run_switch(raw_input: str, **extra):
         return switch_model(raw_input=raw_input, **defaults)
 
 
-def test_deepseek_v4_flash_stays_on_opencode_go():
-    """Regression: ``/model deepseek-v4-flash`` while on opencode-go must
-    NOT switch to native deepseek just because deepseek's static catalog
-    also contains that name."""
-    result = _run_switch("deepseek-v4-flash")
-    assert result.target_provider == "opencode-go", (
-        f"Expected to stay on opencode-go, got {result.target_provider}. "
-        f"detect_provider_for_model hijacked the bare name."
-    )
-    assert result.new_model == "deepseek-v4-flash"
 
 
-def test_deepseek_v4_pro_stays_on_opencode_go():
-    """Same bug class as the flash variant."""
-    result = _run_switch("deepseek-v4-pro")
-    assert result.target_provider == "opencode-go"
-    assert result.new_model == "deepseek-v4-pro"
 
 
-def test_kimi_k2_6_stays_on_opencode_go():
-    """Regression guard: this path was always working, keep it working."""
-    result = _run_switch("kimi-k2.6", current_model="deepseek-v4-pro")
-    assert result.target_provider == "opencode-go"
-    assert result.new_model == "kimi-k2.6"

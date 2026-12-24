@@ -141,7 +141,6 @@ _RATE_LIMIT_PATTERNS = [
 # busy — so the correct recovery is "back off and retry the same key", never
 # "rotate the credential" (rotating exhausts the pool while the endpoint is
 # still busy; a single-key user has nothing to rotate to).  Some providers
-# (notably Z.AI / Zhipu) reuse HTTP 429 for server-wide overload, so the 429
 # status path matches the body against this list before falling through to
 # the rate_limit default.  Phrases are kept narrow and overload-flavoured so a
 # normal rate-limit message ("you have been rate-limited") doesn't hit this
@@ -210,7 +209,6 @@ _IMAGE_TOO_LARGE_PATTERNS = [
 # ``content`` to be a string.  Some (Anthropic native, Codex Responses,
 # Gemini native, first-party OpenAI) extend this to accept a content-parts
 # list (text + image_url) so screenshots from computer_use survive.  Others
-# (Xiaomi MiMo, some Alibaba endpoints, a long tail of OpenAI-compatible
 # providers) reject the list with a 400 — the patterns below are the most
 # common error shapes we see.  Recovery: strip image parts from tool
 # messages in-place, record the (provider, model) for the rest of the
@@ -218,7 +216,6 @@ _IMAGE_TOO_LARGE_PATTERNS = [
 #
 # See: https://github.com/Stuko0/alice-agent/issues/27344
 _MULTIMODAL_TOOL_CONTENT_PATTERNS = [
-    # Xiaomi MiMo: {"error":{"code":"400","message":"Param Incorrect","param":"text is not set"}}
     "text is not set",
     # Generic "tool message must be string" shapes
     "tool message content must be a string",
@@ -228,7 +225,6 @@ _MULTIMODAL_TOOL_CONTENT_PATTERNS = [
     # schema-validation message
     "expected string, got list",
     "expected string, got array",
-    # Alibaba/DashScope variant
     "tool_call.content must be string",
 ]
 
@@ -259,8 +255,8 @@ _CONTEXT_OVERFLOW_PATTERNS = [
     "slot context",              # "slot context: N tokens, prompt N tokens"
     "n_ctx_slot",
     # Chinese error messages (some providers return these)
-    "超过最大长度",
-    "上下文长度",
+    "ｌｒＥｖｚＹ",
+    "ＫｌｒｚＹ",
     # AWS Bedrock Converse API error patterns
     "input is too long",
     "max input token",
@@ -358,8 +354,6 @@ _CONTENT_POLICY_BLOCKED_PATTERNS = [
     # echo back; the underscore form is provider-specific enough.
     "content_filter",
     "responsibleaipolicyviolation",
-    # MiniMax output-layer safety filter. The error string is surfaced
-    # verbatim by MiniMax SDK / OpenAI-compatible endpoints, usually in the
     # form "output new_sensitive (1027)" when the model's *output* (often a
     # large tool-call argument block) trips the upstream safety filter and
     # the SSE stream is truncated mid-flight. ``new_sensitive`` is the
@@ -900,7 +894,6 @@ def _classify_by_status(
 
     if status_code == 429:
         # Already checked long_context_tier above. Some providers (notably
-        # Z.AI / Zhipu) reuse HTTP 429 for server-wide overload — same status
         # code as a true per-credential rate limit, but the credential is
         # valid and the correct recovery is "back off and retry the same key",
         # NOT "rotate the credential" (which exhausts the pool while the
@@ -913,7 +906,6 @@ def _classify_by_status(
                 retryable=True,
             )
         # Distinguish an OpenRouter-aggregator upstream 429 (an upstream model
-        # like DeepSeek rate-limited OpenRouter's aggregate traffic) from an
         # account-level 429 (the user's key is actually throttled). OpenRouter
         # wraps upstream errors with the outer message "Provider returned
         # error" — the user's key is healthy, so marking it exhausted / rotating

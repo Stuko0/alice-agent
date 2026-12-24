@@ -54,44 +54,6 @@ def _invoke_scope_refusal():
     return httpx.HTTPStatusError("invalid scope", request=request, response=response)
 
 
-def test_minimax_login_does_not_launch_anthropic_flow():
-    """Click 'Login' on MiniMax → MUST NOT return claude.ai auth_url."""
-    fake_user_code_resp = {
-        "user_code": "ABCD-1234",
-        "verification_uri": "https://api.minimax.io/oauth/verify",
-        # `expired_in` < 1e12 so the heuristic treats it as seconds.
-        "expired_in": 600,
-        "interval": 2000,
-        "state": "stub-state",
-    }
-    with patch(
-        "alice_cli.auth._minimax_request_user_code",
-        return_value=fake_user_code_resp,
-    ), patch(
-        "alice_cli.auth._minimax_pkce_pair",
-        return_value=("verifier-stub", "challenge-stub", "stub-state"),
-    ), patch(
-        "alice_cli.web_server._minimax_poller",
-        return_value=None,
-    ):
-        resp = client.post(
-            "/api/providers/oauth/minimax-oauth/start",
-            headers=HEADERS,
-        )
-
-    assert resp.status_code == 200, resp.text
-    body = resp.json()
-
-    # The bug used to return Anthropic's auth_url — make sure the response
-    # references neither the auth_url field nor anything Claude-related.
-    assert "auth_url" not in body
-    assert "claude.ai" not in str(body).lower()
-
-    # And the response IS the device-code shape pointing at MiniMax.
-    assert body["flow"] == "device_code"
-    assert "minimax" in body["verification_url"].lower()
-    assert body["user_code"] == "ABCD-1234"
-    assert body["expires_in"] == 600
 
 
 def test_oauth_provider_status_uses_profile_query(tmp_path, monkeypatch):
@@ -121,38 +83,6 @@ def test_oauth_provider_status_uses_profile_query(tmp_path, monkeypatch):
     assert observed_homes == [profile_home]
 
 
-def test_oauth_start_stores_profile_for_background_completion(tmp_path, monkeypatch):
-    from alice_cli import web_server as ws
-
-    _make_profile_home(tmp_path, monkeypatch)
-    fake_user_code_resp = {
-        "user_code": "ABCD-1234",
-        "verification_uri": "https://api.minimax.io/oauth/verify",
-        "expired_in": 600,
-        "interval": 2000,
-        "state": "stub-state",
-    }
-    with patch(
-        "alice_cli.auth._minimax_request_user_code",
-        return_value=fake_user_code_resp,
-    ), patch(
-        "alice_cli.auth._minimax_pkce_pair",
-        return_value=("verifier-stub", "challenge-stub", "stub-state"),
-    ), patch(
-        "alice_cli.web_server._minimax_poller",
-        return_value=None,
-    ):
-        resp = client.post(
-            "/api/providers/oauth/minimax-oauth/start?profile=coder",
-            headers=HEADERS,
-        )
-
-    assert resp.status_code == 200, resp.text
-    session_id = resp.json()["session_id"]
-    try:
-        assert ws._oauth_sessions[session_id]["profile"] == "coder"
-    finally:
-        ws._oauth_sessions.pop(session_id, None)
 
 
 def test_codex_dashboard_worker_persists_runtime_provider(tmp_path, monkeypatch):
@@ -281,51 +211,6 @@ def test_codex_dashboard_worker_persists_inside_session_profile(tmp_path, monkey
         ws._oauth_sessions.pop(sid, None)
 
 
-def test_minimax_dashboard_poller_accepts_absolute_ms_expired_in():
-    """Dashboard MiniMax completion must accept unix-ms token expiry values."""
-    from alice_cli import web_server as ws
-
-    now = datetime.now(timezone.utc)
-    abs_ms = int((now.timestamp() + 1800) * 1000)
-    session_id = "minimax-absolute-ms-test"
-    ws._oauth_sessions[session_id] = {
-        "session_id": session_id,
-        "provider": "minimax-oauth",
-        "flow": "device_code",
-        "created_at": time.time(),
-        "status": "pending",
-        "error_message": None,
-        "portal_base_url": "https://api.minimax.io",
-        "client_id": "client-id",
-        "user_code": "ABCD-1234",
-        "code_verifier": "verifier",
-        "interval_ms": 2000,
-        "expired_in_raw": abs_ms,
-        "region": "global",
-    }
-    captured_state = {}
-
-    try:
-        with patch(
-            "alice_cli.auth._minimax_poll_token",
-            return_value={
-                "status": "success",
-                "access_token": "access",
-                "refresh_token": "refresh",
-                "expired_in": abs_ms,
-                "token_type": "Bearer",
-            },
-        ), patch(
-            "alice_cli.auth._minimax_save_auth_state",
-            side_effect=lambda state: captured_state.update(state),
-        ):
-            ws._minimax_poller(session_id)
-    finally:
-        ws._oauth_sessions.pop(session_id, None)
-
-    assert captured_state["access_token"] == "access"
-    assert 1790 <= captured_state["expires_in"] <= 1810
-    assert datetime.fromisoformat(captured_state["expires_at"]).year < 9999
 
 
 def test_anthropic_pkce_branch_still_works():
@@ -393,42 +278,8 @@ def test_copilot_acp_now_in_accounts():
     assert providers["copilot-acp"]["disconnectable"] is False
 
 
-def test_oauth_catalog_marks_external_providers_not_disconnectable():
-    """External CLI credentials are visible in Accounts but cannot be removed by Alice."""
-    resp = client.get("/api/providers/oauth", headers=HEADERS)
-    assert resp.status_code == 200, resp.text
-    providers = {p["id"]: p for p in resp.json()["providers"]}
-
-    # Qwen: external and not auto-removable, and we don't know a clear command,
-    # so it stays a manual hint with no runnable disconnect command.
-    assert providers["qwen-oauth"]["flow"] == "external"
-    assert providers["qwen-oauth"]["disconnectable"] is False
-    assert "provider's CLI" in providers["qwen-oauth"]["disconnect_hint"]
-    assert providers["qwen-oauth"]["disconnect_command"] is None
-
-    # Claude Code: still not API-disconnectable, but we hand the GUI a runnable
-    # command (clears the keychain entry / credentials file) so it can offer a
-    # one-click "run in terminal" disconnect.
-    assert providers["claude-code"]["flow"] == "external"
-    assert providers["claude-code"]["disconnectable"] is False
-    assert providers["claude-code"]["disconnect_hint"]
-    cmd = providers["claude-code"]["disconnect_command"]
-    assert cmd and ".claude/.credentials.json" in cmd
 
 
-def test_external_oauth_disconnect_rejected_before_auth_mutation(monkeypatch):
-    """DELETE must not pretend to remove credentials owned by another CLI."""
-    from alice_cli import auth as auth_mod
-
-    def fail_clear_provider_auth(provider_id=None):
-        raise AssertionError("external providers must not reach clear_provider_auth")
-
-    monkeypatch.setattr(auth_mod, "clear_provider_auth", fail_clear_provider_auth)
-
-    resp = client.delete("/api/providers/oauth/qwen-oauth", headers=HEADERS)
-    assert resp.status_code == 400, resp.text
-    assert "cannot be disconnected automatically" in resp.text
-    assert "provider's CLI" in resp.text
 
 
 def test_env_sourced_oauth_status_is_not_disconnectable(monkeypatch):

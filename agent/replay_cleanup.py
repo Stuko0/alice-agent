@@ -17,6 +17,8 @@ of the WebUI path silently skipping it.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from typing import Any, Dict, List
 
@@ -125,16 +127,99 @@ def strip_dangling_tool_call_tail(
     return agent_history[:-1]
 
 
-def sanitize_replay_history(
+def _turn_fingerprint(turn: List[Dict[str, Any]]) -> str:
+    """Stable hash of one turn's messages (roles, tool ids, content)."""
+    digest = hashlib.sha256()
+
+    for message in turn:
+        digest.update(str(message.get("role", "")).encode())
+        digest.update(b"\x00")
+        digest.update(str(message.get("tool_call_id") or "").encode())
+        digest.update(b"\x00")
+
+        content = message.get("content")
+        if not isinstance(content, str):
+            content = json.dumps(content, sort_keys=True, default=str, ensure_ascii=False)
+        digest.update(content.encode("utf-8", "ignore"))
+        digest.update(b"\x00")
+
+        for call in message.get("tool_calls") or []:
+            if isinstance(call, dict):
+                function = call.get("function") or {}
+                digest.update(str(call.get("id") or "").encode())
+                digest.update(str(function.get("name") or "").encode())
+                digest.update(str(function.get("arguments") or "").encode())
+        digest.update(b"\x01")
+
+    return digest.hexdigest()
+
+
+def collapse_replayed_turns(
     agent_history: List[Dict[str, Any]],
 ) -> List[Dict[str, Any]]:
-    """Apply both replay-tail strippers in the canonical order.
+    """Drop later copies of an identical agentic turn.
 
-    Convenience entry point for resume code paths: removes interrupted
-    assistant→tool blocks anywhere in the history, then removes a dangling
-    unanswered ``assistant(tool_calls)`` tail.  Returns the same list object
-    when there is nothing to strip.
+    A resume/replay bug used to re-append the same turn to the transcript every
+    few seconds (one real session stored the same tool call 73 times, 383 user
+    messages for 8 distinct ones). The model then re-reads the same request over
+    and over and repeats its actions.
+
+    Only *exact* duplicates that contain tool traffic are collapsed, keeping the
+    first occurrence: a repeated plain chat turn ("hola" twice) is legitimate and
+    stays. Returns the same list object when nothing was dropped.
     """
     if not agent_history:
         return agent_history
-    return strip_dangling_tool_call_tail(strip_interrupted_tool_tails(agent_history))
+
+    turns: List[List[Dict[str, Any]]] = []
+    current: List[Dict[str, Any]] = []
+
+    for message in agent_history:
+        if message.get("role") == "user" and current:
+            turns.append(current)
+            current = []
+        current.append(message)
+    if current:
+        turns.append(current)
+
+    seen: set[str] = set()
+    kept: List[Dict[str, Any]] = []
+    dropped = 0
+
+    for turn in turns:
+        has_tool_traffic = any(
+            message.get("role") == "tool" or message.get("tool_calls") for message in turn
+        )
+        fingerprint = _turn_fingerprint(turn) if has_tool_traffic else None
+
+        if fingerprint is not None and fingerprint in seen:
+            dropped += len(turn)
+            continue
+        if fingerprint is not None:
+            seen.add(fingerprint)
+        kept.extend(turn)
+
+    if dropped:
+        logger.warning(
+            "replay cleanup: dropped %d duplicated turn messages from the resumed history",
+            dropped,
+        )
+        return kept
+
+    return agent_history
+
+
+def sanitize_replay_history(
+    agent_history: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    """Apply the replay sanitizers in the canonical order.
+
+    Convenience entry point for resume code paths: removes interrupted
+    assistant→tool blocks anywhere in the history, then removes a dangling
+    unanswered ``assistant(tool_calls)`` tail, then collapses identical replayed
+    turns.  Returns the same list object when there is nothing to strip.
+    """
+    if not agent_history:
+        return agent_history
+    cleaned = strip_dangling_tool_call_tail(strip_interrupted_tool_tails(agent_history))
+    return collapse_replayed_turns(cleaned)

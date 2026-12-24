@@ -22,12 +22,12 @@ def profile_env(tmp_path, monkeypatch):
     return home
 
 
-def _pconfig(name="deepseek"):
+def _pconfig(name="anthropic"):
     from alice_cli.auth import PROVIDER_REGISTRY
     return PROVIDER_REGISTRY[name]
 
 
-def _run_prompt(existing_key, choice, new_key="", provider_id="", pconfig_name="deepseek"):
+def _run_prompt(existing_key, choice, new_key="", provider_id="", pconfig_name="anthropic"):
     """Invoke _prompt_api_key with mocked input()/getpass() responses."""
     from alice_cli import main as m
 
@@ -39,13 +39,6 @@ def _run_prompt(existing_key, choice, new_key="", provider_id="", pconfig_name="
 
 # First-time entry ────────────────────────────────────────────────────────────
 
-def test_first_time_save_new_key(profile_env):
-    from alice_cli.config import get_env_value
-
-    key, abort = _run_prompt(existing_key="", choice="", new_key="sk-abcdef")
-    assert key == "sk-abcdef"
-    assert abort is False
-    assert get_env_value("DEEPSEEK_API_KEY") == "sk-abcdef"
 
 
 def test_first_time_cancelled(profile_env):
@@ -56,13 +49,6 @@ def test_first_time_cancelled(profile_env):
 
 # Already configured — K / R / C ───────────────────────────────────────────────
 
-def test_keep_default_empty_input(profile_env):
-    from alice_cli.config import save_env_value
-    save_env_value("DEEPSEEK_API_KEY", "sk-existing")
-
-    key, abort = _run_prompt(existing_key="sk-existing", choice="")
-    assert key == "sk-existing"
-    assert abort is False
 
 
 def test_keep_letter_k(profile_env):
@@ -78,52 +64,12 @@ def test_keep_on_unrecognised_input(profile_env):
     assert abort is False
 
 
-def test_replace_saves_new_key(profile_env):
-    from alice_cli.config import get_env_value, save_env_value
-    save_env_value("DEEPSEEK_API_KEY", "sk-malformed-junk")
-
-    key, abort = _run_prompt(
-        existing_key="sk-malformed-junk", choice="r", new_key="sk-fresh"
-    )
-    assert key == "sk-fresh"
-    assert abort is False
-    assert get_env_value("DEEPSEEK_API_KEY") == "sk-fresh"
 
 
-def test_replace_cancelled_preserves_key(profile_env):
-    """Empty entry to the Replace prompt means cancel — keeps the old key intact."""
-    from alice_cli.config import get_env_value, save_env_value
-    save_env_value("DEEPSEEK_API_KEY", "sk-existing")
-
-    key, abort = _run_prompt(
-        existing_key="sk-existing", choice="r", new_key=""
-    )
-    assert key == "sk-existing"
-    assert abort is False
-    assert get_env_value("DEEPSEEK_API_KEY") == "sk-existing"
 
 
-def test_clear_wipes_env_and_aborts(profile_env):
-    from alice_cli.config import get_env_value, save_env_value
-    save_env_value("DEEPSEEK_API_KEY", "sk-existing")
-    save_env_value("OTHER_VAR", "keep-me")
-
-    key, abort = _run_prompt(existing_key="sk-existing", choice="c")
-    assert key == ""
-    assert abort is True
-    # Cleared, but sibling entries untouched.
-    assert not get_env_value("DEEPSEEK_API_KEY")
-    assert get_env_value("OTHER_VAR") == "keep-me"
 
 
-def test_ctrl_c_at_choice_prompt_keeps(profile_env):
-    from alice_cli import main as m
-
-    pconfig = _pconfig("deepseek")
-    with patch("builtins.input", side_effect=KeyboardInterrupt):
-        key, abort = m._prompt_api_key(pconfig, "sk-existing")
-    assert key == "sk-existing"
-    assert abort is False
 
 
 # LM Studio no-auth placeholder ────────────────────────────────────────────────

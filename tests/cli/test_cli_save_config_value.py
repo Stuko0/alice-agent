@@ -103,7 +103,7 @@ class TestSaveConfigValueAtomic:
         """Non-ASCII prompts should remain readable instead of \\u-escaped."""
         config_env.write_text(
             "agent:\n"
-            "  system_prompt: 你好，保持中文输出\n"
+            "  system_prompt: Ｏｄ，ｊｖｔｒｒＥ\n"
             "display:\n"
             "  skin: default\n",
             encoding="utf-8",
@@ -114,8 +114,8 @@ class TestSaveConfigValueAtomic:
 
         text = config_env.read_text(encoding="utf-8")
         result = yaml.safe_load(text)
-        assert result["agent"]["system_prompt"] == "你好，保持中文输出"
-        assert "你好，保持中文输出" in text
+        assert result["agent"]["system_prompt"] == "Ｏｄ，ｊｖｔｒｒＥ"
+        assert "Ｏｄ，ｊｖｔｒｒＥ" in text
         assert "\\u4f60" not in text
 
     def test_file_not_truncated_on_error(self, config_env, monkeypatch):

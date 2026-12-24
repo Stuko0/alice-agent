@@ -91,7 +91,7 @@ def _(home, kb):
         # Emoji, CJK, RTL, zero-width joiner
         cases = [
             ("📋 buy groceries 🍎", "shopping"),
-            ("设计认证模式", "implement"),
+            ("ＹｖＹｂｚｚ", "implement"),
             ("אימות משתמש חדש", "auth-rtl"),  # Hebrew RTL
             ("مهمة تصحيح الأخطاء", "bug-arabic"),
             ("👨‍👩‍👧‍👦 family emoji ZWJ sequences 🏳️‍🌈", "emoji-stress"),
@@ -110,18 +110,18 @@ def _(home, kb):
         tid = kb.create_task(conn, title="with meta", assignee="w")
         kb.claim_task(conn, tid)
         meta = {
-            "作者": "张三",
+            "Ｋｎ": "Ｑｊ",
             "summary_fr": "résumé avec des caractères accentués",
             "emoji": "🎉🔥💯",
-            "mixed_list": ["normal", "日本語", "🇺🇸"],
+            "mixed_list": ["normal", "ｈＷＷ", "🇺🇸"],
         }
         kb.complete_task(
             conn, tid,
-            summary="完成了 📝 résumé",
+            summary="ＫＯＥ 📝 résumé",
             metadata=meta,
         )
         run = kb.latest_run(conn, tid)
-        assert run.summary == "完成了 📝 résumé", f"summary round-trip failed"
+        assert run.summary == "ＫＯＥ 📝 résumé", f"summary round-trip failed"
         assert run.metadata == meta, (
             f"metadata round-trip failed: {run.metadata} != {meta}"
         )
@@ -770,7 +770,7 @@ def _(home, kb):
             "normal-dev",
             "dev.with.dots",
             "backend@v2",
-            "日本語-dev",
+            "ｈＷＷ-dev",
             "🤖-bot",
             "x" * 200,  # very long
             "",  # empty string
@@ -1006,13 +1006,13 @@ def _(home, kb):
 
     # Unicode + emoji
     r = client.post("/api/plugins/kanban/tasks", json={
-        "title": "📋 deploy 🚀 to 生产",
-        "body": "日本語 body",
+        "title": "📋 deploy 🚀 to ｆｌ",
+        "body": "ｈＷＷ body",
         "assignee": "deploy-bot",
     })
     assert r.status_code == 200
     tid = r.json()["task"]["id"]
-    assert r.json()["task"]["title"] == "📋 deploy 🚀 to 生产"
+    assert r.json()["task"]["title"] == "📋 deploy 🚀 to ｆｌ"
 
     # Invalid JSON schema — unknown field, pydantic should either ignore or 422
     r = client.post("/api/plugins/kanban/tasks", json={

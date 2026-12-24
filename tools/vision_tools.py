@@ -699,7 +699,6 @@ def _supports_media_in_tool_results(provider: str, model: str) -> bool:
         return False
 
     # Check the provider's registered profile for the supports_vision flag.
-    # This covers vision-capable providers like xiaomi, minimax, etc. that
     # aren't in the hardcoded list above.
     try:
         from providers import get_provider_profile
@@ -832,7 +831,10 @@ async def _vision_analyze_native(
         contract so the agent loop displays errors normally).
     """
     if not isinstance(image_url, str) or not image_url.strip():
-        return tool_error("image_url is required", success=False)
+        return tool_error(
+            "image_url is required (pass the image URL, a local file path, "
+            "or use the `path` alias)", success=False
+        )
 
     temp_image_path: Optional[Path] = None
     should_cleanup = False
@@ -1323,18 +1325,25 @@ VISION_ANALYZE_SCHEMA = {
                 "type": "string",
                 "description": "Image URL (http/https), local file path, or data: URL to load."
             },
+            "path": {
+                "type": "string",
+                "description": "Alias for image_url — a local file path (e.g. a screenshot from grim)."
+            },
             "question": {
                 "type": "string",
                 "description": "Your specific question or request about the image. Optional context the model uses on the next turn after seeing the image."
             }
         },
-        "required": ["image_url", "question"]
+        "anyOf": [{"required": ["image_url"]}, {"required": ["path"]}],
+        "required": ["question"]
     }
 }
 
 
 async def _handle_vision_analyze(args: Dict[str, Any], **kw: Any) -> str:
-    image_url = args.get("image_url", "")
+    # `path` is an alias: the model naturally passes a screenshot path here
+    # after `grim`, and the old error ("image_url is required") gave no hint.
+    image_url = str(args.get("image_url") or args.get("path") or "").strip()
     question = args.get("question", "")
 
     # The fan-out cap lives inside the encode/resize step (offloaded to the

@@ -1219,44 +1219,6 @@ def test_load_pool_preserves_env_seeded_entry_when_env_is_missing(tmp_path, monk
     assert persisted[0]["source"] == "env:OPENROUTER_API_KEY"
 
 
-def test_load_pool_missing_env_does_not_overwrite_other_process_seed(tmp_path, monkeypatch):
-    # The exact cross-process oscillation described in #9331: a process without
-    # MINIMAX_API_KEY must leave the on-disk entry intact for processes that
-    # do have it.
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path / "alice"))
-    monkeypatch.delenv("MINIMAX_API_KEY", raising=False)
-    _write_auth_store(
-        tmp_path,
-        {
-            "version": 1,
-            "credential_pool": {
-                "minimax": [
-                    {
-                        "id": "minimax-env",
-                        "label": "MINIMAX_API_KEY",
-                        "auth_type": "api_key",
-                        "priority": 0,
-                        "source": "env:MINIMAX_API_KEY",
-                        "access_token": "seeded-by-other-process",
-                        "base_url": "https://api.minimaxi.chat/v1",
-                    }
-                ]
-            },
-        },
-    )
-
-    from agent.credential_pool import load_pool
-
-    pool = load_pool("minimax")
-
-    assert pool.has_credentials()
-    assert len(pool.entries()) == 1
-    assert pool.entries()[0].source == "env:MINIMAX_API_KEY"
-
-    auth_payload = json.loads((tmp_path / "alice" / "auth.json").read_text())
-    persisted = auth_payload["credential_pool"]["minimax"]
-    assert len(persisted) == 1
-    assert persisted[0]["source"] == "env:MINIMAX_API_KEY"
 
 
 def test_load_pool_removes_stale_file_backed_singleton_entry(tmp_path, monkeypatch):
@@ -1969,31 +1931,6 @@ def test_release_lease_decrements_counter(tmp_path, monkeypatch):
     assert pool._active_leases.get("cred-1", 0) == 0
 
 
-def test_load_pool_does_not_seed_claude_code_when_anthropic_not_configured(tmp_path, monkeypatch):
-    """Claude Code credentials must not be auto-seeded when the user never selected anthropic."""
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path / "alice"))
-    _write_auth_store(tmp_path, {"version": 1, "credential_pool": {}})
-
-    # Claude Code credentials exist on disk
-    monkeypatch.setattr(
-        "agent.anthropic_adapter.read_claude_code_credentials",
-        lambda: {"accessToken": "sk-ant...oken", "refreshToken": "rt", "expiresAt": 9999999999999},
-    )
-    monkeypatch.setattr(
-        "agent.anthropic_adapter.read_alice_oauth_credentials",
-        lambda: None,
-    )
-    # User configured kimi-coding, NOT anthropic
-    monkeypatch.setattr(
-        "alice_cli.auth.is_provider_explicitly_configured",
-        lambda pid: pid == "kimi-coding",
-    )
-
-    from agent.credential_pool import load_pool
-    pool = load_pool("anthropic")
-
-    # Should NOT have seeded the claude_code entry
-    assert pool.entries() == []
 
 
 def test_load_pool_seeds_copilot_via_gh_auth_token(tmp_path, monkeypatch):
@@ -2034,52 +1971,8 @@ def test_load_pool_does_not_seed_copilot_when_no_token(tmp_path, monkeypatch):
     assert pool.entries() == []
 
 
-def test_load_pool_seeds_qwen_oauth_via_cli_tokens(tmp_path, monkeypatch):
-    """Qwen OAuth credentials from ~/.qwen/oauth_creds.json should be seeded into the pool."""
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path / "alice"))
-    _write_auth_store(tmp_path, {"version": 1, "credential_pool": {}})
-
-    monkeypatch.setattr(
-        "alice_cli.auth.resolve_qwen_runtime_credentials",
-        lambda **kw: {
-            "provider": "qwen-oauth",
-            "base_url": "https://portal.qwen.ai/v1",
-            "api_key": "qwen_fake_token_xyz",
-            "source": "qwen-cli",
-            "expires_at_ms": 1900000000000,
-            "auth_file": str(tmp_path / ".qwen" / "oauth_creds.json"),
-        },
-    )
-
-    from agent.credential_pool import load_pool
-    pool = load_pool("qwen-oauth")
-
-    assert pool.has_credentials()
-    entries = pool.entries()
-    assert len(entries) == 1
-    assert entries[0].source == "qwen-cli"
-    assert entries[0].access_token == "qwen_fake_token_xyz"
 
 
-def test_load_pool_does_not_seed_qwen_oauth_when_no_token(tmp_path, monkeypatch):
-    """Qwen OAuth pool should be empty when no CLI credentials exist."""
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path / "alice"))
-    _write_auth_store(tmp_path, {"version": 1, "credential_pool": {}})
-
-    from alice_cli.auth import AuthError
-
-    monkeypatch.setattr(
-        "alice_cli.auth.resolve_qwen_runtime_credentials",
-        lambda **kw: (_ for _ in ()).throw(
-            AuthError("Qwen CLI credentials not found.", provider="qwen-oauth", code="qwen_auth_missing")
-        ),
-    )
-
-    from agent.credential_pool import load_pool
-    pool = load_pool("qwen-oauth")
-
-    assert not pool.has_credentials()
-    assert pool.entries() == []
 
 
 class TestLeastUsedStrategy:

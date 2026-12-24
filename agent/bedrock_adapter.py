@@ -415,8 +415,6 @@ def bedrock_model_ids_or_none() -> Optional[List[str]]:
 # If a model fails with a tool-related ValidationException, add it here.
 
 _NON_TOOL_CALLING_PATTERNS = [
-    "deepseek.r1",          # DeepSeek R1 — reasoning only, no tool support
-    "deepseek-r1",          # Alternate ID format
     "stability.",           # Image generation models
     "cohere.embed",         # Embedding models
     "amazon.titan-embed",   # Embedding models
@@ -968,7 +966,6 @@ def build_converse_kwargs(
         converse_tools = convert_tools_to_converse(tools)
         if converse_tools:
             # Some Bedrock models don't support tool/function calling (e.g.
-            # DeepSeek R1, reasoning-only models).  Sending toolConfig to
             # these models causes a ValidationException → retry loop → failure.
             # Strip tools for known non-tool-calling models and warn the user.
             # Ref: PR #7920 feedback from @ptlally, pattern from PR #4346.
@@ -1318,8 +1315,6 @@ BEDROCK_CONTEXT_LENGTHS: Dict[str, int] = {
     "meta.llama3-3-70b-instruct":    128_000,
     # Mistral
     "mistral.mistral-large":         128_000,
-    # DeepSeek
-    "deepseek.v3":                   128_000,
 }
 
 # Default for unknown Bedrock models

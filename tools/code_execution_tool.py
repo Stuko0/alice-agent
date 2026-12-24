@@ -207,9 +207,16 @@ def _scrub_child_env(source_env, is_passthrough=None, is_windows=None):
 
 
 def check_sandbox_requirements() -> bool:
-    """Code execution sandbox requires a POSIX OS for Unix domain sockets."""
+    """Code execution requires POSIX sockets AND write capability."""
     if not SANDBOX_AVAILABLE:
         return False
+    try:
+        from alice_cli.execution_policy import resolve_execution_policy
+
+        if not resolve_execution_policy().capabilities_ok({"write"}):
+            return False
+    except Exception:
+        pass
     return True
 
 

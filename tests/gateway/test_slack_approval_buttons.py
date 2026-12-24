@@ -461,10 +461,10 @@ class TestSlackThreadContext:
                     "bot_id": "B123",
                     "subtype": "bot_message",
                     "username": "cron",
-                    "text": "メール要約: 本日の新着3件",
+                    "text": "メールｘＹ: ＷｈのＧＥ3Ｍ",
                 },
                 # User reply that triggered the fetch
-                {"ts": "1000.1", "user": "U1", "text": "詳細を教えて"},
+                {"ts": "1000.1", "user": "U1", "text": "ｆＱをｘえて"},
             ]
         })
         adapter._user_name_cache = {"U1": "Alice"}
@@ -477,7 +477,7 @@ class TestSlackThreadContext:
         )
 
         assert "[thread parent]" in context
-        assert "メール要約: 本日の新着3件" in context
+        assert "メールｘＹ: ＷｈのＧＥ3Ｍ" in context
 
     @pytest.mark.asyncio
     async def test_fetch_thread_context_excludes_self_bot_replies(self):

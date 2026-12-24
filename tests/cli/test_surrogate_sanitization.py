@@ -20,7 +20,7 @@ class TestSanitizeSurrogates:
     """Test the _sanitize_surrogates() helper."""
 
     def test_normal_text_unchanged(self):
-        text = "Hello, this is normal text with unicode: café ñ 日本語 🎉"
+        text = "Hello, this is normal text with unicode: café ñ ｈＷＷ 🎉"
         assert _sanitize_surrogates(text) == text
 
     def test_empty_string(self):

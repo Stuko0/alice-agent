@@ -129,97 +129,8 @@ def test_auth_add_anthropic_oauth_persists_pool_entry(tmp_path, monkeypatch):
     assert entry["expires_at_ms"] == 1711234567000
 
 
-def test_auth_add_qwen_oauth_sets_active_provider(tmp_path, monkeypatch):
-    """alice auth add qwen-oauth must set active_provider in auth.json.
-
-    Tokens are managed by the Qwen CLI credential file via
-    resolve_qwen_runtime_credentials(). The auth.json entry must record
-    active_provider — without storing tokens that would become stale.
-    """
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path / "alice"))
-    _write_auth_store(tmp_path, {"version": 1, "providers": {}})
-    _fake_creds = {
-        "provider": "qwen-oauth",
-        "base_url": "https://portal.qwen.ai/v1",
-        "api_key": "qwen-test-token",
-        "source": "qwen-cli",
-        "expires_at_ms": None,
-        "auth_file": "/home/user/.qwen/oauth_creds.json",
-    }
-    monkeypatch.setattr(
-        "alice_cli.auth.resolve_qwen_runtime_credentials",
-        lambda **kw: _fake_creds,
-    )
-    # Prevent _seed_from_singletons from calling the real Qwen CLI file path
-    monkeypatch.setattr(
-        "agent.credential_pool._seed_from_singletons",
-        lambda provider, entries: (False, set()),
-    )
-
-    from alice_cli.auth_commands import auth_add_command
-
-    class _Args:
-        provider = "qwen-oauth"
-        auth_type = "oauth"
-        api_key = None
-        label = None
-
-    auth_add_command(_Args())
-
-    payload = json.loads((tmp_path / "alice" / "auth.json").read_text())
-    assert payload["active_provider"] == "qwen-oauth"
-    state = payload["providers"]["qwen-oauth"]
-    # Only base_url stored — no api_key (that lives in the Qwen CLI file).
-    assert state.get("base_url") == "https://portal.qwen.ai/v1"
-    assert "api_key" not in state
-    # pool entry from pool.add_entry() still present for alice auth list
-    entries = payload["credential_pool"]["qwen-oauth"]
-    entry = next(item for item in entries if item["source"] == "manual:qwen_cli")
-    assert entry["access_token"] == "qwen-test-token"
 
 
-def test_auth_add_minimax_oauth_starts_login_and_persists_pool_entry(tmp_path, monkeypatch):
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path / "alice"))
-    _write_auth_store(tmp_path, {"version": 1, "providers": {}})
-    token = _jwt_with_email("minimax@example.com")
-    monkeypatch.setattr(
-        "alice_cli.auth._minimax_oauth_login",
-        lambda **kwargs: {
-            "provider": "minimax-oauth",
-            "region": "global",
-            "portal_base_url": "https://api.minimax.io",
-            "inference_base_url": "https://api.minimax.io/anthropic",
-            "client_id": "client-id",
-            "scope": "group_id profile model.completion",
-            "token_type": "Bearer",
-            "access_token": token,
-            "refresh_token": "refresh-token",
-            "resource_url": None,
-            "obtained_at": "2026-05-11T10:00:00+00:00",
-            "expires_at": "2026-05-14T10:00:00+00:00",
-            "expires_in": 259200,
-        },
-    )
-
-    from alice_cli.auth_commands import auth_add_command
-
-    class _Args:
-        provider = "minimax-oauth"
-        auth_type = "oauth"
-        api_key = None
-        label = None
-        no_browser = True
-        timeout = None
-
-    auth_add_command(_Args())
-
-    payload = json.loads((tmp_path / "alice" / "auth.json").read_text())
-    entries = payload["credential_pool"]["minimax-oauth"]
-    entry = next(item for item in entries if item["source"] == "manual:minimax_oauth")
-    assert entry["label"] == "minimax@example.com"
-    assert entry["access_token"] == token
-    assert entry["refresh_token"] == "refresh-token"
-    assert entry["base_url"] == "https://api.minimax.io/anthropic"
 
 
 def test_auth_add_codex_oauth_persists_pool_entry(tmp_path, monkeypatch):
@@ -1377,46 +1288,6 @@ def test_auth_remove_env_seeded_suppresses_shell_exported_var(tmp_path, monkeypa
     assert not pool.has_credentials(), "pool must stay empty — env:XAI_API_KEY suppressed"
 
 
-def test_auth_remove_env_seeded_dotenv_only_no_shell_hint(tmp_path, monkeypatch, capsys):
-    """When the env var lives only in ~/.alice/.env (not the shell), the
-    shell-hint should NOT be printed — avoid scaring the user about a
-    non-existent shell export.
-    """
-    alice_home = tmp_path / "alice"
-    alice_home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("ALICE_HOME", str(alice_home))
-
-    # Key ONLY in .env, shell must not have it
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-    (alice_home / ".env").write_text("DEEPSEEK_API_KEY=sk-ds-only\n")
-    # Mimic load_env() populating os.environ
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-ds-only")
-
-    _write_auth_store(
-        tmp_path,
-        {
-            "version": 1,
-            "credential_pool": {
-                "deepseek": [{
-                    "id": "env-1",
-                    "label": "DEEPSEEK_API_KEY",
-                    "auth_type": "api_key",
-                    "priority": 0,
-                    "source": "env:DEEPSEEK_API_KEY",
-                    "access_token": "sk-ds-only",
-                }]
-            },
-        },
-    )
-
-    from types import SimpleNamespace
-    from alice_cli.auth_commands import auth_remove_command
-    auth_remove_command(SimpleNamespace(provider="deepseek", target="1"))
-
-    out = capsys.readouterr().out
-    assert "Cleared DEEPSEEK_API_KEY from .env" in out
-    assert "still set in your shell environment" not in out
-    assert (alice_home / ".env").read_text().strip() == ""
 
 
 def test_auth_add_clears_env_suppression_for_provider(tmp_path, monkeypatch):
@@ -1531,29 +1402,6 @@ def test_seed_from_singletons_respects_copilot_suppression(tmp_path, monkeypatch
     assert active == set()
 
 
-def test_seed_from_singletons_respects_qwen_suppression(tmp_path, monkeypatch):
-    """qwen-oauth qwen-cli must not re-seed from ~/.qwen/oauth_creds.json when suppressed."""
-    alice_home = tmp_path / "alice"
-    alice_home.mkdir(parents=True, exist_ok=True)
-    monkeypatch.setenv("ALICE_HOME", str(alice_home))
-
-    (alice_home / "auth.json").write_text(json.dumps({
-        "version": 1,
-        "providers": {},
-        "suppressed_sources": {"qwen-oauth": ["qwen-cli"]},
-    }))
-
-    import alice_cli.auth as ha
-    monkeypatch.setattr(ha, "resolve_qwen_runtime_credentials", lambda **kw: {
-        "api_key": "tok", "source": "qwen-cli", "base_url": "https://q",
-    })
-
-    from agent.credential_pool import _seed_from_singletons
-    entries = []
-    changed, active = _seed_from_singletons("qwen-oauth", entries)
-    assert changed is False
-    assert entries == []
-    assert active == set()
 
 
 def test_seed_from_singletons_respects_alice_pkce_suppression(tmp_path, monkeypatch):
@@ -1615,38 +1463,6 @@ def test_seed_custom_pool_respects_config_suppression(tmp_path, monkeypatch):
     assert "config:my" not in active
 
 
-def test_credential_sources_registry_has_expected_steps():
-    """Sanity check — the registry contains the expected RemovalSteps.
-
-    Adding a new credential source is routine, so this is a structural
-    invariant check (every step has a description, every step is unique,
-    core steps are present) rather than a frozen snapshot. Frozen
-    snapshots of catalog-like data violate the AGENTS.md "don't write
-    change-detector tests" rule — they break every time someone adds a
-    provider.
-    """
-    from agent.credential_sources import _REGISTRY
-
-    descriptions = [step.description for step in _REGISTRY]
-    # No empty descriptions, no duplicates.
-    assert all(d for d in descriptions), "Every removal step must have a description"
-    assert len(descriptions) == len(set(descriptions)), (
-        f"Registry has duplicate step descriptions: {descriptions}"
-    )
-    # Core steps must be present — these are the ones the rest of the code
-    # assumes exist. When deliberately dropping one, update this list.
-    required = {
-        "gh auth token / COPILOT_GITHUB_TOKEN / GH_TOKEN",
-        "Any env-seeded credential (XAI_API_KEY, DEEPSEEK_API_KEY, etc.)",
-        "~/.claude/.credentials.json",
-        "~/.alice/.anthropic_oauth.json",
-        "auth.json providers.openai-codex + ~/.codex/auth.json",
-        "auth.json providers.minimax-oauth",
-        "~/.qwen/oauth_creds.json",
-        "Custom provider config.yaml api_key field",
-    }
-    missing = required - set(descriptions)
-    assert not missing, f"Registry missing required steps: {missing}"
 
 
 def test_credential_sources_find_step_returns_none_for_manual():

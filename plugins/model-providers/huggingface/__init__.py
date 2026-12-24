@@ -11,8 +11,6 @@ huggingface = ProviderProfile(
     description="HuggingFace Inference API",
     signup_url="https://huggingface.co/settings/tokens",
     fallback_models=(
-        "Qwen/Qwen3.5-72B-Instruct",
-        "deepseek-ai/DeepSeek-V3.2",
     ),
     base_url="https://router.huggingface.co/v1",
 )

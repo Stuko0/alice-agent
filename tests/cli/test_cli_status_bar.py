@@ -117,7 +117,7 @@ class TestCLIStatusBar:
     def test_input_height_counts_wide_characters_using_cell_width(self):
         # Prompt width (2 cells) + ten CJK chars (20 cells) = 22 display cells,
         # which wraps to two rows at 14 terminal columns.
-        assert cli_mod._estimate_tui_input_height(["你" * 10], "❯ ", 14) == 2
+        assert cli_mod._estimate_tui_input_height(["Ｏ" * 10], "❯ ", 14) == 2
 
     def test_input_height_clamps_zero_width_to_one_cell(self):
         # Some terminals briefly report zero columns during resize. Treat that
@@ -391,7 +391,7 @@ class TestCLIStatusBar:
 
     def test_spinner_height_uses_display_width_for_wide_characters(self):
         cli_obj = _make_cli()
-        cli_obj._spinner_text = "你" * 40
+        cli_obj._spinner_text = "Ｏ" * 40
         cli_obj._tool_start_time = 0
 
         assert cli_obj._spinner_widget_height(width=64) == 2

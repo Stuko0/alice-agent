@@ -649,7 +649,6 @@ def build_api_kwargs(agent, api_messages: list) -> dict:
         # Most commonly hit when MCP-derived tools carry JSON Schema validation
         # keywords through. Strip them before building kwargs. See #27197.
         # It also rejects ``enum`` values containing ``/`` (HuggingFace IDs
-        # like ``Qwen/Qwen3.5-0.8B`` shipped by MCP servers) — same 400 with
         # the same opaque message; strip those enums too.
         #
         # Deep-copy ``tools_for_api`` before sanitizing: the sanitizers
@@ -698,7 +697,7 @@ def build_api_kwargs(agent, api_messages: list) -> dict:
     _ct = agent._get_transport()
 
     # Provider detection flags
-    _is_qwen = agent._is_qwen_portal()
+    _is_qwen = False
     _is_or = agent._is_openrouter_url()
     _is_gh = (
         base_url_host_matches(agent._base_url_lower, "models.github.ai")
@@ -743,7 +742,6 @@ def build_api_kwargs(agent, api_messages: list) -> dict:
     # Anthropic-compatible max-output fallback (last resort only — applied in
     # build_kwargs *after* ephemeral/user/profile max_tokens, never overriding
     # an explicit value).  Model-gated, not URL-gated: any chat-completions
-    # proxy serving a Claude/MiniMax/Qwen3 model needs max_tokens, because the
     # Anthropic Messages API treats it as mandatory and proxies that omit it
     # (AWS Bedrock, NVIDIA, LiteLLM, vLLM, corporate gateways) default as low
     # as 4096 output tokens — easily exhausted by thinking + large tool calls
@@ -761,7 +759,6 @@ def build_api_kwargs(agent, api_messages: list) -> dict:
     except Exception:
         pass
 
-    # Qwen session metadata
     _qwen_meta = None
     if _is_qwen:
         _qwen_meta = {
@@ -784,7 +781,6 @@ def build_api_kwargs(agent, api_messages: list) -> dict:
             agent._ephemeral_max_output_tokens = None
 
         # Strip image parts for non-vision models that have provider profiles
-        # (e.g. DeepSeek, Kimi). The legacy path below already does this, but
         # registered providers with profiles were bypassing the strip.
         api_messages = agent._prepare_messages_for_non_vision_model(api_messages)
 
@@ -896,7 +892,6 @@ def build_assistant_message(agent, assistant_message, finish_reason: str) -> dic
             except Exception:
                 pass
 
-    # Sanitize surrogates from API response — some models (e.g. Kimi/GLM via Ollama)
     # can return invalid surrogate code points that crash json.dumps() on persist.
     _raw_content = assistant_message.content or ""
     _san_content = _sanitize_surrogates(_raw_content)
@@ -909,7 +904,6 @@ def build_assistant_message(agent, assistant_message, finish_reason: str) -> dic
     # inline-block fallback), so the raw tags in content are redundant.
     # Leaving them in place caused reasoning to leak to messaging
     # platforms (#8878, #9568), inflate context on subsequent turns
-    # (#9306 observed 16% content-size reduction on a real MiniMax
     # session), and pollute generated session titles.  One strip at the
     # storage boundary cleans content for every downstream consumer:
     # API replay, session transcript, gateway delivery, CLI display,
@@ -942,27 +936,12 @@ def build_assistant_message(agent, assistant_message, finish_reason: str) -> dic
             raw_reasoning_content = model_extra["reasoning_content"]
     if raw_reasoning_content is not None:
         msg["reasoning_content"] = _sanitize_surrogates(raw_reasoning_content)
-    elif assistant_tool_calls and agent._needs_thinking_reasoning_pad():
-        # DeepSeek v4 thinking mode and Kimi / Moonshot thinking mode
-        # both require reasoning_content on every assistant tool-call
-        # message. Without it, replaying the persisted message causes
-        # HTTP 400 ("The reasoning_content in the thinking mode must
-        # be passed back to the API"). Include streamed reasoning
-        # text when captured; otherwise pad with a single space —
-        # DeepSeek V4 Pro tightened validation and rejects empty
-        # string ("The reasoning content in the thinking mode must
-        # be passed back to the API"). A space satisfies non-empty
-        # checks everywhere without leaking fabricated reasoning.
-        # Refs #15250, #17400, #17341.
-        msg["reasoning_content"] = reasoning_text or " "
 
     # Additive fallback (refs #16844, #16884). Streaming-only providers
-    # (glm, MiniMax, gpt-5.x via aigw, Anthropic via openai-compat shims)
     # accumulate reasoning through ``delta.reasoning_content`` chunks
     # but never land it on the message object as a top-level attribute,
     # so neither branch above fires and the chain-of-thought is stored
     # only under the internal ``reasoning`` key. When the user later
-    # replays that history through a DeepSeek-v4 / Kimi thinking model,
     # the missing ``reasoning_content`` causes HTTP 400 ("The
     # reasoning_content in the thinking mode must be passed back to the
     # API.").
@@ -971,9 +950,7 @@ def build_assistant_message(agent, assistant_message, finish_reason: str) -> dic
     # ``reasoning_content`` at write time, but ONLY when no prior branch
     # already set it AND we actually captured reasoning text. This
     # preserves every existing behavior:
-    #   - SDK-exposed ``reasoning_content`` (OpenAI/Moonshot/DeepSeek SDK)
     #     still wins.
-    #   - DeepSeek tool-call ""-pad (#15250) still fires.
     #   - Non-thinking turns with no reasoning leave the field absent,
     #     so ``_copy_reasoning_content_for_api``'s cross-provider leak
     #     guard (#15748) and ``reasoning``→``reasoning_content``
@@ -1340,7 +1317,6 @@ def try_activate_fallback(agent, reason: "FailoverReason | None" = None) -> bool
             # SDK stores these in _custom_headers.  Without this,
             # subsequent request-client rebuilds (via
             # _create_request_openai_client) drop the headers,
-            # causing 403s from providers like Kimi Coding that
             # require a User-Agent sentinel.
             fb_headers = getattr(fb_client, "_custom_headers", None)
             if not fb_headers:
@@ -1440,7 +1416,6 @@ def handle_max_iterations(agent, messages: list, api_call_count: int) -> str:
             for internal_field in ("reasoning", "finish_reason", "_thinking_prefill"):
                 api_msg.pop(internal_field, None)
             # Strict OpenAI-compatible gateways (Fireworks-backed OpenCode Go,
-            # Mistral, Moonshot/Kimi) reject any message key outside the Chat
             # Completions schema. The main loop drops these via
             # ChatCompletionsTransport.convert_messages(), but the summary path
             # hand-builds messages and calls chat.completions.create() directly,
@@ -2101,6 +2076,7 @@ def interruptible_streaming_api_call(agent, api_kwargs: dict, *, on_first_delta=
                             "type": "function",
                             "function": {"name": "", "arguments": ""},
                             "extra_content": None,
+                            "_arg_parts": [],
                         }
                     entry = tool_calls_acc[idx]
                     if tc_delta.id:
@@ -2110,18 +2086,24 @@ def interruptible_streaming_api_call(agent, api_kwargs: dict, *, on_first_delta=
                             # Use assignment, not +=.  Function names are
                             # atomic identifiers delivered complete in the
                             # first chunk (OpenAI spec).  Some providers
-                            # (MiniMax M2.7 via NVIDIA NIM) resend the full
                             # name in every chunk; concatenation would
                             # produce "read_fileread_file".  Assignment
                             # (matching the OpenAI Node SDK / LiteLLM /
                             # Vercel AI patterns) is immune to this.
                             entry["function"]["name"] = tc_delta.function.name
                         if tc_delta.function.arguments:
-                            entry["function"]["arguments"] += tc_delta.function.arguments
+                            # Accumulate parts instead of `+=` on a dict
+                            # item: CPython's in-place str optimisation does
+                            # not apply there, and a 500 KB write_file
+                            # payload cost ~500 full-string copies.
+                            parts = entry["_arg_parts"]
+                            parts.append(tc_delta.function.arguments)
                             # Live progress for big payloads (patch/write_file
-                            # JSON streams for seconds). Throttled inside the
-                            # callback; a no-op when no display is attached.
+                            # JSON streams for seconds). The callback is
+                            # throttled to one call per 512 chars, so joining
+                            # only happens at those checkpoints.
                             if entry["function"]["name"]:
+                                entry["function"]["arguments"] = "".join(parts)
                                 agent._fire_tool_args_delta(
                                     entry["function"]["name"],
                                     entry["function"]["arguments"],
@@ -2163,14 +2145,13 @@ def interruptible_streaming_api_call(agent, api_kwargs: dict, *, on_first_delta=
             mock_tool_calls = []
             for idx in sorted(tool_calls_acc):
                 tc = tool_calls_acc[idx]
-                arguments = tc["function"]["arguments"]
+                arguments = "".join(tc["_arg_parts"]) if tc.get("_arg_parts") else tc["function"]["arguments"]
                 tool_name = tc["function"]["name"] or "?"
                 if arguments and arguments.strip():
                     try:
                         json.loads(arguments)
                     except json.JSONDecodeError:
                         # Attempt repair before flagging as truncated.
-                        # Models like GLM-5.1 via Ollama produce trailing
                         # commas, unclosed brackets, Python None, etc.
                         # Without repair, these hit the truncation handler
                         # and kill the session.  _repair_tool_call_arguments
@@ -2707,7 +2688,6 @@ def interruptible_streaming_api_call(agent, api_kwargs: dict, *, on_first_delta=
         else:
             _stream_stale_timeout = _stream_stale_timeout_base
         # Reasoning-model floor: known reasoning models (Nemotron 3 Ultra,
-        # OpenAI o1/o3, Anthropic Opus 4.x thinking, DeepSeek R1, Qwen QwQ,
         # xAI Grok reasoning, etc.) routinely exceed the default 180s chat-
         # model threshold during their thinking phase.  The cloud gateway
         # upstream kills the socket first, surfacing as BrokenPipeError.
@@ -2851,7 +2831,6 @@ def interruptible_streaming_api_call(agent, api_kwargs: dict, *, on_first_delta=
                 role="assistant", content=_partial_text, tool_calls=None,
                 reasoning_content=None,
             )
-            # Detect provider output-layer content filtering (e.g. MiniMax
             # "output new_sensitive (1027)", Azure/OpenAI content_filter,
             # Anthropic safety refusal).  The raw error is about to be
             # swallowed into a finish_reason=length stub, so classify it HERE

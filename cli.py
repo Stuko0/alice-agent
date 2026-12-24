@@ -203,6 +203,7 @@ from alice_constants import display_alice_home, get_alice_home
 from utils import base_url_host_matches, fast_safe_load
 
 _alice_home_webhook = get_alice_home()
+_alice_home = _alice_home_webhook  # legacy alias used by tests and integrations
 _project_env = Path(__file__).parent / ".env"
 load_alice_dotenv(alice_home=_alice_home_webhook, project_env=_project_env)
 

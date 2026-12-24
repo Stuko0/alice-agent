@@ -18,6 +18,7 @@ import ast
 import importlib
 import json
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -54,15 +55,54 @@ def _module_registers_tools(module_path: Path) -> bool:
     return any(_is_registry_register_call(stmt) for stmt in tree.body)
 
 
+def _tool_module_manifest(tools_path: Path, candidates: List[Path]) -> List[str]:
+    """Cache the AST result across launches.
+
+    Parsing ~86 tool files costs ~480 ms on a cold interpreter and happens on
+    every CLI/gateway boot.  The manifest is keyed by file mtime/size and
+    lives under ALICE_HOME so profiles stay isolated.
+    """
+    fingerprint = {
+        "root": str(tools_path.resolve()),
+        "files": [[p.name, p.stat().st_mtime_ns, p.stat().st_size] for p in candidates],
+    }
+    manifest_path = None
+    try:
+        from alice_constants import get_alice_home
+
+        manifest_path = get_alice_home() / "tool_module_manifest.json"
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if data.get("fingerprint") == fingerprint:
+            return list(data.get("modules") or [])
+    except Exception:
+        pass
+    names = [
+        f"tools.{path.stem}"
+        for path in candidates
+        if _module_registers_tools(path)
+    ]
+    if manifest_path is not None:
+        try:
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = manifest_path.with_suffix(".tmp")
+            tmp.write_text(
+                json.dumps({"fingerprint": fingerprint, "modules": names}),
+                encoding="utf-8",
+            )
+            os.replace(tmp, manifest_path)
+        except Exception:
+            pass
+    return names
+
+
 def discover_builtin_tools(tools_dir: Optional[Path] = None) -> List[str]:
     """Import built-in self-registering tool modules and return their module names."""
     tools_path = Path(tools_dir) if tools_dir is not None else Path(__file__).resolve().parent
-    module_names = [
-        f"tools.{path.stem}"
-        for path in sorted(tools_path.glob("*.py"))
+    candidates = [
+        path for path in sorted(tools_path.glob("*.py"))
         if path.name not in {"__init__.py", "registry.py", "mcp_tool.py"}
-        and _module_registers_tools(path)
     ]
+    module_names = _tool_module_manifest(tools_path, candidates)
 
     imported: List[str] = []
     for mod_name in module_names:

@@ -79,7 +79,6 @@ LEGACY_SUMMARY_PREFIX = "[CONTEXT SUMMARY]:"
 # (agent/transports/chat_completions.py convert_messages and the summary-path
 # mirror in agent/chat_completion_helpers.py) strip every top-level message
 # key starting with "_" before the request leaves the process. Strict
-# OpenAI-compatible gateways (Fireworks, Mistral, Moonshot/Kimi, opencode-go)
 # reject payloads carrying unknown keys with "Extra inputs are not permitted",
 # poisoning every subsequent request in the session — a bare key like
 # "is_compressed_summary" would reach the wire and trip exactly that.
@@ -335,30 +334,6 @@ def _strip_image_parts_from_parts(parts: Any) -> Any:
 
 
 def _truncate_tool_call_args_json(args: str, head_chars: int = 200) -> str:
-    """Shrink long string values inside a tool-call arguments JSON blob while
-    preserving JSON validity.
-
-    The ``function.arguments`` field on a tool call is a JSON-encoded string
-    passed through to the LLM provider; downstream providers strictly
-    validate it and return a non-retryable 400 when it is not well-formed.
-    An earlier implementation sliced the raw JSON at a fixed byte offset and
-    appended ``...[truncated]`` — which routinely produced strings like::
-
-        {"path": "/foo/bar", "content": "# long markdown
-        ...[truncated]
-
-    i.e. an unterminated string and a missing closing brace. MiniMax, for
-    example, rejects this with ``invalid function arguments json string``
-    and the session gets stuck re-sending the same broken history on every
-    turn. See issue #11762 for the observed loop.
-
-    This helper parses the arguments, shrinks long string leaves inside the
-    parsed structure, and re-serialises. Non-string values (paths, ints,
-    booleans) are preserved intact. If the arguments are not valid JSON
-    to begin with — some model backends use non-JSON tool arguments — the
-    original string is returned unchanged rather than replaced with
-    something neither we nor the backend can parse.
-    """
     try:
         parsed = json.loads(args)
     except (ValueError, TypeError):
@@ -588,7 +563,16 @@ def _summarize_tool_result(tool_name: str, tool_args: str, tool_content: str) ->
         return "[todo] updated task list"
 
     if tool_name == "clarify":
-        return "[clarify] asked user a question"
+        # Keep the user's answer: compressing it to "asked a question" made the
+        # model forget what it had been told and ask again after compaction.
+        try:
+            answer = json.loads(content).get("user_response") if content else None
+        except (json.JSONDecodeError, AttributeError, TypeError):
+            answer = None
+        answer = str(answer or "").strip()
+        if answer:
+            return f"[clarify] user answered: {answer[:200]}"
+        return "[clarify] asked user a question (no answer)"
 
     if tool_name == "text_to_speech":
         return f"[text_to_speech] generated audio ({content_len:,} chars)"

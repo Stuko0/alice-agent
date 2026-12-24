@@ -310,15 +310,15 @@ def get_tool_definitions(
     Returns:
         Filtered list of OpenAI-format tool definitions.
     """
-    # Fast path: memoized result when the caller doesn't need stdout prints.
-    # The cache key captures every argument-level input; the registry
-    # generation captures registry mutations (MCP refresh, plugin load).
-    # check_fn results are TTL-cached one level down, inside
-    # registry.get_definitions. The config-mtime fingerprint below captures
-    # user-visible config edits that affect dynamic schemas (execute_code
-    # mode, discord action allowlist, etc.) without needing an explicit
-    # invalidate hook on every config-writer.
-    if quiet_mode:
+    # Memoize for all callers.  Non-quiet callers used to bypass the memo
+    # because the computation also prints status lines; we now capture those
+    # lines once and replay them verbatim on a cache hit.  The cache key
+    # captures every argument-level input; the registry generation captures
+    # registry mutations (MCP refresh, plugin load).  check_fn results are
+    # TTL-cached one level down, inside registry.get_definitions.  The
+    # config-mtime fingerprint captures user-visible config edits that affect
+    # dynamic schemas without an explicit invalidate hook on every writer.
+    if True:
         try:
             from alice_cli.config import get_config_path
             cfg_path = get_config_path()
@@ -337,32 +337,37 @@ def get_tool_definitions(
         )
         cached = _tool_defs_cache.get(cache_key)
         if cached is not None:
+            definitions, status_lines = cached
             # Update _last_resolved_tool_names so downstream callers see
             # consistent state even on a cache hit.
             global _last_resolved_tool_names
-            _last_resolved_tool_names = [t["function"]["name"] for t in cached]
+            _last_resolved_tool_names = [t["function"]["name"] for t in definitions]
+            for line in status_lines:
+                print(line)
             # Return a shallow copy of the list but share the dict references —
             # schemas are treated as read-only by all known callers.
-            return list(cached)
+            return list(definitions)
 
-    result = _compute_tool_definitions(enabled_toolsets, disabled_toolsets, quiet_mode,
-                                       skip_tool_search_assembly=skip_tool_search_assembly)
-    if quiet_mode:
-        # Cache the freshly-computed list, but hand callers a shallow copy so
-        # downstream mutations (e.g. run_agent appending memory/LCM tool
-        # schemas to self.tools) don't poison the cache. Without this, a
-        # long-lived Gateway process accumulates duplicate tool names across
-        # agent inits and providers that enforce unique tool names
-        # (DeepSeek, Xiaomi MiMo, Moonshot Kimi) reject the request with
-        # HTTP 400. Mirrors the cache-hit path above. (issue #17335)
-        # Bound the cache with LRU eviction so a long-lived Gateway process
-        # doesn't accumulate entries unboundedly across the many distinct
-        # toolset/config fingerprints it sees over its lifetime (#19251).
-        if len(_tool_defs_cache) >= _TOOL_DEFS_CACHE_MAX:
-            _tool_defs_cache.pop(next(iter(_tool_defs_cache)))  # evict oldest
-        _tool_defs_cache[cache_key] = result
-        return list(result)
-    return result
+    status_lines: list = []
+    result = _compute_tool_definitions(
+        enabled_toolsets, disabled_toolsets, quiet_mode,
+        skip_tool_search_assembly=skip_tool_search_assembly,
+        status_lines=status_lines,
+    )
+    # Hand callers a shallow copy: downstream mutations (e.g. run_agent
+    # appending memory/LCM tool schemas to self.tools) must not poison the
+    # cache, or a long-lived Gateway accumulates duplicate tool names and
+    # strict providers reject the request with HTTP 400 (issue #17335).
+    # Bound the cache with LRU eviction (#19251).
+    if len(_tool_defs_cache) >= _TOOL_DEFS_CACHE_MAX:
+        _tool_defs_cache.pop(next(iter(_tool_defs_cache)))  # evict oldest
+    _tool_defs_cache[cache_key] = (result, status_lines)
+    if not quiet_mode:
+        # The lines were collected instead of printed so the memo could
+        # replay them verbatim; emit them now on the computing call too.
+        for line in status_lines:
+            print(line)
+    return list(result)
 
 
 def _compute_tool_definitions(
@@ -370,8 +375,20 @@ def _compute_tool_definitions(
     disabled_toolsets: Optional[List[str]] = None,
     quiet_mode: bool = False,
     skip_tool_search_assembly: bool = False,
+    status_lines: Optional[list] = None,
 ) -> List[Dict[str, Any]]:
-    """Uncached implementation of :func:`get_tool_definitions`."""
+    """Uncached implementation of :func:`get_tool_definitions`.
+
+    ``status_lines`` collects the human-readable status messages so the
+    caller can replay them on a cache hit (the result itself is identical).
+    """
+    def _status(message: str) -> None:
+        if quiet_mode:
+            return
+        if status_lines is None:
+            print(message)
+        else:
+            status_lines.append(message)
     # Determine which tool names the caller wants
     tools_to_include: set = set()
 
@@ -389,14 +406,14 @@ def _compute_tool_definitions(
                 resolved = resolve_toolset(toolset_name)
                 tools_to_include.update(resolved)
                 if not quiet_mode:
-                    print(f"✅ Enabled toolset '{toolset_name}': {', '.join(resolved) if resolved else 'no tools'}")
+                    _status(f"✅ Enabled toolset '{toolset_name}': {', '.join(resolved) if resolved else 'no tools'}")
             elif toolset_name in _LEGACY_TOOLSET_MAP:
                 legacy_tools = _LEGACY_TOOLSET_MAP[toolset_name]
                 tools_to_include.update(legacy_tools)
                 if not quiet_mode:
-                    print(f"✅ Enabled legacy toolset '{toolset_name}': {', '.join(legacy_tools)}")
+                    _status(f"✅ Enabled legacy toolset '{toolset_name}': {', '.join(legacy_tools)}")
             elif not quiet_mode:
-                print(f"⚠️  Unknown toolset: {toolset_name}")
+                _status(f"⚠️  Unknown toolset: {toolset_name}")
     else:
         # Default: start with everything
         from toolsets import get_all_toolsets
@@ -434,14 +451,14 @@ def _compute_tool_definitions(
                     resolved = resolve_toolset(toolset_name)
                     tools_to_include.difference_update(resolved)
                 if not quiet_mode:
-                    print(f"🚫 Disabled toolset '{toolset_name}': {', '.join(resolved) if resolved else 'no tools'}")
+                    _status(f"🚫 Disabled toolset '{toolset_name}': {', '.join(resolved) if resolved else 'no tools'}")
             elif toolset_name in _LEGACY_TOOLSET_MAP:
                 legacy_tools = _LEGACY_TOOLSET_MAP[toolset_name]
                 tools_to_include.difference_update(legacy_tools)
                 if not quiet_mode:
-                    print(f"🚫 Disabled legacy toolset '{toolset_name}': {', '.join(legacy_tools)}")
+                    _status(f"🚫 Disabled legacy toolset '{toolset_name}': {', '.join(legacy_tools)}")
             elif not quiet_mode:
-                print(f"⚠️  Unknown toolset: {toolset_name}")
+                _status(f"⚠️  Unknown toolset: {toolset_name}")
 
     # Plugin-registered tools are now resolved through the normal toolset
     # path — validate_toolset() / resolve_toolset() / get_all_toolsets()
@@ -533,9 +550,9 @@ def _compute_tool_definitions(
     if not quiet_mode:
         if filtered_tools:
             tool_names = [t["function"]["name"] for t in filtered_tools]
-            print(f"🛠️  Final tool selection ({len(filtered_tools)} tools): {', '.join(tool_names)}")
+            _status(f"🛠️  Final tool selection ({len(filtered_tools)} tools): {', '.join(tool_names)}")
         else:
-            print("🛠️  No tools selected (all filtered out or unavailable)")
+            _status("🛠️  No tools selected (all filtered out or unavailable)")
 
     global _last_resolved_tool_names
     _last_resolved_tool_names = [t["function"]["name"] for t in filtered_tools]
@@ -572,8 +589,8 @@ def _compute_tool_definitions(
                 context_length=context_length,
                 config=ts_cfg,
             )
-            if assembly.activated and not quiet_mode:
-                print(
+            if assembly.activated:
+                _status(
                     f"🔎 Tool Search: {assembly.deferred_count} MCP/plugin tools deferred "
                     f"(~{assembly.deferred_tokens} tokens) behind tool_search/describe/call. "
                     f"Threshold ~{assembly.threshold_tokens} tokens."
@@ -678,23 +695,6 @@ def _sanitize_tool_error(error_msg: str) -> str:
 # =========================================================================
 
 def coerce_tool_args(tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
-    """Coerce tool call arguments to match their JSON Schema types.
-
-    LLMs frequently return numbers as strings (``"42"`` instead of ``42``)
-    and booleans as strings (``"true"`` instead of ``true``).  This compares
-    each argument value against the tool's registered JSON Schema and attempts
-    safe coercion when the value is a string but the schema expects a different
-    type.  Original values are preserved when coercion fails.
-
-    Handles ``"type": "integer"``, ``"type": "number"``, ``"type": "boolean"``,
-    and union types (``"type": ["integer", "string"]``).
-
-    Also wraps bare scalar values in a single-element list when the schema
-    declares ``"type": "array"``.  Open-weight models (DeepSeek, Qwen, GLM)
-    sometimes emit ``{"urls": "https://a.com"}`` when the tool expects
-    ``{"urls": ["https://a.com"]}``; wrapping here avoids a confusing tool
-    failure on what is otherwise a well-formed call.
-    """
     if not args or not isinstance(args, dict):
         return args
 

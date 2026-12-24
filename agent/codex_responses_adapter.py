@@ -960,7 +960,6 @@ def _preflight_codex_api_kwargs(
     # ``auxiliary_client`` apply at request-build time.  If a future code
     # path forgets to sanitize before calling us, this catches the bypass
     # so xAI doesn't 400 with ``Invalid arguments passed to the model``
-    # (HuggingFace IDs like ``Qwen/Qwen3.5-0.8B`` from MCP tool schemas).
     #
     # Gated on the model name pattern because native Codex (OpenAI) DOES
     # accept slash-containing enum values — stripping them there would

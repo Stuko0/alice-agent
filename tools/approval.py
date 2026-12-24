@@ -1191,8 +1191,18 @@ def _get_approval_config() -> dict:
 
 def _get_approval_mode() -> str:
     """Read the approval mode from config. Returns 'manual', 'smart', or 'off'."""
-    mode = _get_approval_config().get("mode", "manual")
-    return _normalize_approval_mode(mode)
+    mode = _normalize_approval_mode(_get_approval_config().get("mode", "manual"))
+    # strict execution profile overrides an 'off' approval mode — never run
+    # unattended without explicit human approval in strict mode.
+    if mode == "off":
+        try:
+            from alice_cli.execution_policy import resolve_execution_policy
+
+            if resolve_execution_policy().profile == "strict":
+                return "manual"
+        except Exception:
+            pass
+    return mode
 
 
 def _get_approval_timeout() -> int:
@@ -1655,7 +1665,36 @@ def check_all_command_guards(command: str, env_type: str,
     # --yolo or approvals.mode=off: bypass all approval prompts.
     # Gateway /yolo is session-scoped; CLI --yolo remains process-scoped.
     approval_mode = _get_approval_mode()
-    if _YOLO_MODE_FROZEN or is_current_session_yolo_enabled() or approval_mode == "off":
+    _wt_reason = None
+    _wt_strict = False
+    try:
+        from alice_cli.execution_policy import (
+            guard_worktree_policy,
+            resolve_execution_policy,
+        )
+
+        _pol = resolve_execution_policy()
+        _is_dangerous, _, _ = detect_dangerous_command(command)
+        _mutating = bool(
+            _is_dangerous
+            or re.search(r"(?:>|>>)\s*\S+", command)
+            or re.search(r"\b(?:rm|mv|cp|mkdir|touch|chmod|chown|git\s+commit)\b", command)
+        )
+        _wt_reason = guard_worktree_policy(
+            os.getcwd(), command, _pol, mutating=_mutating
+        )
+        _wt_strict = _wt_reason is not None and _pol.profile == "strict"
+    except Exception:
+        pass
+    if _wt_strict:
+        return {
+            "approved": False,
+            "message": f"BLOCKED (worktree guard): {_wt_reason}",
+        }
+    if _wt_reason and approval_mode == "off":
+        # Balanced profile: force approval even when approvals.mode=off.
+        approval_mode = "manual"
+    if _YOLO_MODE_FROZEN or (is_current_session_yolo_enabled() and not _wt_reason) or approval_mode == "off":
         return {"approved": True, "message": None}
 
     if _command_matches_permanent_allowlist(command):

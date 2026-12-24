@@ -28,11 +28,7 @@ load_dotenv()
 
 # Default datasets to sample from
 DEFAULT_DATASETS = [
-    "Stuko0/swe-terminus-agent-glm-kimi-minimax",
     "arquant-admin/NewAlice-megascience-sft1",
-    "__PROT_NR_ALICE__-Agent-Thinking-GLM-4.7-SFT2",
-    "__PROT_NR_ALICE__-Agent-Thinking-GLM-4.7-SFT1",
-    "Stuko0/terminal-tasks-glm-alice-agent"
 ]
 
 

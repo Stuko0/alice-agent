@@ -145,18 +145,6 @@ PROVIDER_TO_MODELS_DEV: Dict[str, str] = {
     "anthropic": "anthropic",
     "openai": "openai",
     "openai-codex": "openai",
-    "zai": "zai",
-    "kimi": "kimi-for-coding",
-    "kimi-coding": "kimi-for-coding",
-    "moonshot": "kimi-for-coding",
-    "stepfun": "stepfun",
-    "kimi-coding-cn": "kimi-for-coding",
-    "minimax": "minimax",
-    "minimax-oauth": "minimax",
-    "minimax-cn": "minimax-cn",
-    "deepseek": "deepseek",
-    "alibaba": "alibaba",
-    "qwen-oauth": "alibaba",
     "copilot": "github-copilot",
     "opencode-zen": "opencode",
     "opencode-go": "opencode-go",
@@ -169,7 +157,6 @@ PROVIDER_TO_MODELS_DEV: Dict[str, str] = {
     # xAI OAuth is an authentication/transport path for the same xAI model
     # catalog, so model metadata should resolve through the xAI provider.
     "xai-oauth": "xai",
-    "xiaomi": "xiaomi",
     "nvidia": "nvidia",
     "groq": "groq",
     "mistral": "mistral",
@@ -354,8 +341,6 @@ def lookup_models_dev_context(provider: str, model: str) -> Optional[int]:
 
     # Suffix-aware fallback: some providers (e.g. ollama-cloud) store
     # model IDs with :cloud / -cloud suffixes in models.dev while the
-    # live API returns bare names.  Without this, kimi-k2.6 misses the
-    # kimi-k2.6:cloud entry and falls through to stale OpenRouter metadata
     # reporting 32768 — tripping the 64k minimum-context guard.
     # The suffix-stripping in fetch_ollama_cloud_models() handles the
     # model-picker UX; this handles the context-length lookup path.

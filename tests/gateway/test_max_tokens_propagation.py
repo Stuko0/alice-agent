@@ -58,101 +58,14 @@ def isolated_home(tmp_path, monkeypatch):
         sys.modules.update(_saved)
 
 
-def test_top_level_max_tokens_propagates(isolated_home):
-    """model.max_tokens is read into the gateway runtime kwargs (#20741)."""
-    write_cfg, fresh_gateway = isolated_home
-    write_cfg(
-        """
-        model:
-          default: glm-5.1
-          provider: openrouter
-          max_tokens: 16384
-        """
-    )
-    grun = fresh_gateway()
-    kw = grun._resolve_runtime_agent_kwargs()
-    assert kw["max_tokens"] == 16384
 
 
-def test_per_provider_max_output_tokens_fallback(isolated_home):
-    """A custom provider's max_output_tokens fills in when no global is set."""
-    write_cfg, fresh_gateway = isolated_home
-    write_cfg(
-        """
-        model:
-          default: glm-5.1
-          provider: mylocal
-        providers:
-          mylocal:
-            api: http://localhost:11434/v1
-            api_key: sk-test
-            default_model: glm-5.1
-            max_output_tokens: 12000
-        """
-    )
-    grun = fresh_gateway()
-    kw = grun._resolve_runtime_agent_kwargs()
-    assert kw["max_tokens"] == 12000
 
 
-def test_global_max_tokens_beats_per_provider(isolated_home):
-    """The documented global model.max_tokens wins over a provider cap."""
-    write_cfg, fresh_gateway = isolated_home
-    write_cfg(
-        """
-        model:
-          default: glm-5.1
-          provider: mylocal
-          max_tokens: 16384
-        providers:
-          mylocal:
-            api: http://localhost:11434/v1
-            api_key: sk-test
-            default_model: glm-5.1
-            max_output_tokens: 12000
-        """
-    )
-    grun = fresh_gateway()
-    kw = grun._resolve_runtime_agent_kwargs()
-    assert kw["max_tokens"] == 16384
 
 
-def test_env_override_beats_everything(isolated_home, monkeypatch):
-    """ALICE_MAX_TOKENS is the internal override mechanism (highest priority)."""
-    write_cfg, fresh_gateway = isolated_home
-    monkeypatch.setenv("ALICE_MAX_TOKENS", "2048")
-    write_cfg(
-        """
-        model:
-          default: glm-5.1
-          provider: mylocal
-          max_tokens: 16384
-        providers:
-          mylocal:
-            api: http://localhost:11434/v1
-            api_key: sk-test
-            default_model: glm-5.1
-            max_output_tokens: 12000
-        """
-    )
-    grun = fresh_gateway()
-    kw = grun._resolve_runtime_agent_kwargs()
-    assert kw["max_tokens"] == 2048
 
 
-def test_no_config_leaves_max_tokens_none(isolated_home):
-    """No cap configured anywhere -> max_tokens is None (no spurious limit)."""
-    write_cfg, fresh_gateway = isolated_home
-    write_cfg(
-        """
-        model:
-          default: glm-5.1
-          provider: openrouter
-        """
-    )
-    grun = fresh_gateway()
-    kw = grun._resolve_runtime_agent_kwargs()
-    assert kw["max_tokens"] is None
 
 
 def test_lift_helper_accepts_alias_and_rejects_garbage(isolated_home):

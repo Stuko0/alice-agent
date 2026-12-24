@@ -7,6 +7,7 @@ tool registration or provider resolution.
 
 import logging
 import os
+from functools import lru_cache
 import re
 import sys
 from pathlib import Path
@@ -575,6 +576,26 @@ def extract_skill_toolsets(frontmatter: Dict[str, Any]) -> List[str]:
     return out
 
 
+@lru_cache(maxsize=4)
+def _skill_toolset_index(manifest: tuple) -> Dict[str, List[str]]:
+    """Parse SKILL.md frontmatter only when the skill tree actually changes."""
+    found: Dict[str, List[str]] = {}
+    for path_str, _mtime_ns, _size in manifest:
+        skill_file = Path(path_str)
+        try:
+            raw = skill_file.read_text(encoding="utf-8")
+            frontmatter, _ = parse_frontmatter(raw)
+        except Exception:
+            continue
+        declared = extract_skill_toolsets(frontmatter)
+        if not declared:
+            continue
+        name = str(frontmatter.get("name") or skill_file.parent.name).strip()
+        found.setdefault(name.lower(), declared)
+        found.setdefault(skill_file.parent.name.strip().lower(), declared)
+    return found
+
+
 def skill_toolsets_for(names: List[str]) -> List[str]:
     """Union of ``toolsets`` declared by the named skills, in declared order.
 
@@ -586,26 +607,21 @@ def skill_toolsets_for(names: List[str]) -> List[str]:
     if not ordered:
         return []
 
-    # One pass over the index: name -> declared toolsets.
-    found: Dict[str, List[str]] = {}
+    # Stat-only manifest (no file reads) keys a cached parse.  Resolving one
+    # named skill used to read/parse every SKILL.md (~81 ms with 186 skills).
+    manifest: tuple = ()
     try:
+        files = []
         for skills_dir in get_all_skills_dirs():
             if not skills_dir.is_dir():
                 continue
             for skill_file in iter_skill_index_files(skills_dir, "SKILL.md"):
-                try:
-                    raw = skill_file.read_text(encoding="utf-8")
-                    frontmatter, _ = parse_frontmatter(raw)
-                except Exception:
-                    continue
-                declared = extract_skill_toolsets(frontmatter)
-                if not declared:
-                    continue
-                name = str(frontmatter.get("name") or skill_file.parent.name).strip()
-                found.setdefault(name.lower(), declared)
-                found.setdefault(skill_file.parent.name.strip().lower(), declared)
+                st = skill_file.stat()
+                files.append((str(skill_file), st.st_mtime_ns, st.st_size))
+        manifest = tuple(files)
     except Exception:
         pass
+    found = _skill_toolset_index(manifest)
 
     toolsets: List[str] = []
     seen: set = set()

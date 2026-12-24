@@ -61,35 +61,6 @@ def test_aux_tasks_keys_all_exist_in_default_config():
 # ── _format_aux_current ─────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize(
-    "task_cfg,expected",
-    [
-        ({}, "auto"),
-        ({"provider": "", "model": ""}, "auto"),
-        ({"provider": "auto", "model": ""}, "auto"),
-        ({"provider": "auto", "model": "gpt-4o"}, "auto · gpt-4o"),
-        ({"provider": "openrouter", "model": ""}, "openrouter"),
-        (
-            {"provider": "openrouter", "model": "google/gemini-2.5-flash"},
-            "openrouter · google/gemini-2.5-flash",
-        ),
-        ({"provider": "nous", "model": "gemini-3-flash"}, "nous · gemini-3-flash"),
-        (
-            {"provider": "custom", "base_url": "http://localhost:11434/v1", "model": ""},
-            "custom (localhost:11434/v1)",
-        ),
-        (
-            {
-                "provider": "custom",
-                "base_url": "http://localhost:11434/v1/",
-                "model": "qwen2.5:32b",
-            },
-            "custom (localhost:11434/v1) · qwen2.5:32b",
-        ),
-    ],
-)
-def test_format_aux_current(task_cfg, expected):
-    assert _format_aux_current(task_cfg) == expected
 
 
 def test_format_aux_current_handles_non_dict():

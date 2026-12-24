@@ -545,7 +545,12 @@ def ensure_surface(viewport: Optional[Dict[str, int]] = None) -> Dict[str, Any]:
                 try:
                     width = int(_clamp(viewport.get("width"), _MIN_VIEWPORT, _MAX_VIEWPORT))
                     height = int(_clamp(viewport.get("height"), _MIN_VIEWPORT, _MAX_VIEWPORT))
-                    if width and height:
+                    current = _surface_state.get("viewport") or {}
+                    # Only when it changed: `set viewport` is a subprocess and
+                    # re-encodes the whole screencast.
+                    if width and height and (
+                        current.get("width") != width or current.get("height") != height
+                    ):
                         _set_viewport(width, height)
                 except (TypeError, ValueError):
                     pass
@@ -1062,6 +1067,11 @@ def _set_cookies(cookies: List[Dict[str, Any]]) -> int:
     _cdp_call("Network.setCookies", {"cookies": payload})
 
     return len(payload)
+
+
+def import_cookies(cookies: List[Dict[str, Any]]) -> int:
+    """Public wrapper for injecting cookies into the live browser context."""
+    return _set_cookies(cookies)
 
 
 # ── WebAuthn / passkeys ────────────────────────────────────────────────────

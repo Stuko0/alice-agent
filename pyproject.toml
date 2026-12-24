@@ -8,7 +8,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "alice-agent"
 version = "0.26.5"
-description = "Alice — AI agent fork for Arquant, based on Alice Agent"
+description = "Alice — a self-improving personal AI agent that lives where you do"
 readme = "README.md"
 # Upper bound is load-bearing, not cosmetic. uv resolves the project's
 # Python from `requires-python`, and an inherited `UV_PYTHON` env var (or a

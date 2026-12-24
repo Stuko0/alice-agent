@@ -134,11 +134,11 @@ class TestStdoutPipe:
 
     def test_unicode_output(self):
         def exec_fn():
-            return ("hello 世界 🌍\n", 0)
+            return ("hello ＷＹ 🌍\n", 0)
 
         handle = _ThreadedProcessHandle(exec_fn)
         handle.wait(timeout=5)
 
         output = handle.stdout.read()
-        assert "世界" in output
+        assert "ＷＹ" in output
         assert "🌍" in output

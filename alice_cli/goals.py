@@ -47,7 +47,6 @@ logger = logging.getLogger(__name__)
 DEFAULT_MAX_TURNS = 20
 DEFAULT_JUDGE_TIMEOUT = 30.0
 # Judge output budget. The freeform judge returns a one-line JSON verdict, but
-# reasoning models (deepseek-v4, qwq, etc.) burn tokens on hidden reasoning
 # before emitting the visible JSON — and the first /goal turn's prompt is
 # larger than later turns, which pushes total reply length past tight caps.
 # 200 tokens (the original default) reliably truncated the JSON on reasoning
@@ -61,7 +60,6 @@ _JUDGE_RESPONSE_SNIPPET_CHARS = 4000
 # After this many consecutive judge *parse* failures (empty output / non-JSON),
 # the loop auto-pauses and points the user at the goal_judge config. API /
 # transport errors do NOT count toward this — those are transient. This guards
-# against small models (e.g. deepseek-v4-flash) that cannot follow the strict
 # JSON reply contract; without it the loop runs until the turn budget is
 # exhausted with every reply shaped like `judge returned empty response` or
 # `judge reply was not JSON`.
@@ -288,6 +286,63 @@ _CONTRACT_ALIASES = {
     "stop if blocked": "stop_when",
     "give up when": "stop_when",
 }
+
+
+def _autonomy_config() -> Dict[str, Any]:
+    try:
+        from alice_cli.config import load_config
+
+        cfg = (load_config().get("autonomy") or {})
+        return cfg if isinstance(cfg, dict) else {}
+    except Exception:
+        return {}
+
+
+def autonomy_level() -> str:
+    level = str(_autonomy_config().get("level", "execute-bounded")).strip().lower()
+    return level if level in {"off", "propose", "execute-bounded"} else "execute-bounded"
+
+
+def autonomy_budget_ok() -> bool:
+    """False when today's estimated autonomous token budget is exhausted."""
+    cfg = _autonomy_config()
+    try:
+        budget = int(cfg.get("daily_token_budget", 0) or 0)
+        per_turn = max(1, int(cfg.get("tokens_per_turn", 50000) or 50000))
+    except (ValueError, TypeError):
+        return True
+    if budget <= 0:
+        return True
+    db = _get_session_db()
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    spent = 0
+    if db is not None:
+        try:
+            spent = int(db.get_meta(f"autonomy:spent:{day}") or 0)
+        except Exception:
+            spent = 0
+    return spent + per_turn <= budget
+
+
+def _charge_autonomy_budget() -> None:
+    cfg = _autonomy_config()
+    try:
+        budget = int(cfg.get("daily_token_budget", 0) or 0)
+        per_turn = max(1, int(cfg.get("tokens_per_turn", 50000) or 50000))
+    except (ValueError, TypeError):
+        return
+    if budget <= 0:
+        return
+    db = _get_session_db()
+    if db is None:
+        return
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    key = f"autonomy:spent:{day}"
+    try:
+        spent = int(db.get_meta(key) or 0)
+        db.set_meta(key, str(spent + per_turn))
+    except Exception:
+        pass
 
 
 @dataclass
@@ -1144,6 +1199,18 @@ class GoalManager:
         goal = (goal or "").strip()
         if not goal:
             raise ValueError("goal text is empty")
+        if autonomy_level() == "off":
+            raise RuntimeError(
+                "Autonomous goals are disabled (autonomy.level: off in config.yaml)."
+            )
+        if autonomy_level() == "propose":
+            # In propose mode only the completion contract is drafted; no
+            # self-directed continuation loop starts without explicit opt-in.
+            return GoalState(goal=goal, status="paused", turns_used=0,
+                             max_turns=int(max_turns) if max_turns else self.default_max_turns,
+                             created_at=time.time(), last_turn_at=0.0,
+                             contract=contract if contract is not None else GoalContract(),
+                             paused_reason="autonomy.level=propose")
         state = GoalState(
             goal=goal,
             status="active",
@@ -1415,6 +1482,23 @@ class GoalManager:
                 "reason": "no active goal",
                 "message": "",
             }
+
+        # Bounded autonomy: stop self-directed continuations when the daily
+        # estimated token budget is exhausted. Explicit user turns are unaffected.
+        if not user_initiated and not autonomy_budget_ok():
+            state.status = "paused"
+            state.paused_reason = "autonomy.daily_token_budget exhausted"
+            save_goal(self.session_id, state)
+            return {
+                "status": "paused",
+                "should_continue": False,
+                "continuation_prompt": None,
+                "verdict": "paused",
+                "reason": state.paused_reason,
+                "message": "Goal paused: daily autonomy budget exhausted.",
+            }
+        if not user_initiated:
+            _charge_autonomy_budget()
 
         # Wait barrier: if the loop is parked (on a live process OR a time
         # deadline that hasn't passed), quiesce — do NOT burn a turn or call

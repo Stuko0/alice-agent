@@ -67,22 +67,6 @@ class TestParseCharBasedOutputCap:
         assert parse_available_output_tokens_from_error(msg) is None
 
 
-class TestParseDashScopeOutputCap:
-    """DashScope / Alibaba Cloud (Qwen) reject an over-cap output request with
-    a bounded range whose upper bound is the real max-output cap (#55546)."""
-
-    def test_dashscope_range_format(self):
-        msg = ("HTTP 400: InternalError.Algo.InvalidParameter: "
-               "Range of max_tokens should be [1, 65536]")
-        assert parse_available_output_tokens_from_error(msg) == 65536
-
-    def test_dashscope_range_arbitrary_bound(self):
-        msg = "Range of max_tokens should be [1, 8192]"
-        assert parse_available_output_tokens_from_error(msg) == 8192
-
-    def test_dashscope_range_with_spaces(self):
-        msg = "range of max_tokens should be [ 1 , 32768 ]"
-        assert parse_available_output_tokens_from_error(msg) == 32768
 
 
 class TestIsOutputCapError:

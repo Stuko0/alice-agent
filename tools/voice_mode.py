@@ -848,7 +848,7 @@ WHISPER_HALLUCINATIONS = {
     "untertitel von stephanie geiges",
     "amara.org",
     "www.mooji.org",
-    "ご視聴ありがとうございました",
+    "ごＳＵありがとうございました",
 }
 
 # Regex patterns for repetitive hallucinations (e.g. "Thank you. Thank you. Thank you.")

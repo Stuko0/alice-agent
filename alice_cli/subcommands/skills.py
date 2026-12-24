@@ -46,7 +46,6 @@ def build_skills_parser(subparsers, *, cmd_skills: Callable) -> None:
             "huggingface",
             "voltagent",
             "gstack",
-            "minimax",
         ],
         help="Filter by source or provider (e.g. nvidia, openai) (default: all)",
     )
@@ -74,7 +73,6 @@ def build_skills_parser(subparsers, *, cmd_skills: Callable) -> None:
             "huggingface",
             "voltagent",
             "gstack",
-            "minimax",
         ],
         help="Filter by source or provider (e.g. nvidia, openai)",
     )

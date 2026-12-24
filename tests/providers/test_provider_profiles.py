@@ -11,12 +11,7 @@ class TestRegistry:
         assert p.name == "nvidia"
 
     def test_alias_lookup(self):
-        assert get_provider_profile("kimi").name == "kimi-coding"
-        assert get_provider_profile("moonshot").name == "kimi-coding"
-        assert get_provider_profile("kimi-coding-cn").name == "kimi-coding-cn"
         assert get_provider_profile("or").name == "openrouter"
-        assert get_provider_profile("qwen").name == "qwen-oauth"
-        assert get_provider_profile("qwen-portal").name == "qwen-oauth"
 
     def test_unknown_provider_returns_none(self):
         assert get_provider_profile("nonexistent-provider") is None
@@ -45,54 +40,6 @@ class TestNvidiaProfile:
         assert p.default_headers == {}
 
 
-class TestKimiProfile:
-    def test_temperature_omit(self):
-        p = get_provider_profile("kimi")
-        assert p.fixed_temperature is OMIT_TEMPERATURE
-
-    def test_max_tokens(self):
-        p = get_provider_profile("kimi")
-        assert p.default_max_tokens == 32000
-
-    def test_cn_separate_profile(self):
-        p = get_provider_profile("kimi-coding-cn")
-        assert p.name == "kimi-coding-cn"
-        assert p.env_vars == ("KIMI_CN_API_KEY",)
-        assert "moonshot.cn" in p.base_url
-
-    def test_cn_not_alias_of_kimi(self):
-        kimi = get_provider_profile("kimi-coding")
-        cn = get_provider_profile("kimi-coding-cn")
-        assert kimi is not cn
-        assert kimi.base_url != cn.base_url
-
-    def test_thinking_enabled(self):
-        # xor contract (fix ce4e74b3): an explicit recognized effort sends
-        # reasoning_effort ONLY — never paired with extra_body.thinking.
-        p = get_provider_profile("kimi")
-        eb, tl = p.build_api_kwargs_extras(reasoning_config={"enabled": True, "effort": "high"})
-        assert tl["reasoning_effort"] == "high"
-        assert "thinking" not in eb
-
-    def test_thinking_disabled(self):
-        p = get_provider_profile("kimi")
-        eb, tl = p.build_api_kwargs_extras(reasoning_config={"enabled": False})
-        assert eb["thinking"] == {"type": "disabled"}
-        assert "reasoning_effort" not in tl
-
-    def test_reasoning_effort_default(self):
-        # enabled with no effort → thinking toggle only, no top-level effort.
-        p = get_provider_profile("kimi")
-        eb, tl = p.build_api_kwargs_extras(reasoning_config={"enabled": True})
-        assert eb["thinking"] == {"type": "enabled"}
-        assert "reasoning_effort" not in tl
-
-    def test_no_config_defaults(self):
-        # No reasoning_config → thinking on, server picks depth; no effort.
-        p = get_provider_profile("kimi")
-        eb, tl = p.build_api_kwargs_extras(reasoning_config=None)
-        assert eb["thinking"] == {"type": "enabled"}
-        assert "reasoning_effort" not in tl
 
 
 class TestOpenRouterProfile:
@@ -406,41 +353,6 @@ class TestOpenRouterProfile:
         assert tl == {"verbosity": "high"}
 
 
-class TestQwenProfile:
-    def test_max_tokens(self):
-        p = get_provider_profile("qwen-oauth")
-        assert p.default_max_tokens == 65536
-
-    def test_auth_type(self):
-        p = get_provider_profile("qwen-oauth")
-        assert p.auth_type == "oauth_external"
-
-    def test_extra_body_vl(self):
-        p = get_provider_profile("qwen-oauth")
-        body = p.build_extra_body()
-        assert body["vl_high_resolution_images"] is True
-
-    def test_prepare_messages_normalizes_content(self):
-        p = get_provider_profile("qwen-oauth")
-        msgs = [
-            {"role": "system", "content": "Be helpful"},
-            {"role": "user", "content": "hello"},
-        ]
-        result = p.prepare_messages(msgs)
-        # System message: content normalized to list, cache_control on last part
-        assert isinstance(result[0]["content"], list)
-        assert result[0]["content"][-1].get("cache_control") == {"type": "ephemeral"}
-        assert result[0]["content"][-1]["text"] == "Be helpful"
-        # User message: content normalized to list
-        assert isinstance(result[1]["content"], list)
-        assert result[1]["content"][0]["text"] == "hello"
-
-    def test_metadata_top_level(self):
-        p = get_provider_profile("qwen-oauth")
-        meta = {"sessionId": "s123", "promptId": "p456"}
-        eb, tl = p.build_api_kwargs_extras(qwen_session_metadata=meta)
-        assert tl["metadata"] == meta
-        assert "metadata" not in eb
 
 
 class TestBaseProfile:

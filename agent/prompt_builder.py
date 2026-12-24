@@ -162,6 +162,25 @@ BROWSER_PANEL_GUIDANCE = (
     "</showing_pages>"
 )
 
+WORKBENCH_GUIDANCE = (
+    "<workbench>\n"
+    "The desktop app's Workbench panel (Review / Files / Terminal / Browser "
+    "tabs plus a preview rail) is the user's surface. You may present things "
+    "there with the `workbench` tool, but you do not own the layout.\n"
+    "- Use it for deliverables the user should SEE: an approved plan, a "
+    "walkthrough, a report, a dev-server URL. Not for every file you touch.\n"
+    "- Call `workbench(action='list')` before closing anything: it returns "
+    "{open, active, pane, tabs:[...]}.\n"
+    "- `show` with mode='preview' reuses one slot for iterations; mode='keep' "
+    "keeps a tab for a deliverable. Close your own stale tabs.\n"
+    "- The desktop may decline to activate a tab while the user is working "
+    "elsewhere. That is expected, not a failure: the tab opens in the "
+    "background.\n"
+    "- Never drive the user's own browser, and never use the Workbench to "
+    "conduct an interactive login loop.\n"
+    "</workbench>"
+)
+
 MEMORY_GUIDANCE = (
     "You have persistent memory across sessions. Save durable facts using the memory "
     "tool: user preferences, environment details, tool quirks, and stable conventions. "
@@ -313,7 +332,7 @@ TOOL_USE_ENFORCEMENT_GUIDANCE = (
 
 # Model name substrings that trigger tool-use enforcement guidance.
 # Add new patterns here when a model family needs explicit steering.
-TOOL_USE_ENFORCEMENT_MODELS = ("gpt", "codex", "gemini", "gemma", "grok", "glm", "qwen", "deepseek")
+TOOL_USE_ENFORCEMENT_MODELS = ("gpt", "codex", "gemini", "gemma", "grok")
 
 # Universal "finish the job" guidance — applied to ALL models, not gated
 # by model family.  Addresses two cross-model failure modes:
@@ -325,7 +344,6 @@ TOOL_USE_ENFORCEMENT_MODELS = ("gpt", "codex", "gemini", "gemma", "grok", "glm",
 #   2. Fabricating output when a real path is blocked.  When `pip` or a
 #      tool fails, some models will synthesize plausible-looking results
 #      (fake addresses, fake JSON, fake numbers) instead of reporting
-#      the blocker.  (Observed on DeepSeek v4-flash on the same task:
 #      pushed through PEP-668 wall, then returned fabricated listings.)
 #
 # Short on purpose.  This block is shipped to every user, every session,

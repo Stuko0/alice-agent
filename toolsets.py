@@ -75,7 +75,7 @@ _ALICE_STANDARD_TOOLS = [
     # platform, only its schema becomes deferrable.
     #
     # Desktop GUI terminal pane (gated on ALICE_DESKTOP via check_fn)
-    "read_terminal", "close_terminal",
+    "read_terminal", "close_terminal", "workbench",
     # Vision + image generation + speech
     "vision_analyze", "image_generate", "text_to_speech",
     # Browser automation
@@ -85,6 +85,7 @@ _ALICE_STANDARD_TOOLS = [
     "browser_vision", "browser_console", "browser_cdp", "browser_dialog",
     # Extra browser actions added with the desktop surface
     "browser_screenshot", "browser_network", "browser_tabs",
+    "browser_observe", "browser_import_cookies", "browser_wait_ready",
     "browser_act", "browser_batch",
     # Session history search
     "session_search",
@@ -207,6 +208,7 @@ TOOLSETS = {
             "browser_vision", "browser_console", "browser_cdp",
             "browser_dialog",
             "browser_screenshot", "browser_network", "browser_tabs",
+            "browser_observe", "browser_import_cookies", "browser_wait_ready",
             "browser_act", "browser_batch",
             "web_search"
         ],

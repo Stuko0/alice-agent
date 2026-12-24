@@ -49,13 +49,7 @@ _VENDOR_PREFIXES: dict[str, str] = {
     "o4": "openai",
     "gemini": "google",
     "gemma": "google",
-    "deepseek": "deepseek",
-    "glm": "z-ai",
-    "kimi": "moonshotai",
-    "minimax": "minimax",
     "grok": "x-ai",
-    "qwen": "qwen",
-    "mimo": "xiaomi",
     "trinity": "arcee-ai",
     "nemotron": "nvidia",
     "llama": "meta-llama",
@@ -89,15 +83,6 @@ _AUTHORITATIVE_NATIVE_PROVIDERS: frozenset[str] = frozenset({
 # Direct providers that accept bare native names but should repair a matching
 # provider/ prefix when users copy the aggregator form into config.yaml.
 _MATCHING_PREFIX_STRIP_PROVIDERS: frozenset[str] = frozenset({
-    "zai",
-    "kimi-coding",
-    "kimi-coding-cn",
-    "minimax",
-    "minimax-oauth",
-    "minimax-cn",
-    "alibaba",
-    "qwen-oauth",
-    "xiaomi",
     "arcee",
     "ollama-cloud",
     "custom",
@@ -105,19 +90,13 @@ _MATCHING_PREFIX_STRIP_PROVIDERS: frozenset[str] = frozenset({
     "xai",
 })
 
-# Providers whose APIs require lowercase model IDs.  Xiaomi's
-# ``api.xiaomimimo.com`` rejects mixed-case names like ``MiMo-V2.5-Pro``
 # that users might copy from marketing docs — it only accepts
-# ``mimo-v2.5-pro``.  After stripping a matching provider prefix, these
 # providers also get ``.lower()`` applied.
 _LOWERCASE_MODEL_PROVIDERS: frozenset[str] = frozenset({
-    "xiaomi",
 })
 
 # ---------------------------------------------------------------------------
-# DeepSeek special handling
 # ---------------------------------------------------------------------------
-# DeepSeek's API only recognises exactly two model identifiers.  We map
 # common aliases and patterns to the canonical names.
 
 _DEEPSEEK_REASONER_KEYWORDS: frozenset[str] = frozenset({
@@ -129,54 +108,10 @@ _DEEPSEEK_REASONER_KEYWORDS: frozenset[str] = frozenset({
 })
 
 _DEEPSEEK_CANONICAL_MODELS: frozenset[str] = frozenset({
-    "deepseek-chat",       # V3 on DeepSeek direct and most aggregators
-    "deepseek-reasoner",   # R1-family reasoning model
-    "deepseek-v4-pro",     # V4 Pro — first-class model ID
-    "deepseek-v4-flash",   # V4 Flash — first-class model ID
 })
 
-# First-class V-series IDs (``deepseek-v4-pro``, ``deepseek-v4-flash``,
-# future ``deepseek-v5-*``, dated variants like ``deepseek-v4-flash-20260423``).
-# Verified empirically 2026-04-24: DeepSeek's Chat Completions API returns
-# ``provider: DeepSeek`` / ``model: deepseek-v4-flash-20260423`` when called
-# with ``model=deepseek/deepseek-v4-flash``, so these names are not aliases
-# of ``deepseek-chat`` and must not be folded into it.
-_DEEPSEEK_V_SERIES_RE = re.compile(r"^deepseek-v\d+([-.].+)?$")
 
 
-def _normalize_for_deepseek(model_name: str) -> str:
-    """Map a model input to a DeepSeek-accepted identifier.
-
-    Rules:
-    - Already a known canonical (``deepseek-chat``/``deepseek-reasoner``/
-      ``deepseek-v4-pro``/``deepseek-v4-flash``) -> pass through.
-    - Matches the V-series pattern ``deepseek-v<digit>...`` -> pass through
-      (covers future ``deepseek-v5-*`` and dated variants without a release).
-    - Contains a reasoner keyword (r1, think, reasoning, cot, reasoner)
-      -> ``deepseek-reasoner``.
-    - Everything else -> ``deepseek-chat``.
-
-    Args:
-        model_name: The bare model name (vendor prefix already stripped).
-
-    Returns:
-        A DeepSeek-accepted model identifier.
-    """
-    bare = _strip_vendor_prefix(model_name).lower()
-
-    if bare in _DEEPSEEK_CANONICAL_MODELS:
-        return bare
-
-    # V-series first-class IDs (v4-pro, v4-flash, future v5-*, dated variants)
-    if _DEEPSEEK_V_SERIES_RE.match(bare):
-        return bare
-
-    # Check for reasoner-like keywords anywhere in the name
-    for keyword in _DEEPSEEK_REASONER_KEYWORDS:
-        if keyword in bare:
-            return "deepseek-reasoner"
-
-    return "deepseek-chat"
 
 
 # ---------------------------------------------------------------------------
@@ -285,7 +220,6 @@ def detect_vendor(model_name: str) -> Optional[str]:
         return _VENDOR_PREFIXES[first_token]
 
     # Handle patterns where the first token includes version digits,
-    # e.g. "qwen3.5-plus" -> first token "qwen3.5", but prefix is "qwen"
     for prefix, vendor in _VENDOR_PREFIXES.items():
         if name_lower.startswith(prefix):
             return vendor
@@ -396,9 +330,7 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
     #     Their /v1/models API returns bare IDs only (no vendor prefix), and
     #     the inference endpoint rejects vendor-prefixed names with HTTP 401
     #     "Model not supported".  Strip ANY leading ``vendor/`` so config
-    #     entries like ``minimax/minimax-m2.7`` or ``deepseek/deepseek-v4-flash``
     #     — commonly copied from aggregator slugs into fallback_model lists —
-    #     resolve to bare ``minimax-m2.7`` / ``deepseek-v4-flash`` the API
     #     actually serves.  See PR reviewing opencode-go fallback 401s. ---
     if provider in {"opencode-zen", "opencode-go"}:
         if "/" in name:
@@ -442,18 +374,14 @@ def normalize_model_for_provider(model_input: str, target_provider: str) -> str:
             return name.split("/", 1)[1]
         return stripped
 
-    # --- DeepSeek: map to one of two canonical names ---
     if provider == "deepseek":
         bare = _strip_matching_provider_prefix(name, provider)
         if "/" in bare:
             return bare
-        return _normalize_for_deepseek(bare)
 
     # --- Direct providers: repair matching provider prefixes only ---
     if provider in _MATCHING_PREFIX_STRIP_PROVIDERS:
         result = _strip_matching_provider_prefix(name, provider)
-        # Some providers require lowercase model IDs (e.g. Xiaomi's API
-        # rejects "MiMo-V2.5-Pro" but accepts "mimo-v2.5-pro").
         if provider in _LOWERCASE_MODEL_PROVIDERS:
             result = result.lower()
         return result

@@ -156,6 +156,9 @@ def _get_or_build_sif(image: str, executable: str = "apptainer") -> str:
 
 
 class SingularityEnvironment(BaseEnvironment):
+    isolated: bool = True
+    host_write_access: bool = False
+    network_access: bool = True
     """Hardened Singularity/Apptainer container with resource limits and persistence.
 
     Spawn-per-call: every execute() spawns a fresh ``apptainer exec ... bash -c`` process.

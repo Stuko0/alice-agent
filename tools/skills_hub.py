@@ -467,7 +467,6 @@ GITHUB_TAP_PROVIDERS = {
     "nvidia/skills": "NVIDIA",
     "voltagent/awesome-agent-skills": "VoltAgent",
     "garrytan/gstack": "gstack",
-    "minimax-ai/cli": "MiniMax",
 }
 
 

@@ -694,7 +694,6 @@ def _is_fresh_gateway_interruption(
 #     ``reasoning_content`` at send time, but only when the strings happen to
 #     match.  Carrying the original ``reasoning_content`` verbatim avoids
 #     reconstruction loss for providers that return them as distinct fields
-#     (DeepSeek/Kimi/Moonshot thinking modes).
 #   * ``reasoning_details``: opaque structured array (signature,
 #     encrypted_content) used by OpenRouter/Anthropic to maintain reasoning
 #     continuity across turns.
@@ -1263,6 +1262,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from alice_constants import get_alice_home
 from utils import atomic_json_write, atomic_yaml_write, base_url_host_matches, is_truthy_value
 _alice_home_webhook = get_alice_home()
+_alice_home = _alice_home_webhook  # legacy alias used by tests/integrations
 
 # Load environment variables from ~/.alice/.env first.
 # User-managed env files should override stale shell exports on restart.
@@ -6041,6 +6041,23 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
             self._gateway_loop = None
         logger.info("Session storage: %s", self.config.sessions_dir)
 
+        # Import the agent core off-loop, at startup.  Importing run_agent
+        # pulls in model_tools -> discover_builtin_tools() (89 modules) and
+        # the OpenAI SDK: ~1.3 s.  Doing it lazily on the first inbound
+        # message froze every platform's heartbeat and every active session
+        # on the asyncio loop for that whole second.
+        def _preimport_agent_core():
+            import importlib
+            importlib.import_module("run_agent")
+
+        # Fire-and-forget: startup must stay bounded (tests and service
+        # managers expect start() to complete in ~2s), and the loop must not
+        # block on a 1.3s import. The first inbound turn waits on the same
+        # module import, which is cheap once this task has completed.
+        self._agent_preimport_task = asyncio.create_task(
+            asyncio.to_thread(_preimport_agent_core)
+        )
+
         # Sanity-check that systemd's TimeoutStopSec covers our drain
         # window.  When the user upgraded alice-agent without re-running
         # ``alice setup``, their unit file may still encode the old
@@ -10004,8 +10021,12 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
             except Exception as e:
                 logger.warning("[Gateway] Failed to auto-load skill(s) %s: %s", _skill_names, e)
 
-        # Load conversation history from transcript
-        history = self.session_store.load_transcript(session_entry.session_id)
+        # Load conversation history from transcript.  SQLite SELECT + JSON
+        # decoding + context sanitization is O(history) and must not run on
+        # the asyncio thread: it would stall every other platform's session.
+        history = await asyncio.to_thread(
+            self.session_store.load_transcript, session_entry.session_id
+        )
         
         # -----------------------------------------------------------------
         # Session hygiene: auto-compress pathologically large transcripts
@@ -10155,7 +10176,6 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
                     # headroom (agent's own compressor runs at 50%).  A previous 1.4x
                     # multiplier tried to compensate by inflating the threshold, but
                     # 85% * 1.4 = 119% of context — which exceeds the model's limit
-                    # and prevented hygiene from ever firing for ~200K models (GLM-5).
 
                 # Hard safety valve: force compression if message count is
                 # extreme, regardless of token estimates.  This breaks the
@@ -17821,8 +17841,6 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
             if _agent is not None and hasattr(_agent, 'model') and not _run_failed:
                 _cfg_model = _resolve_gateway_model()
                 # Normalize _cfg_model the same way AIAgent.__init__ does, so a
-                # vendor-prefixed config value (e.g. "deepseek/deepseek-v4-pro")
-                # matches the agent's stripped model ("deepseek-v4-pro") on
                 # native providers. Without this, _agent.model != _cfg_model is
                 # always true for vendor-prefixed config and the cached agent is
                 # evicted on every successful turn — destroying prompt caching.
@@ -18168,7 +18186,6 @@ class GatewayRunner(GatewayAuthorizationMixin, GatewayKanbanWatchersMixin, Gatew
         #
         # Also never suppress when the final response is "(empty)" — this
         # means the model failed to produce content after tool calls (common
-        # with mimo-v2-pro, GLM-5, etc.).  The stream consumer may have
         # sent intermediate text ("Let me search for that…") alongside the
         # tool call, setting already_sent=True, but that text is NOT the
         # final answer.  Suppressing delivery here leaves the user staring

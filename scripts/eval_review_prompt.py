@@ -403,17 +403,31 @@ def _print_offline(fixtures: List[Dict[str, Any]]) -> int:
     return 1 if bad else 0
 
 
-def _print_live(results: List[Dict[str, Any]]) -> int:
+def aggregate_score(results: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Aggregate per-fixture checks into one score.
+
+    A fixture whose model call failed counts as one failed check so a broken
+    run can never look like a good score.
+    """
     total = passed = 0
+    for res in results:
+        if res.get("error"):
+            total += 1
+            continue
+        for check in res.get("checks") or []:
+            total += 1
+            passed += 1 if check.get("ok") else 0
+    pct = (100.0 * passed / total) if total else 0.0
+    return {"passed": passed, "total": total, "pct": round(pct, 1)}
+
+
+def _print_live(results: List[Dict[str, Any]], *, as_json: bool = False, min_score: float = 100.0) -> int:
     for res in results:
         print(f"\n=== {res['fixture']}")
         if res.get("error"):
             print(f"  ✗ model call failed: {res['error']}")
-            total += 1
             continue
         for check in res["checks"]:
-            total += 1
-            passed += 1 if check["ok"] else 0
             mark = "✓" if check["ok"] else "✗"
             print(f"  {mark} {check['check']}  [{check['detail']}]")
         actions = [
@@ -427,10 +441,14 @@ def _print_live(results: List[Dict[str, Any]]) -> int:
         ]
         if failed_calls:
             print(f"  rejected calls: {[str(a['result'].get('error'))[:120] for a in failed_calls]}")
-    pct = (100.0 * passed / total) if total else 0.0
-    print(f"\n=== score: {passed}/{total} checks passed ({pct:.0f}%)")
+    score = aggregate_score(results)
+    if as_json:
+        print(json.dumps(score))
+    print(f"\n=== score: {score['passed']}/{score['total']} checks passed ({score['pct']:.0f}%)")
+    if score["total"] and score["pct"] < min_score:
+        print(f"✖ below the minimum score ({min_score:.0f}%)")
     print("Single sample per fixture — repeat runs before trusting a small delta.")
-    return 0 if passed == total and total else 1
+    return 0 if score["total"] and score["pct"] >= min_score else 1
 
 
 def main() -> int:
@@ -441,6 +459,9 @@ def main() -> int:
     parser.add_argument("--timeout", type=float, default=120.0, help="per-call timeout in seconds")
     parser.add_argument("--provider", default=None, help="override the auxiliary provider")
     parser.add_argument("--model", default=None, help="override the auxiliary model")
+    parser.add_argument("--min-score", type=float, default=100.0,
+                        help="live mode: minimum aggregate %% of checks to exit 0 (default 100)")
+    parser.add_argument("--json", action="store_true", help="live mode: also print the aggregate score as JSON")
     args = parser.parse_args()
 
     fixtures = load_fixtures(args.only)
@@ -471,7 +492,7 @@ def main() -> int:
                              provider=args.provider, model=args.model)
             for fx in fixtures
         ]
-        return _print_live(results)
+        return _print_live(results, as_json=args.json, min_score=args.min_score)
     finally:
         print(f"\ntemp ALICE_HOME used for the run: {home} (removed)")
         shutil.rmtree(home, ignore_errors=True)

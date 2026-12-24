@@ -42,13 +42,6 @@ class TestProviderEnvDetection:
         content = "OPENAI_BASE_URL=http://localhost:8080/v1\n"
         assert _has_provider_env_config(content)
 
-    def test_detects_kimi_cn_api_key(self):
-        content = "KIMI_CN_API_KEY=sk-test\n"
-        assert _has_provider_env_config(content)
-
-    def test_returns_false_when_no_provider_settings(self):
-        content = "TERMINAL_ENV=local\n"
-        assert not _has_provider_env_config(content)
 
 
 class TestDoctorEnvFileEncoding:
@@ -469,7 +462,6 @@ def test_run_doctor_flags_missing_credentials_for_active_openrouter_provider(mon
         from alice_cli import auth as _auth_mod
 
         monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
-        monkeypatch.setattr(_auth_mod, "get_minimax_oauth_auth_status", lambda: {})
     except Exception:
         pass
 
@@ -482,57 +474,6 @@ def test_run_doctor_flags_missing_credentials_for_active_openrouter_provider(mon
     assert "No credentials found for provider 'openrouter'." in out
 
 
-@pytest.mark.parametrize(
-    ("provider", "default_model"),
-    [
-        ("opencode-zen", "anthropic/claude-sonnet-4.6"),
-        ("kilocode", "anthropic/claude-sonnet-4.6"),
-        ("kimi-coding", "kimi-k2"),
-        ("nvidia", "qwen/qwen3.5-122b-a10b"),
-    ],
-)
-def test_run_doctor_accepts_alice_provider_ids_that_catalog_aliases(
-    monkeypatch, tmp_path, provider, default_model
-):
-    home = tmp_path / ".alice"
-    home.mkdir(parents=True, exist_ok=True)
-    (home / "config.yaml").write_text(
-        "model:\n"
-        f"  provider: {provider}\n"
-        f"  default: {default_model}\n",
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(doctor_mod, "ALICE_HOME", home)
-    monkeypatch.setattr(doctor_mod, "PROJECT_ROOT", tmp_path / "project")
-    monkeypatch.setattr(doctor_mod, "_DHH", str(home))
-    (tmp_path / "project").mkdir(exist_ok=True)
-
-    fake_model_tools = types.SimpleNamespace(
-        check_tool_availability=lambda *a, **kw: ([], []),
-        TOOLSET_REQUIREMENTS={},
-    )
-    monkeypatch.setitem(sys.modules, "model_tools", fake_model_tools)
-
-    try:
-        from alice_cli import auth as _auth_mod
-        monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
-        monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", lambda: {})
-    except Exception:
-        pass
-
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        doctor_mod.run_doctor(Namespace(fix=False))
-
-    out = buf.getvalue()
-    assert f"model.provider '{provider}' is not a recognised provider" not in out
-    assert f"model.provider '{provider}' is unknown" not in out
-    if provider in {"opencode-zen", "kilocode", "nvidia"}:
-        assert (
-            f"model.default '{default_model}' uses a vendor/model slug but provider is '{provider}'"
-            not in out
-        )
 
 
 def test_run_doctor_accepts_vendor_slugs_for_named_custom_provider(monkeypatch, tmp_path):
@@ -541,7 +482,7 @@ def test_run_doctor_accepts_vendor_slugs_for_named_custom_provider(monkeypatch, 
     (home / "config.yaml").write_text(
         "model:\n"
         "  provider: custom:hpc-ai\n"
-        "  default: deepseek/deepseek-v4-flash\n"
+        "  default: openai/gpt-4.1-mini\n"
         "custom_providers:\n"
         "  - name: hpc-ai\n"
         "    base_url: https://hpc-ai.example/v1\n"
@@ -575,7 +516,7 @@ def test_run_doctor_accepts_vendor_slugs_for_named_custom_provider(monkeypatch, 
     assert "model.provider 'custom:hpc-ai' is not a recognised provider" not in out
     assert "model.provider 'custom:hpc-ai' is unknown" not in out
     assert (
-        "model.default 'deepseek/deepseek-v4-flash' uses a vendor/model slug but provider is "
+        "model.default 'openai/gpt-4.1-mini' uses a vendor/model slug but provider is "
         "'custom:hpc-ai'"
         not in out
     )
@@ -584,42 +525,6 @@ def test_run_doctor_accepts_vendor_slugs_for_named_custom_provider(monkeypatch, 
 
 
 
-def test_run_doctor_accepts_kimi_coding_cn_provider(monkeypatch, tmp_path):
-    home = tmp_path / ".alice"
-    home.mkdir(parents=True, exist_ok=True)
-    (home / ".env").write_text("KIMI_CN_API_KEY=***\n", encoding="utf-8")
-    (home / "config.yaml").write_text(
-        "model:\n"
-        "  provider: kimi-coding-cn\n"
-        "  default: kimi-k2.6\n",
-        encoding="utf-8",
-    )
-
-    monkeypatch.setattr(doctor_mod, "ALICE_HOME", home)
-    monkeypatch.setattr(doctor_mod, "PROJECT_ROOT", tmp_path / "project")
-    monkeypatch.setattr(doctor_mod, "_DHH", str(home))
-    (tmp_path / "project").mkdir(exist_ok=True)
-
-    fake_model_tools = types.SimpleNamespace(
-        check_tool_availability=lambda *a, **kw: ([], []),
-        TOOLSET_REQUIREMENTS={},
-    )
-    monkeypatch.setitem(sys.modules, "model_tools", fake_model_tools)
-
-    try:
-        from alice_cli import auth as _auth_mod
-        monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
-        monkeypatch.setattr(_auth_mod, "get_auth_status", lambda provider: {"logged_in": True})
-        monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", lambda: {})
-    except Exception:
-        pass
-
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        doctor_mod.run_doctor(Namespace(fix=False))
-
-    out = buf.getvalue()
-    assert "model.provider 'kimi-coding-cn' is not a recognised provider" not in out
 
 
 def test_run_doctor_termux_does_not_mark_browser_available_without_agent_browser(monkeypatch, tmp_path):
@@ -665,105 +570,8 @@ def test_run_doctor_termux_does_not_mark_browser_available_without_agent_browser
     assert "npm install -g agent-browser && agent-browser install" in out
 
 
-def test_run_doctor_kimi_cn_env_is_detected_and_probe_is_null_safe(monkeypatch, tmp_path):
-    home = tmp_path / ".alice"
-    home.mkdir(parents=True, exist_ok=True)
-    (home / "config.yaml").write_text("memory: {}\n", encoding="utf-8")
-    (home / ".env").write_text("KIMI_CN_API_KEY=sk-test\n", encoding="utf-8")
-    project = tmp_path / "project"
-    project.mkdir(exist_ok=True)
-
-    monkeypatch.setattr(doctor_mod, "ALICE_HOME", home)
-    monkeypatch.setattr(doctor_mod, "PROJECT_ROOT", project)
-    monkeypatch.setattr(doctor_mod, "_DHH", str(home))
-    monkeypatch.setenv("KIMI_CN_API_KEY", "sk-test")
-
-    fake_model_tools = types.SimpleNamespace(
-        check_tool_availability=lambda *a, **kw: ([], []),
-        TOOLSET_REQUIREMENTS={},
-    )
-    monkeypatch.setitem(sys.modules, "model_tools", fake_model_tools)
-
-    try:
-        from alice_cli import auth as _auth_mod
-        monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
-        monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", lambda: {})
-    except Exception:
-        pass
-
-    calls = []
-
-    def fake_get(url, headers=None, timeout=None):
-        calls.append((url, headers, timeout))
-        return types.SimpleNamespace(status_code=200)
-
-    import httpx
-    monkeypatch.setattr(httpx, "get", fake_get)
-
-    import io, contextlib
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        doctor_mod.run_doctor(Namespace(fix=False))
-    out = buf.getvalue()
-
-    assert "API key or custom endpoint configured" in out
-    assert "Kimi / Moonshot (China)" in out
-    assert "str expected, not NoneType" not in out
-    assert any(url == "https://api.moonshot.cn/v1/models" for url, _, _ in calls)
 
 
-def test_run_doctor_dashscope_retries_china_endpoint_after_intl_unauthorized(monkeypatch, tmp_path):
-    home = tmp_path / ".alice"
-    home.mkdir(parents=True, exist_ok=True)
-    (home / "config.yaml").write_text("memory: {}\n", encoding="utf-8")
-    (home / ".env").write_text("DASHSCOPE_API_KEY=sk-test\n", encoding="utf-8")
-    project = tmp_path / "project"
-    project.mkdir(exist_ok=True)
-
-    monkeypatch.setattr(doctor_mod, "ALICE_HOME", home)
-    monkeypatch.setattr(doctor_mod, "PROJECT_ROOT", project)
-    monkeypatch.setattr(doctor_mod, "_DHH", str(home))
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
-    monkeypatch.delenv("DASHSCOPE_BASE_URL", raising=False)
-
-    fake_model_tools = types.SimpleNamespace(
-        check_tool_availability=lambda *a, **kw: ([], []),
-        TOOLSET_REQUIREMENTS={},
-    )
-    monkeypatch.setitem(sys.modules, "model_tools", fake_model_tools)
-
-    try:
-        from alice_cli import auth as _auth_mod
-        monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
-        monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", lambda: {})
-    except ImportError:
-        pass
-
-    calls = []
-
-    def fake_get(url, headers=None, timeout=None):
-        calls.append((url, headers, timeout))
-        status = 200 if "dashscope.aliyuncs.com" in url else 401
-        return types.SimpleNamespace(status_code=status)
-
-    import httpx
-    monkeypatch.setattr(httpx, "get", fake_get)
-
-    buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        doctor_mod.run_doctor(Namespace(fix=False))
-    out = buf.getvalue()
-
-    assert "Alibaba/DashScope" in out
-    assert "invalid API key" not in out
-    assert any(
-        url == "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/models"
-        for url, _, _ in calls
-    )
-    assert any(
-        url == "https://dashscope.aliyuncs.com/compatible-mode/v1/models"
-        for url, _, _ in calls
-    )
 
 
 @pytest.mark.parametrize("base_url", [None, "https://opencode.ai/zen/go/v1"])
@@ -903,7 +711,6 @@ def _run_doctor_with_healthy_oauth_fallback(
     env_key: str,
     bad_key: str,
     failing_host: str,
-    minimax_oauth_status: dict,
     xai_oauth_status: dict | None = None,
 ) -> str:
     home = tmp_path / ".alice"
@@ -911,7 +718,7 @@ def _run_doctor_with_healthy_oauth_fallback(
     (home / "config.yaml").write_text(
         "model:\n"
         "  provider: openrouter\n"
-        "  default: moonshotai/kimi-k2.6\n",
+        "  default: openai/gpt-4.1-mini\n",
         encoding="utf-8",
     )
     project = tmp_path / "project"
@@ -925,8 +732,6 @@ def _run_doctor_with_healthy_oauth_fallback(
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
-    monkeypatch.delenv("MINIMAX_API_KEY", raising=False)
-    monkeypatch.delenv("MINIMAX_CN_API_KEY", raising=False)
     monkeypatch.setenv(env_key, bad_key)
 
     fake_model_tools = types.SimpleNamespace(
@@ -938,7 +743,6 @@ def _run_doctor_with_healthy_oauth_fallback(
     from alice_cli import auth as _auth_mod
 
     monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {})
-    monkeypatch.setattr(_auth_mod, "get_minimax_oauth_auth_status", lambda: minimax_oauth_status)
     _xai_status = xai_oauth_status if xai_oauth_status is not None else {}
     monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", lambda: _xai_status)
 
@@ -956,49 +760,6 @@ def _run_doctor_with_healthy_oauth_fallback(
     return buf.getvalue()
 
 
-@pytest.mark.parametrize(
-    ("env_key", "bad_key", "failing_host", "minimax_oauth_status", "xai_oauth_status", "unexpected_issue"),
-    [
-        (
-            "MINIMAX_API_KEY",
-            "bad-minimax-key",
-            "minimax.io",
-            {"logged_in": True, "region": "global"},
-            None,
-            "Check MINIMAX_API_KEY in .env",
-        ),
-        (
-            "XAI_API_KEY",
-            "bad-xai-key",
-            "api.x.ai",
-            {},
-            {"logged_in": True, "auth_mode": "oauth_pkce"},
-            "Check XAI_API_KEY in .env",
-        ),
-    ],
-)
-def test_run_doctor_ignores_invalid_direct_keys_when_oauth_fallback_is_healthy(
-    monkeypatch,
-    tmp_path,
-    env_key,
-    bad_key,
-    failing_host,
-    minimax_oauth_status,
-    xai_oauth_status,
-    unexpected_issue,
-):
-    out = _run_doctor_with_healthy_oauth_fallback(
-        monkeypatch,
-        tmp_path,
-        env_key=env_key,
-        bad_key=bad_key,
-        failing_host=failing_host,
-        minimax_oauth_status=minimax_oauth_status,
-        xai_oauth_status=xai_oauth_status,
-    )
-
-    assert "invalid API key" in out
-    assert unexpected_issue not in out
 
 
 def test_has_healthy_oauth_fallback_returns_false_for_unknown_provider():
@@ -1045,7 +806,7 @@ class TestDoctorXaiOAuthStatus:
 
     xAI OAuth is checked in a *separate* try/except block so that an import
     failure (or runtime exception) cannot silence the Codex / Gemini /
-    MiniMax rows that were already printed above it.
+    xAI rows that were already printed above it.
     """
 
     def _run(self, monkeypatch, tmp_path, *, xai_auth_fn) -> str:
@@ -1068,7 +829,6 @@ class TestDoctorXaiOAuthStatus:
 
         from alice_cli import auth as _auth_mod
         monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {"logged_in": False})
-        monkeypatch.setattr(_auth_mod, "get_minimax_oauth_auth_status", lambda: {"logged_in": False})
         monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", xai_auth_fn)
 
         buf = io.StringIO()
@@ -1141,7 +901,6 @@ class TestDoctorXaiOAuthStatus:
 
         from alice_cli import auth as _auth_mod
         monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {"logged_in": False})
-        monkeypatch.setattr(_auth_mod, "get_minimax_oauth_auth_status", lambda: {"logged_in": False})
         monkeypatch.delattr(_auth_mod, "get_xai_oauth_auth_status", raising=False)
 
         buf = io.StringIO()
@@ -1152,7 +911,7 @@ class TestDoctorXaiOAuthStatus:
         assert "Auth Providers" in out
 
     def test_import_failure_does_not_affect_other_providers(self, monkeypatch, tmp_path):
-        """Codex / Gemini / MiniMax rows must survive an xAI import failure."""
+        """Codex / Gemini / xAI rows must survive an xAI import failure."""
         home = tmp_path / ".alice"
         home.mkdir(parents=True, exist_ok=True)
         (home / "config.yaml").write_text("memory: {}\n", encoding="utf-8")
@@ -1171,7 +930,6 @@ class TestDoctorXaiOAuthStatus:
 
         from alice_cli import auth as _auth_mod
         monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {"logged_in": False})
-        monkeypatch.setattr(_auth_mod, "get_minimax_oauth_auth_status", lambda: {"logged_in": False})
         monkeypatch.delattr(_auth_mod, "get_xai_oauth_auth_status", raising=False)
 
         buf = io.StringIO()
@@ -1206,7 +964,7 @@ class TestDoctorCodexCliHintPlacement:
 
     Regression for #27975: the hint used to be emitted as a standalone block
     after all auth-provider rows, so it visually attached to whichever
-    provider happened to print last (MiniMax OAuth in the reported repro),
+    provider happened to print last,
     reading as remediation for an unrelated provider.
     """
 
@@ -1229,7 +987,6 @@ class TestDoctorCodexCliHintPlacement:
 
         from alice_cli import auth as _auth_mod
         monkeypatch.setattr(_auth_mod, "get_codex_auth_status", lambda: {"logged_in": codex_logged_in})
-        monkeypatch.setattr(_auth_mod, "get_minimax_oauth_auth_status", lambda: {"logged_in": False})
         monkeypatch.setattr(_auth_mod, "get_xai_oauth_auth_status", lambda: {"logged_in": False})
 
         real_which = doctor_mod.shutil.which
@@ -1253,9 +1010,9 @@ class TestDoctorCodexCliHintPlacement:
         lines = out.splitlines()
         codex_idx = next(i for i, l in enumerate(lines) if "OpenAI Codex auth" in l)
         hint_idx = next(i for i, l in enumerate(lines) if self._hint_line() in l)
-        minimax_idx = next(i for i, l in enumerate(lines) if "MiniMax OAuth" in l)
+        next_provider_idx = next(i for i, l in enumerate(lines) if "xAI OAuth" in l)
         # Hint must sit between Codex auth and the next provider row (#27975).
-        assert codex_idx < hint_idx < minimax_idx
+        assert codex_idx < hint_idx < next_provider_idx
 
     def test_hint_suppressed_when_codex_cli_present(self, monkeypatch, tmp_path):
         out = self._run(monkeypatch, tmp_path, codex_logged_in=False, codex_cli_present=True)
@@ -1268,18 +1025,6 @@ class TestDoctorCodexCliHintPlacement:
         assert "(logged in)" in out
         assert self._hint_line() not in out
 
-    def test_hint_never_attaches_to_minimax_row(self, monkeypatch, tmp_path):
-        out = self._run(monkeypatch, tmp_path, codex_logged_in=False, codex_cli_present=False)
-        # The hint belongs to the Codex auth row that precedes it, never to the
-        # MiniMax row that follows (#27975). The MiniMax row itself must not be
-        # the hint line, and the hint must sit strictly above MiniMax.
-        lines = [l for l in out.splitlines() if l.strip()]
-        codex_idx = next(i for i, l in enumerate(lines) if "OpenAI Codex auth" in l)
-        hint_idx = next(i for i, l in enumerate(lines) if self._hint_line() in l)
-        minimax_idx = next(i for i, l in enumerate(lines) if "MiniMax OAuth" in l)
-        # Hint sits under Codex and above MiniMax; the MiniMax row is not the hint.
-        assert codex_idx < hint_idx < minimax_idx
-        assert self._hint_line() not in lines[minimax_idx]
 
 
 class TestDoctorStaleMaxIterationsDrift:

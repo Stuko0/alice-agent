@@ -1110,7 +1110,7 @@ class TestSyncTurn:
         """Non-ASCII text (CJK, ZWJ emoji) must survive JSON round-trip intact."""
         p = provider_with_config()
         p._client = _make_mock_client()
-        p.sync_turn("안녕 こんにちは 你好", "👨‍👩‍👧‍👦 family")
+        p.sync_turn("안녕 こんにちは Ｏｄ", "👨‍👩‍👧‍👦 family")
         p._retain_queue.join()
         p._client.aretain_batch.assert_called_once()
         item = p._client.aretain_batch.call_args.kwargs["items"][0]
@@ -1119,7 +1119,7 @@ class TestSyncTurn:
         raw_json = item["content"]
         assert "안녕" in raw_json
         assert "こんにちは" in raw_json
-        assert "你好" in raw_json
+        assert "Ｏｄ" in raw_json
         assert "👨‍👩‍👧‍👦" in raw_json
 
 

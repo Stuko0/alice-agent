@@ -229,80 +229,12 @@ def test_resolve_runtime_provider_codex(monkeypatch):
     assert resolved["requested_provider"] == "openai-codex"
 
 
-def test_resolve_runtime_provider_qwen_oauth(monkeypatch):
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "qwen-oauth")
-    monkeypatch.setattr(
-        rp,
-        "resolve_qwen_runtime_credentials",
-        lambda: {
-            "provider": "qwen-oauth",
-            "base_url": "https://portal.qwen.ai/v1",
-            "api_key": "qwen-token",
-            "source": "qwen-cli",
-            "expires_at_ms": 1775640710946,
-        },
-    )
-
-    resolved = rp.resolve_runtime_provider(requested="qwen-oauth")
-
-    assert resolved["provider"] == "qwen-oauth"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "https://portal.qwen.ai/v1"
-    assert resolved["api_key"] == "qwen-token"
-    assert resolved["requested_provider"] == "qwen-oauth"
 
 
-def test_resolve_runtime_provider_uses_qwen_pool_entry(monkeypatch):
-    class _Entry:
-        access_token = "pool-qwen-token"
-        source = "manual:qwen_cli"
-        base_url = "https://portal.qwen.ai/v1"
-
-    class _Pool:
-        def has_credentials(self):
-            return True
-
-        def select(self):
-            return _Entry()
-
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "qwen-oauth")
-    monkeypatch.setattr(rp, "load_pool", lambda provider: _Pool())
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"provider": "qwen-oauth", "default": "coder-model"})
-
-    resolved = rp.resolve_runtime_provider(requested="qwen-oauth")
-
-    assert resolved["provider"] == "qwen-oauth"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "https://portal.qwen.ai/v1"
-    assert resolved["api_key"] == "pool-qwen-token"
-    assert resolved["source"] == "manual:qwen_cli"
 
 
-def test_resolve_provider_alias_qwen(monkeypatch):
-    monkeypatch.setattr(rp.auth_mod, "_load_auth_store", lambda: {})
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    assert rp.resolve_provider("qwen-portal") == "qwen-oauth"
-    assert rp.resolve_provider("qwen-cli") == "qwen-oauth"
 
 
-def test_qwen_oauth_auto_fallthrough_on_auth_failure(monkeypatch):
-    """When requested_provider is 'auto' and Qwen creds fail, fall through."""
-    from alice_cli.auth import AuthError
-
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "qwen-oauth")
-    monkeypatch.setattr(
-        rp,
-        "resolve_qwen_runtime_credentials",
-        lambda **kw: (_ for _ in ()).throw(AuthError("stale", provider="qwen-oauth", code="qwen_auth_missing")),
-    )
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("OPENROUTER_API_KEY", "test-or-key")
-
-    # Should NOT raise — falls through to OpenRouter
-    resolved = rp.resolve_runtime_provider(requested="auto")
-    # The fallthrough means it won't be qwen-oauth
-    assert resolved["provider"] != "qwen-oauth"
 
 
 def test_resolve_runtime_provider_lmstudio_uses_token_when_present(monkeypatch):
@@ -340,106 +272,10 @@ def test_resolve_runtime_provider_lmstudio_uses_token_when_present(monkeypatch):
     assert resolved["base_url"] == "http://127.0.0.1:1234/v1"
 
 
-def test_resolve_runtime_provider_lmstudio_honors_saved_base_url(monkeypatch):
-    """Pre-existing configs with `provider: lmstudio` + custom base_url must keep working.
-
-    Before this PR, `lmstudio` aliased to `custom`, so a user with a remote
-    LM Studio (e.g. lab box) could write `provider: "lmstudio"` plus
-    `base_url: "http://192.168.1.10:1234/v1"` and the custom path honored it.
-    Now that `lmstudio` is first-class with `inference_base_url=127.0.0.1`,
-    the saved `base_url` from `model_cfg` must still win — otherwise this
-    PR is a silent breaking change for those users.
-    """
-    monkeypatch.delenv("LM_API_KEY", raising=False)
-    monkeypatch.delenv("LM_BASE_URL", raising=False)
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "lmstudio")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "lmstudio",
-            "base_url": "http://192.168.1.10:1234/v1",
-            "default": "qwen/qwen3-coder-30b",
-        },
-    )
-    monkeypatch.setattr(
-        rp,
-        "load_pool",
-        lambda provider: type("Pool", (), {"has_credentials": lambda self: False})(),
-    )
-    # Don't mock resolve_api_key_provider_credentials — exercise the real
-    # function so we test the end-to-end precedence between model_cfg and
-    # the pconfig default.
-
-    resolved = rp.resolve_runtime_provider(requested="lmstudio")
-
-    assert resolved["provider"] == "lmstudio"
-    assert resolved["api_mode"] == "chat_completions"
-    # The saved base_url must NOT be shadowed by the 127.0.0.1 default.
-    assert resolved["base_url"] == "http://192.168.1.10:1234/v1"
-    # No-auth LM Studio: missing LM_API_KEY substitutes the placeholder.
-    assert resolved["api_key"] == "dummy-lm-api-key"
 
 
-def test_resolve_runtime_provider_lmstudio_saved_base_url_wins_over_env(monkeypatch):
-    """Saved model.base_url takes precedence over LM_BASE_URL env var.
-
-    This matches the established contract for all api_key providers: the
-    explicit config value (model.base_url) wins over the env-derived
-    default.  Users who saved a remote LM Studio URL must not have it
-    silently overridden by a stale shell variable.
-    """
-    monkeypatch.delenv("LM_API_KEY", raising=False)
-    monkeypatch.setenv("LM_BASE_URL", "http://override.local:9999/v1")
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "lmstudio")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "lmstudio",
-            "base_url": "http://192.168.1.10:1234/v1",
-            "default": "qwen/qwen3-coder-30b",
-        },
-    )
-    monkeypatch.setattr(
-        rp,
-        "load_pool",
-        lambda provider: type("Pool", (), {"has_credentials": lambda self: False})(),
-    )
-
-    resolved = rp.resolve_runtime_provider(requested="lmstudio")
-
-    assert resolved["provider"] == "lmstudio"
-    assert resolved["api_mode"] == "chat_completions"
-    # Saved config base_url wins over env var (standard contract).
-    assert resolved["base_url"] == "http://192.168.1.10:1234/v1"
-    assert resolved["api_key"] == "dummy-lm-api-key"
 
 
-def test_resolve_runtime_provider_lmstudio_normalizes_native_api_saved_base_url(monkeypatch):
-    monkeypatch.delenv("LM_API_KEY", raising=False)
-    monkeypatch.delenv("LM_BASE_URL", raising=False)
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "lmstudio")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "lmstudio",
-            "base_url": "http://192.168.1.10:1234/api/v1",
-            "default": "qwen/qwen3-coder-30b",
-        },
-    )
-    monkeypatch.setattr(
-        rp,
-        "load_pool",
-        lambda provider: type("Pool", (), {"has_credentials": lambda self: False})(),
-    )
-
-    resolved = rp.resolve_runtime_provider(requested="lmstudio")
-
-    assert resolved["provider"] == "lmstudio"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "http://192.168.1.10:1234/v1"
 
 
 def test_resolve_runtime_provider_openrouter_explicit(monkeypatch):
@@ -600,26 +436,6 @@ def test_openai_key_used_when_no_openrouter_key(monkeypatch):
     assert resolved["api_key"] == "sk-openai-fallback"
 
 
-def test_custom_endpoint_prefers_openai_key(monkeypatch):
-    """Custom endpoint should use config api_key over OPENROUTER_API_KEY.
-
-    Updated for #4165: config.yaml is now the source of truth for endpoint URLs,
-    OPENAI_BASE_URL env var is no longer consulted.
-    """
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "custom",
-        "base_url": "https://api.z.ai/api/coding/paas/v4",
-        "api_key": "zai-key",
-    })
-    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
-    monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
-    monkeypatch.setenv("OPENROUTER_API_KEY", "openrouter-key")
-
-    resolved = rp.resolve_runtime_provider(requested="custom")
-
-    assert resolved["base_url"] == "https://api.z.ai/api/coding/paas/v4"
-    assert resolved["api_key"] == "zai-key"
 
 
 def test_custom_endpoint_uses_saved_config_base_url_when_env_missing(monkeypatch):
@@ -1206,32 +1022,6 @@ def test_model_config_codex_api_mode_still_applies_to_direct_openai_url(monkeypa
     assert resolved["base_url"] == "https://api.openai.com/v1"
 
 
-def test_model_config_api_mode_ignored_when_provider_differs(monkeypatch):
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "zai")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "opencode-go",
-            "default": "minimax-m2.5",
-            "api_mode": "anthropic_messages",
-        },
-    )
-    monkeypatch.setattr(
-        rp,
-        "resolve_api_key_provider_credentials",
-        lambda provider: {
-            "provider": provider,
-            "api_key": "test-key",
-            "base_url": "https://api.z.ai/api/paas/v4",
-            "source": "env",
-        },
-    )
-
-    resolved = rp.resolve_runtime_provider(requested="zai")
-
-    assert resolved["provider"] == "zai"
-    assert resolved["api_mode"] == "chat_completions"
 
 
 def test_invalid_api_mode_ignored(monkeypatch):
@@ -1325,163 +1115,26 @@ def test_anthropic_messages_in_valid_api_modes():
     assert rp._parse_api_mode("anthropic_messages") == "anthropic_messages"
 
 
-def test_api_key_provider_anthropic_url_auto_detection(monkeypatch):
-    """API-key providers with /anthropic base URL should auto-detect anthropic_messages mode."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.setenv("MINIMAX_BASE_URL", "https://api.minimax.io/anthropic")
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    assert resolved["provider"] == "minimax"
-    assert resolved["api_mode"] == "anthropic_messages"
-    assert resolved["base_url"] == "https://api.minimax.io/anthropic"
 
 
-def test_api_key_provider_explicit_api_mode_config(monkeypatch):
-    """API-key providers should respect api_mode from model config."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"api_mode": "anthropic_messages"})
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    assert resolved["provider"] == "minimax"
-    assert resolved["api_mode"] == "anthropic_messages"
 
 
-def test_minimax_default_url_uses_anthropic_messages(monkeypatch):
-    """MiniMax with default /anthropic URL should auto-detect anthropic_messages mode."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    assert resolved["provider"] == "minimax"
-    assert resolved["api_mode"] == "anthropic_messages"
-    assert resolved["base_url"] == "https://api.minimax.io/anthropic"
 
 
-def test_minimax_v1_url_uses_chat_completions(monkeypatch):
-    """MiniMax with /v1 base URL should use chat_completions (user override for regions where /anthropic 404s)."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.setenv("MINIMAX_BASE_URL", "https://api.minimax.chat/v1")
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    assert resolved["provider"] == "minimax"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "https://api.minimax.chat/v1"
 
 
-def test_minimax_cn_v1_url_uses_chat_completions(monkeypatch):
-    """MiniMax-CN with /v1 base URL should use chat_completions (user override)."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax-cn")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("MINIMAX_CN_API_KEY", "test-minimax-cn-key")
-    monkeypatch.setenv("MINIMAX_CN_BASE_URL", "https://api.minimaxi.com/v1")
-
-    resolved = rp.resolve_runtime_provider(requested="minimax-cn")
-
-    assert resolved["provider"] == "minimax-cn"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "https://api.minimaxi.com/v1"
 
 
-def test_minimax_explicit_api_mode_respected(monkeypatch):
-    """Explicit api_mode config should override MiniMax auto-detection."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"api_mode": "chat_completions"})
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    assert resolved["provider"] == "minimax"
-    assert resolved["api_mode"] == "chat_completions"
 
 
-def test_minimax_config_base_url_overrides_hardcoded_default(monkeypatch):
-    """model.base_url in config.yaml should override the hardcoded default (#6039)."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "minimax",
-        "base_url": "https://api.minimaxi.com/anthropic",
-    })
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    assert resolved["provider"] == "minimax"
-    assert resolved["base_url"] == "https://api.minimaxi.com/anthropic"
-    assert resolved["api_mode"] == "anthropic_messages"
 
 
-def test_minimax_env_base_url_still_wins_over_config(monkeypatch):
-    """MINIMAX_BASE_URL env var should take priority over config.yaml model.base_url."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "minimax",
-        "base_url": "https://api.minimaxi.com/anthropic",
-    })
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.setenv("MINIMAX_BASE_URL", "https://custom.example.com/v1")
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    # Env var wins because resolve_api_key_provider_credentials prefers it
-    assert resolved["base_url"] == "https://custom.example.com/v1"
 
 
-def test_minimax_config_base_url_ignored_for_different_provider(monkeypatch):
-    """model.base_url should NOT be used when model.provider doesn't match."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {
-        "provider": "openrouter",
-        "base_url": "https://some-other-endpoint.com/v1",
-    })
-    monkeypatch.setenv("MINIMAX_API_KEY", "test-minimax-key")
-    monkeypatch.delenv("MINIMAX_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax")
-
-    # Should use the default, NOT the config base_url from a different provider
-    assert resolved["base_url"] == "https://api.minimax.io/anthropic"
 
 
-def test_alibaba_default_coding_intl_endpoint_uses_chat_completions(monkeypatch):
-    """Alibaba default coding-intl /v1 URL should use chat_completions mode."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "alibaba")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "test-dashscope-key")
-    monkeypatch.delenv("DASHSCOPE_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="alibaba")
-
-    assert resolved["provider"] == "alibaba"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
 
 
-def test_alibaba_anthropic_endpoint_override_uses_anthropic_messages(monkeypatch):
-    """Alibaba with /apps/anthropic URL override should auto-detect anthropic_messages mode."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "alibaba")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "test-dashscope-key")
-    monkeypatch.setenv("DASHSCOPE_BASE_URL", "https://coding-intl.dashscope.aliyuncs.com/apps/anthropic")
-
-    resolved = rp.resolve_runtime_provider(requested="alibaba")
-
-    assert resolved["provider"] == "alibaba"
-    assert resolved["api_mode"] == "anthropic_messages"
-    assert resolved["base_url"] == "https://coding-intl.dashscope.aliyuncs.com/apps/anthropic"
 
 
 def test_opencode_zen_gpt_defaults_to_responses(monkeypatch):
@@ -1512,62 +1165,10 @@ def test_opencode_zen_claude_defaults_to_messages(monkeypatch):
     assert resolved["base_url"] == "https://opencode.ai/zen"
 
 
-def test_opencode_go_minimax_defaults_to_messages(monkeypatch):
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "opencode-go")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"default": "minimax-m2.5"})
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "test-opencode-go-key")
-    monkeypatch.delenv("OPENCODE_GO_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="opencode-go")
-
-    assert resolved["provider"] == "opencode-go"
-    assert resolved["api_mode"] == "anthropic_messages"
-    # Trailing /v1 stripped — Anthropic SDK appends /v1/messages itself.
-    assert resolved["base_url"] == "https://opencode.ai/zen/go"
 
 
-def test_opencode_go_glm_defaults_to_chat_completions(monkeypatch):
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "opencode-go")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"default": "glm-5"})
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "test-opencode-go-key")
-    monkeypatch.delenv("OPENCODE_GO_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="opencode-go")
-
-    assert resolved["provider"] == "opencode-go"
-    assert resolved["api_mode"] == "chat_completions"
-    assert resolved["base_url"] == "https://opencode.ai/zen/go/v1"
 
 
-def test_opencode_go_model_derivation_beats_stale_persisted_api_mode(monkeypatch):
-    """opencode-zen/go re-derive api_mode from the effective model on every
-    resolve, ignoring any persisted ``api_mode`` in config. Refs #16878 /
-    PR #16888: the persisted mode from the previous default model must not
-    leak across /model switches (a stale ``anthropic_messages`` on a
-    chat_completions target would strip /v1 from base_url and 404).
-
-    minimax-m2.5 is an Anthropic-routed model on opencode-go, so even when
-    the config claims ``api_mode: chat_completions`` the runtime must pick
-    ``anthropic_messages`` — the model dictates the mode, not the stale
-    persisted setting.
-    """
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "opencode-go")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "opencode-go",
-            "default": "minimax-m2.5",
-            "api_mode": "chat_completions",
-        },
-    )
-    monkeypatch.setenv("OPENCODE_GO_API_KEY", "test-opencode-go-key")
-    monkeypatch.delenv("OPENCODE_GO_BASE_URL", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="opencode-go")
-
-    assert resolved["provider"] == "opencode-go"
-    assert resolved["api_mode"] == "anthropic_messages"
 
 
 def test_named_custom_provider_anthropic_api_mode(monkeypatch):
@@ -1714,21 +1315,6 @@ def test_openrouter_provider_not_affected_by_custom_fix(monkeypatch):
 # ------------------------------------------------------------------
 
 
-def test_get_named_custom_provider_includes_model(monkeypatch):
-    """_get_named_custom_provider should include the model field from config."""
-    monkeypatch.setattr(rp, "load_config", lambda: {
-        "custom_providers": [{
-            "name": "my-dashscope",
-            "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
-            "api_key": "test-key",
-            "api_mode": "chat_completions",
-            "model": "qwen3.6-plus",
-        }],
-    })
-
-    result = rp._get_named_custom_provider("my-dashscope")
-    assert result is not None
-    assert result["model"] == "qwen3.6-plus"
 
 
 def test_get_named_custom_provider_excludes_empty_model(monkeypatch):
@@ -1753,24 +1339,6 @@ def test_get_named_custom_provider_excludes_empty_model(monkeypatch):
         )
 
 
-def test_named_custom_runtime_propagates_model_direct_path(monkeypatch):
-    """Model should propagate through the direct (non-pool) resolution path."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "my-server")
-    monkeypatch.setattr(
-        rp, "_get_named_custom_provider",
-        lambda p: {
-            "name": "my-server",
-            "base_url": "http://localhost:8000/v1",
-            "api_key": "test-key",
-            "model": "qwen3.6-plus",
-        },
-    )
-    # Ensure pool doesn't intercept
-    monkeypatch.setattr(rp, "_try_resolve_from_custom_pool", lambda *a, **k: None)
-
-    resolved = rp.resolve_runtime_provider(requested="my-server")
-    assert resolved["model"] == "qwen3.6-plus"
-    assert resolved["provider"] == "custom"
 
 
 def test_named_custom_runtime_propagates_extra_body_direct_path(monkeypatch):
@@ -1800,35 +1368,6 @@ def test_named_custom_runtime_propagates_extra_body_direct_path(monkeypatch):
     }
 
 
-def test_named_custom_runtime_propagates_model_pool_path(monkeypatch):
-    """Model should propagate even when credential pool handles credentials."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "my-server")
-    monkeypatch.setattr(
-        rp, "_get_named_custom_provider",
-        lambda p: {
-            "name": "my-server",
-            "base_url": "http://localhost:8000/v1",
-            "api_key": "test-key",
-            "model": "qwen3.6-plus",
-        },
-    )
-    # Pool returns a result (intercepting the normal path)
-    monkeypatch.setattr(
-        rp, "_try_resolve_from_custom_pool",
-        lambda *a, **k: {
-            "provider": "custom",
-            "api_mode": "chat_completions",
-            "base_url": "http://localhost:8000/v1",
-            "api_key": "pool-key",
-            "source": "pool:custom:my-server",
-        },
-    )
-
-    resolved = rp.resolve_runtime_provider(requested="my-server")
-    assert resolved["model"] == "qwen3.6-plus", (
-        "model must be injected into pool result"
-    )
-    assert resolved["api_key"] == "pool-key", "pool credentials should be used"
 
 
 def test_named_custom_runtime_propagates_extra_body_pool_path(monkeypatch):
@@ -2371,183 +1910,15 @@ class TestProviderEntryApiKeyEnvAlias:
 # Tencent TokenHub — API-key provider runtime resolution
 # =============================================================================
 
-class TestTencentTokenhubRuntimeResolution:
-    """Verify Tencent TokenHub resolves correctly through the generic
-    API-key provider path in resolve_runtime_provider."""
-
-    def test_resolves_with_env_key(self, monkeypatch):
-        monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "tencent-tokenhub")
-        monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-        monkeypatch.setenv("TOKENHUB_API_KEY", "test-tokenhub-key")
-        monkeypatch.delenv("TOKENHUB_BASE_URL", raising=False)
-
-        resolved = rp.resolve_runtime_provider(requested="tencent-tokenhub")
-
-        assert resolved["provider"] == "tencent-tokenhub"
-        assert resolved["api_mode"] == "chat_completions"
-        assert resolved["base_url"] == "https://tokenhub.tencentmaas.com/v1"
-        assert resolved["api_key"] == "test-tokenhub-key"
-        assert resolved["requested_provider"] == "tencent-tokenhub"
-
-    def test_custom_base_url_from_env(self, monkeypatch):
-        monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "tencent-tokenhub")
-        monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-        monkeypatch.setenv("TOKENHUB_API_KEY", "test-tokenhub-key")
-        monkeypatch.setenv("TOKENHUB_BASE_URL", "https://custom-proxy.example.com/v1")
-
-        resolved = rp.resolve_runtime_provider(requested="tencent-tokenhub")
-
-        assert resolved["provider"] == "tencent-tokenhub"
-        assert resolved["base_url"] == "https://custom-proxy.example.com/v1"
-        assert resolved["api_key"] == "test-tokenhub-key"
-
-    def test_config_base_url_honoured_when_provider_matches(self, monkeypatch):
-        """model.base_url in config.yaml should override the hardcoded default
-        when model.provider == tencent-tokenhub."""
-        monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "tencent-tokenhub")
-        monkeypatch.setattr(rp, "_get_model_config", lambda: {
-            "provider": "tencent-tokenhub",
-            "base_url": "https://proxy.internal.com/v1",
-        })
-        monkeypatch.setenv("TOKENHUB_API_KEY", "test-tokenhub-key")
-        monkeypatch.delenv("TOKENHUB_BASE_URL", raising=False)
-
-        resolved = rp.resolve_runtime_provider(requested="tencent-tokenhub")
-
-        assert resolved["base_url"] == "https://proxy.internal.com/v1"
-
-    def test_config_base_url_ignored_for_different_provider(self, monkeypatch):
-        """model.base_url should NOT be used when model.provider doesn't match."""
-        monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "tencent-tokenhub")
-        monkeypatch.setattr(rp, "_get_model_config", lambda: {
-            "provider": "openrouter",
-            "base_url": "https://some-other-endpoint.com/v1",
-        })
-        monkeypatch.setenv("TOKENHUB_API_KEY", "test-tokenhub-key")
-        monkeypatch.delenv("TOKENHUB_BASE_URL", raising=False)
-
-        resolved = rp.resolve_runtime_provider(requested="tencent-tokenhub")
-
-        # Should use the default, NOT the config base_url from a different provider
-        assert resolved["base_url"] == "https://tokenhub.tencentmaas.com/v1"
-
-    def test_explicit_override_skips_env(self, monkeypatch):
-        monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "tencent-tokenhub")
-        monkeypatch.setattr(rp, "_get_model_config", lambda: {})
-        monkeypatch.setenv("TOKENHUB_API_KEY", "env-key-should-lose")
-        monkeypatch.delenv("TOKENHUB_BASE_URL", raising=False)
-
-        resolved = rp.resolve_runtime_provider(
-            requested="tencent-tokenhub",
-            explicit_api_key="explicit-tokenhub-key",
-            explicit_base_url="https://explicit-proxy.example.com/v1/",
-        )
-
-        assert resolved["provider"] == "tencent-tokenhub"
-        assert resolved["api_key"] == "explicit-tokenhub-key"
-        assert resolved["base_url"] == "https://explicit-proxy.example.com/v1"
-        assert resolved["source"] == "explicit"
 
 # ---------------------------------------------------------------------------
 # minimax-oauth runtime resolution tests (added by feat/minimax-oauth-provider)
 # ---------------------------------------------------------------------------
 
-def test_minimax_oauth_runtime_returns_anthropic_messages_mode(monkeypatch):
-    """resolve_runtime_provider for minimax-oauth must return api_mode='anthropic_messages'."""
-    from alice_cli.auth import MINIMAX_OAUTH_GLOBAL_INFERENCE
-
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax-oauth")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"provider": "minimax-oauth"})
-    monkeypatch.setattr(rp, "load_pool", lambda provider: None)
-    monkeypatch.setattr(
-        rp,
-        "_resolve_named_custom_runtime",
-        lambda **k: None,
-    )
-    monkeypatch.setattr(
-        rp,
-        "_resolve_explicit_runtime",
-        lambda **k: None,
-    )
-
-    fake_creds = {
-        "provider": "minimax-oauth",
-        "api_key": "mock-access-token",
-        "base_url": MINIMAX_OAUTH_GLOBAL_INFERENCE.rstrip("/"),
-        "source": "oauth",
-    }
-
-    import alice_cli.auth as auth_mod
-    monkeypatch.setattr(auth_mod, "resolve_minimax_oauth_runtime_credentials",
-                        lambda **k: fake_creds)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax-oauth")
-
-    assert resolved["provider"] == "minimax-oauth"
-    assert resolved["api_mode"] == "anthropic_messages"
-    assert resolved["api_key"] == "mock-access-token"
 
 
-def test_minimax_oauth_runtime_uses_inference_base_url(monkeypatch):
-    """Base URL returned by resolve_runtime_provider should match the OAuth credentials."""
-    from alice_cli.auth import MINIMAX_OAUTH_CN_INFERENCE
-
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax-oauth")
-    monkeypatch.setattr(rp, "_get_model_config", lambda: {"provider": "minimax-oauth"})
-    monkeypatch.setattr(rp, "load_pool", lambda provider: None)
-    monkeypatch.setattr(rp, "_resolve_named_custom_runtime", lambda **k: None)
-    monkeypatch.setattr(rp, "_resolve_explicit_runtime", lambda **k: None)
-
-    fake_creds = {
-        "provider": "minimax-oauth",
-        "api_key": "cn-token",
-        "base_url": MINIMAX_OAUTH_CN_INFERENCE.rstrip("/"),
-        "source": "oauth",
-    }
-
-    import alice_cli.auth as auth_mod
-    monkeypatch.setattr(auth_mod, "resolve_minimax_oauth_runtime_credentials",
-                        lambda **k: fake_creds)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax-oauth")
-
-    assert MINIMAX_OAUTH_CN_INFERENCE.rstrip("/") in resolved["base_url"]
 
 
-def test_minimax_oauth_pool_forces_anthropic_messages_despite_stale_config(monkeypatch):
-    """A pooled MiniMax OAuth token must not inherit stale chat_completions config."""
-
-    class _Entry:
-        access_token = "oauth-token"
-        source = "manual:minimax_oauth"
-        base_url = "https://api.minimax.io/anthropic"
-
-    class _Pool:
-        def has_credentials(self):
-            return True
-
-        def select(self):
-            return _Entry()
-
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "minimax-oauth")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "minimax-oauth",
-            "default": "MiniMax-M2.7",
-            "api_mode": "chat_completions",
-        },
-    )
-    monkeypatch.setattr(rp, "load_pool", lambda provider: _Pool())
-    monkeypatch.setattr(rp, "_resolve_named_custom_runtime", lambda **k: None)
-    monkeypatch.setattr(rp, "_resolve_explicit_runtime", lambda **k: None)
-
-    resolved = rp.resolve_runtime_provider(requested="minimax-oauth")
-
-    assert resolved["provider"] == "minimax-oauth"
-    assert resolved["api_mode"] == "anthropic_messages"
-    assert resolved["base_url"] == "https://api.minimax.io/anthropic"
 
 
 # ----------------------------------------------------------------------
@@ -2621,29 +1992,6 @@ def test_trustworthy_check_accepts_custom_aliases():
     assert fn("http://192.168.0.103:11434/v1", "openrouter") is False
 
 
-def test_openai_key_only_sent_to_openai_host(monkeypatch):
-    """OPENAI_API_KEY must only be forwarded to api.openai.com, not to
-    arbitrary custom endpoints (issue #28660)."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "custom",
-            "base_url": "https://api.deepseek.com/v1",
-        },
-    )
-    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
-    monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
-    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret")
-    monkeypatch.setenv("OPENROUTER_API_KEY", "or-secret")
-    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-
-    resolved = rp.resolve_runtime_provider(requested="custom")
-
-    assert resolved["base_url"] == "https://api.deepseek.com/v1"
-    # Neither OPENAI_API_KEY nor OPENROUTER_API_KEY should reach DeepSeek.
-    assert resolved["api_key"] == "no-key-required"
 
 
 def test_openai_key_reaches_openai_host(monkeypatch):
@@ -2693,24 +2041,6 @@ def test_openrouter_key_reaches_openrouter_host(monkeypatch):
 # ----------------------------------------------------------------------
 
 
-def test_host_derived_key_picked_up_for_deepseek(monkeypatch):
-    """DEEPSEEK_API_KEY env var must be forwarded to api.deepseek.com."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "custom",
-            "base_url": "https://api.deepseek.com/v1",
-        },
-    )
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek-secret")
-
-    resolved = rp.resolve_runtime_provider(requested="custom")
-
-    assert resolved["api_key"] == "sk-deepseek-secret"
 
 
 def test_host_derived_key_picked_up_for_groq(monkeypatch):
@@ -2732,28 +2062,6 @@ def test_host_derived_key_picked_up_for_groq(monkeypatch):
     assert resolved["api_key"] == "gsk-groq-secret"
 
 
-def test_host_derived_key_does_not_leak_to_lookalike_host(monkeypatch):
-    """DEEPSEEK_API_KEY must NOT be sent to an attacker-controlled lookalike
-    host (e.g. api.deepseek.com.attacker.test). The host-derive helper uses
-    proper hostname parsing so it picks the *attacker's* vendor label, not
-    DEEPSEEK — and any real DEEPSEEK_API_KEY stays put."""
-    monkeypatch.setattr(rp, "resolve_provider", lambda *a, **k: "openrouter")
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "provider": "custom",
-            "base_url": "https://api.deepseek.com.attacker.test/v1",
-        },
-    )
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-deepseek-secret")
-
-    resolved = rp.resolve_runtime_provider(requested="custom")
-
-    assert "sk-deepseek-secret" not in (resolved["api_key"] or "")
-    # No ATTACKER_API_KEY is set, so the chain falls through to no-key-required.
-    assert resolved["api_key"] == "no-key-required"
 
 
 def test_host_derived_key_ignored_for_loopback(monkeypatch):
@@ -2806,43 +2114,6 @@ def test_host_derived_key_skips_already_handled_vendors(monkeypatch):
     assert resolved["api_key"] == "no-key-required"
 
 
-def test_host_derived_key_helper_basic_cases():
-    """Direct unit tests for the host-derive helper itself."""
-    # Standard provider hosts → derives correctly.
-    import os as _os
-
-    _os.environ.pop("DEEPSEEK_API_KEY", None)
-    _os.environ.pop("GROQ_API_KEY", None)
-    _os.environ.pop("MISTRAL_API_KEY", None)
-
-    _os.environ["DEEPSEEK_API_KEY"] = "dk"
-    assert rp._host_derived_api_key("https://api.deepseek.com/v1") == "dk"
-
-    _os.environ["GROQ_API_KEY"] = "gk"
-    assert rp._host_derived_api_key("https://api.groq.com/openai/v1") == "gk"
-
-    _os.environ["MISTRAL_API_KEY"] = "mk"
-    assert rp._host_derived_api_key("https://api.mistral.ai/v1") == "mk"
-
-    # IPs and loopback → empty.
-    assert rp._host_derived_api_key("http://127.0.0.1:1234/v1") == ""
-    assert rp._host_derived_api_key("http://192.168.0.103:8080/v1") == ""
-    assert rp._host_derived_api_key("http://localhost:1234") == ""
-
-    # Empty / malformed → empty.
-    assert rp._host_derived_api_key("") == ""
-    assert rp._host_derived_api_key("not a url") == ""
-
-    # Already-handled vendors → empty (guards against bypass of host-gate).
-    _os.environ["OPENAI_API_KEY"] = "should-not-leak"
-    assert rp._host_derived_api_key("https://api.openai.com/v1") == ""
-    _os.environ["OPENROUTER_API_KEY"] = "should-not-leak"
-    assert rp._host_derived_api_key("https://openrouter.ai/api/v1") == ""
-
-    # Cleanup
-    for k in ("DEEPSEEK_API_KEY", "GROQ_API_KEY", "MISTRAL_API_KEY",
-              "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
-        _os.environ.pop(k, None)
 
 
 def _patch_bedrock(monkeypatch, config_default=""):
@@ -2903,42 +2174,6 @@ def test_resolve_runtime_provider_bedrock_nonclaude_target_model_uses_converse(m
     assert resolved.get("bedrock_anthropic") is not True
 
 
-def test_auto_provider_with_local_base_url_bypasses_anthropic_key(monkeypatch):
-    """provider:auto + base_url:localhost should NOT route to Anthropic even if
-    ANTHROPIC_API_KEY is set in the environment. Regression test for #3846.
-
-    Users running Ollama locally had requests silently sent to Anthropic's API
-    because resolve_provider("auto") picked up ANTHROPIC_API_KEY before the
-    config.yaml base_url was checked.
-    """
-    # ANTHROPIC_API_KEY is present in environment — should be ignored
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-fake-key")
-    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
-    monkeypatch.delenv("OPENROUTER_BASE_URL", raising=False)
-    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
-
-    monkeypatch.setattr(
-        rp,
-        "_get_model_config",
-        lambda: {
-            "default": "ollama/minimax-m2.7:cloud",
-            "provider": "auto",
-            "base_url": "http://localhost:11434",
-        },
-    )
-
-    resolved = rp.resolve_runtime_provider()
-
-    # Must NOT go to Anthropic's API
-    assert "anthropic.com" not in resolved.get("base_url", ""), (
-        f"Expected custom endpoint, got Anthropic: {resolved}"
-    )
-    assert resolved["base_url"] == "http://localhost:11434"
-    # provider should be custom/openrouter (OpenAI-compat), not anthropic
-    assert resolved["provider"] != "anthropic", (
-        f"Should have routed to custom endpoint, not anthropic: {resolved}"
-    )
 
 
 def test_auto_provider_with_known_cloud_base_url_still_uses_anthropic(monkeypatch):

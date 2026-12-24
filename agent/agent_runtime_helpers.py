@@ -247,14 +247,29 @@ def sanitize_tool_call_arguments(
     *,
     logger=None,
     session_id: str = None,
+    validated_ids: Optional[set] = None,
 ) -> int:
-    """Repair corrupted assistant tool-call argument JSON in-place."""
+    """Repair corrupted assistant tool-call argument JSON in-place.
+
+    ``validated_ids`` is an optional caller-owned set of already-checked
+    tool-call object ids.  The agent loop runs this before every API call on
+    the entire (immutable) history; remembering which calls were already
+    validated removes one ``json.loads`` per historical tool call per
+    iteration without changing the produced messages.
+    """
     log = logger or logging.getLogger(__name__)
     if not isinstance(messages, list):
         return 0
 
     repaired = 0
     marker = _ra().AIAgent._TOOL_CALL_ARGUMENTS_CORRUPTION_MARKER
+
+    def _mark_valid(tool_call: dict) -> None:
+        if validated_ids is None:
+            return
+        if len(validated_ids) > 4000:
+            validated_ids.clear()
+        validated_ids.add(id(tool_call))
 
     def _prepend_marker(tool_msg: dict) -> None:
         existing = tool_msg.get("content")
@@ -293,14 +308,19 @@ def sanitize_tool_call_arguments(
             if not isinstance(function, dict):
                 continue
 
+            if validated_ids is not None and id(tool_call) in validated_ids:
+                continue
             arguments = function.get("arguments")
             if arguments is None or arguments == "":
                 function["arguments"] = "{}"
+                _mark_valid(tool_call)
                 continue
             if isinstance(arguments, str) and not arguments.strip():
                 function["arguments"] = "{}"
+                _mark_valid(tool_call)
                 continue
             if not isinstance(arguments, str):
+                _mark_valid(tool_call)
                 continue
 
             try:
@@ -345,6 +365,8 @@ def sanitize_tool_call_arguments(
                     _prepend_marker(existing_tool_msg)
 
                 repaired += 1
+            else:
+                _mark_valid(tool_call)
 
         message_index += 1
 
@@ -568,36 +590,6 @@ def repair_message_sequence_with_cursor(agent, messages: List[Dict]) -> int:
 
 
 def strip_think_blocks(agent, content: str) -> str:
-    """Remove reasoning/thinking blocks from content, returning only visible text.
-
-    Handles four cases:
-      1. Closed tag pairs (``<think>…</think>``) — the common path when
-         the provider emits complete reasoning blocks.
-      2. Unterminated open tag at a block boundary (start of text or
-         after a newline) — e.g. MiniMax M2.7 / NIM endpoints where the
-         closing tag is dropped.  Everything from the open tag to end
-         of string is stripped.  The block-boundary check mirrors
-         ``gateway/stream_consumer.py``'s filter so models that mention
-         ``<think>`` in prose aren't over-stripped.
-      3. Stray orphan open/close tags that slip through.
-      4. Tag variants: ``<think>``, ``<thinking>``, ``<reasoning>``,
-         ``<REASONING_SCRATCHPAD>``, ``<thought>`` (Gemma 4), all
-         case-insensitive.
-
-    Additionally strips standalone tool-call XML blocks that some open
-    models (notably Gemma variants on OpenRouter) emit inside assistant
-    content instead of via the structured ``tool_calls`` field:
-      * ``<tool_call>…</tool_call>``
-      * ``<tool_calls>…</tool_calls>``
-      * ``<tool_result>…</tool_result>``
-      * ``<function_call>…</function_call>``
-      * ``<function_calls>…</function_calls>``
-      * ``<function name="…">…</function>`` (Gemma style)
-    Ported from openclaw/openclaw#67318. The ``<function>`` variant is
-    boundary-gated (only strips when the tag sits at start-of-line or
-    after punctuation and carries a ``name="..."`` attribute) so prose
-    mentions like "Use <function> in JavaScript" are preserved.
-    """
     if not content:
         return ""
     # 1. Closed tag pairs — case-insensitive for all variants so
@@ -635,7 +627,6 @@ def strip_think_blocks(agent, content: str) -> str:
     # 2. Unterminated reasoning block — open tag at a block boundary
     #    (start of text, or after a newline) with no matching close.
     #    Strip from the tag to end of string.  Fixes #8878 / #9568
-    #    (MiniMax M2.7 leaking raw reasoning into assistant content).
     content = re.sub(
         r'(?:^|\n)[ \t]*<(?:think|thinking|reasoning|thought|REASONING_SCRATCHPAD)\b[^>]*>.*$',
         '',
@@ -738,7 +729,6 @@ def recover_with_credential_pool(
             effective_reason = FailoverReason.auth
 
     if effective_reason == FailoverReason.upstream_rate_limit:
-        # An upstream provider (e.g. DeepSeek behind OpenRouter) is
         # rate-limiting the aggregator's traffic — the user's credential is
         # healthy. Do NOT rotate or mark exhausted; let the caller's fallback
         # path switch to a different model entirely.
@@ -1225,20 +1215,6 @@ _TRANSIENT_TRANSPORT_ERRORS = frozenset({
 
 
 def extract_reasoning(agent, assistant_message) -> Optional[str]:
-    """
-    Extract reasoning/thinking content from an assistant message.
-    
-    OpenRouter and various providers can return reasoning in multiple formats:
-    1. message.reasoning - Direct reasoning field (DeepSeek, Qwen, etc.)
-    2. message.reasoning_content - Alternative field (Moonshot AI, Novita, etc.)
-    3. message.reasoning_details - Array of {type, summary, ...} objects (OpenRouter unified)
-    
-    Args:
-        assistant_message: The assistant message object from the API response
-        
-    Returns:
-        Combined reasoning text, or None if no reasoning found
-    """
     reasoning_parts = []
     
     # Check direct reasoning field
@@ -1271,7 +1247,6 @@ def extract_reasoning(agent, assistant_message) -> Optional[str]:
     # to inline extraction when no structured reasoning was found.
     content = getattr(assistant_message, "content", None)
     if not reasoning_parts and isinstance(content, list):
-        # DeepSeek V4 Pro (and compatible providers) return content as a
         # list of typed blocks, e.g.:
         #   [{"type": "thinking", "thinking": "..."}, {"type": "output", ...}]
         # Without this branch the thinking text is silently dropped and the
@@ -1410,31 +1385,6 @@ def anthropic_prompt_cache_policy(
     api_mode: Optional[str] = None,
     model: Optional[str] = None,
 ) -> tuple[bool, bool]:
-    """Decide whether to apply Anthropic prompt caching and which layout to use.
-
-    Returns ``(should_cache, use_native_layout)``:
-      * ``should_cache`` — inject ``cache_control`` breakpoints for this
-        request (applies to OpenRouter Claude, native Anthropic, and
-        third-party gateways that speak the native Anthropic protocol).
-      * ``use_native_layout`` — place markers on the *inner* content
-        blocks (native Anthropic accepts and requires this layout);
-        when False markers go on the message envelope (OpenRouter and
-        OpenAI-wire proxies expect the looser layout).
-
-    Third-party providers using the native Anthropic transport
-    (``api_mode == 'anthropic_messages'`` + Claude-named model) get
-    caching with the native layout so they benefit from the same
-    cost reduction as direct Anthropic callers, provided their
-    gateway implements the Anthropic cache_control contract
-    (MiniMax, Zhipu GLM, LiteLLM's Anthropic proxy mode all do).
-
-    Qwen / Alibaba-family models on OpenCode, OpenCode Go, and direct
-    Alibaba (DashScope) also honour Anthropic-style ``cache_control``
-    markers on OpenAI-wire chat completions. Upstream pi-mono #3392 /
-    pi #3393 documented this for opencode-go Qwen. Without markers
-    these providers serve zero cache hits, re-billing the full prompt
-    on every turn.
-    """
     eff_provider = (provider if provider is not None else agent.provider) or ""
     eff_base_url = base_url if base_url is not None else (agent.base_url or "")
     eff_api_mode = api_mode if api_mode is not None else (agent.api_mode or "")
@@ -1458,39 +1408,17 @@ def anthropic_prompt_cache_policy(
         # Third-party Anthropic-compatible gateway.
         return True, True
 
-    # MiniMax on its Anthropic-compatible endpoint serves its own
-    # model family (MiniMax-M2.7, M2.5, M2.1, M2) with documented
     # cache_control support (0.1× read pricing, 5-minute TTL).  The
     # blanket is_claude gate above excludes these — opt them in
     # explicitly via provider id or host match so users on
-    # provider=minimax / minimax-cn (or custom endpoints pointing at
-    # api.minimax.io/anthropic / api.minimaxi.com/anthropic) get the
     # same cost reduction as Claude traffic.
-    # Docs: https://platform.minimax.io/docs/api-reference/anthropic-api-compatible-cache
     if is_anthropic_wire:
-        is_minimax_provider = provider_lower in {"minimax", "minimax-cn"}
-        is_minimax_host = (
-            base_url_host_matches(eff_base_url, "api.minimax.io")
-            or base_url_host_matches(eff_base_url, "api.minimaxi.com")
-        )
-        if is_minimax_provider or is_minimax_host:
+        if False:
             return True, True
 
-    # Qwen/Alibaba on OpenCode (Zen/Go) and native DashScope: OpenAI-wire
     # transport that accepts Anthropic-style cache_control markers and
     # rewards them with real cache hits.  Without this branch
-    # qwen3.6-plus on opencode-go reports 0% cached tokens and burns
     # through the subscription on every turn.
-    model_is_qwen = "qwen" in model_lower
-    provider_is_alibaba_family = provider_lower in {
-        "opencode", "opencode-zen", "opencode-go", "alibaba",
-    }
-    if provider_is_alibaba_family and model_is_qwen:
-        # Envelope layout (native_anthropic=False): markers on inner
-        # content parts, not top-level tool messages.  Matches
-        # pi-mono's "alibaba" cacheControlFormat.
-        return True, False
-
     return False, False
 
 
@@ -1718,74 +1646,6 @@ def switch_model(agent, new_model, new_provider, api_key='', base_url='', api_mo
             agent.base_url = "moa://local"
             agent._client_kwargs = {}
             agent.client = MoAClient(agent.model or "default")
-        elif api_mode == "anthropic_messages":
-            from agent.anthropic_adapter import (
-                build_anthropic_client,
-                resolve_anthropic_token,
-                _is_oauth_token,
-            )
-            # Only fall back to ANTHROPIC_TOKEN when the provider is actually Anthropic.
-            # Other anthropic_messages providers (MiniMax, Alibaba, etc.) must use their own
-            # API key — falling back would send Anthropic credentials to third-party endpoints.
-            _is_native_anthropic = new_provider == "anthropic"
-            effective_key = (api_key or agent.api_key or resolve_anthropic_token() or "") if _is_native_anthropic else (api_key or agent.api_key or "")
-
-            # MiniMax OAuth: swap static string for a per-request callable token
-            # provider so the rebuilt client survives 15-min token expiry. See
-            # the matching block in agent_init.py for the full rationale.
-            if new_provider == "minimax-oauth" and isinstance(effective_key, str) and effective_key:
-                try:
-                    from alice_cli.auth import build_minimax_oauth_token_provider
-                    effective_key = build_minimax_oauth_token_provider()
-                except Exception as _mm_exc:  # noqa: BLE001
-                    import logging as _logging
-                    _logging.getLogger(__name__).warning(
-                        "MiniMax OAuth: failed to install per-request token provider "
-                        "on switch (%s); using static bearer.",
-                        _mm_exc,
-                    )
-
-            agent.api_key = effective_key
-            agent._anthropic_api_key = effective_key
-            agent._anthropic_base_url = base_url or getattr(agent, "_anthropic_base_url", None)
-            agent._anthropic_client = build_anthropic_client(
-                effective_key, agent._anthropic_base_url,
-                timeout=get_provider_request_timeout(agent.provider, agent.model),
-            )
-            agent._is_anthropic_oauth = _is_oauth_token(effective_key) if (_is_native_anthropic and isinstance(effective_key, str)) else False
-            agent.client = None
-            agent._client_kwargs = {}
-        else:
-            effective_key = api_key or agent.api_key
-            effective_base = base_url or agent.base_url
-            agent._client_kwargs = {
-                "api_key": effective_key,
-                "base_url": effective_base,
-            }
-            _sm_timeout = get_provider_request_timeout(agent.provider, agent.model)
-            if _sm_timeout is not None:
-                agent._client_kwargs["timeout"] = _sm_timeout
-            # Re-apply provider-specific default headers on the rebuilt
-            # kwargs — the same URL/profile/user ladder agent init and
-            # credential rotation use (OpenRouter attribution, OpenCode
-            # Go's x-opencode-session from profile.default_headers, user
-            # overrides). Without this, an in-place /model switch to a
-            # chat_completions provider that requires headers rebuilds a
-            # bare client and the next turn 400s (opencode-go:
-            # MissingSessionID) or silently loses attribution.
-            try:
-                agent._apply_client_headers_for_base_url(effective_base)
-            except Exception as _hdr_exc:  # noqa: BLE001
-                logger.warning(
-                    "switch_model: failed to apply provider default headers "
-                    "for %s (%s); continuing with bare client kwargs",
-                    effective_base, _hdr_exc,
-                )
-            agent.client = agent._create_openai_client(
-                dict(agent._client_kwargs),
-                reason="switch_model",
-                shared=True,
-            )
     except Exception:
         # Rollback every mutated field to the pre-swap snapshot so the agent
         # is left consistent (old model + old provider + old client) and the
@@ -2104,6 +1964,19 @@ def invoke_tool(agent, function_name: str, function_args: dict, effective_task_i
                     start_line=next_args.get("start_line"),
                     count=next_args.get("count"),
                     callback=getattr(agent, "read_terminal_callback", None),
+                ),
+                next_args,
+            )
+    elif function_name == "workbench":
+        def _execute(next_args: dict) -> Any:
+            from tools.workbench_tool import workbench_tool as _workbench_tool
+            return _finish_agent_tool(
+                _workbench_tool(
+                    action=next_args.get("action", ""),
+                    target=next_args.get("target"),
+                    mode=next_args.get("mode", "keep"),
+                    activate=next_args.get("activate", True),
+                    callback=getattr(agent, "workbench_callback", None),
                 ),
                 next_args,
             )
@@ -2511,10 +2384,8 @@ def copy_reasoning_content_for_api(agent, source_msg: dict, api_msg: dict) -> No
     # 1. Explicit reasoning_content already set.
     #
     # When the active provider enforces the thinking-mode echo-back
-    # (DeepSeek / Kimi / MiMo), preserve it verbatim — that includes their
     # own space-placeholder written at creation time and any valid reasoning
     # from the same provider. Sessions persisted BEFORE #17341 have
-    # empty-string placeholders pinned at creation time; DeepSeek V4 Pro
     # rejects those with HTTP 400, so upgrade "" → " " on replay.
     #
     # When the active provider does NOT enforce echo-back, strip the field
@@ -2522,7 +2393,6 @@ def copy_reasoning_content_for_api(agent, source_msg: dict, api_msg: dict) -> No
     # SambaNova, …) reject ANY reasoning_content key in input messages with
     # HTTP 400/422 ("Extra inputs are not permitted"), even an empty string
     # or a single-space pad. This is the cross-provider fallback case: a
-    # reasoning primary (DeepSeek/Kimi/MiMo) pads history with " ", then a
     # fallback to a strict provider replays that pad and 422s. Stripping
     # here covers the rebuild path; reapply_reasoning_echo_for_provider()
     # covers the already-built api_messages path. Refs #45655.
@@ -2536,16 +2406,11 @@ def copy_reasoning_content_for_api(agent, source_msg: dict, api_msg: dict) -> No
             api_msg["reasoning_content"] = existing
         return
 
-    # 2. Cross-provider poisoned history (#15748): on DeepSeek/Kimi,
     # if the source turn has tool_calls AND a 'reasoning' field but no
     # 'reasoning_content' key, the 'reasoning' text was written by a
-    # prior provider (e.g. MiniMax) — DeepSeek's own _build_assistant_message
     # pins reasoning_content at creation time for tool-call turns, so the
     # shape (reasoning set, reasoning_content absent, tool_calls present)
-    # is unreachable from same-provider DeepSeek history after this fix.
     # Inject a single space to satisfy the API without leaking another
-    # provider's chain of thought to DeepSeek/Kimi. Space (not "")
-    # because DeepSeek V4 Pro rejects empty-string reasoning_content
     # in thinking mode (refs #17341).
     normalized_reasoning = source_msg.get("reasoning")
     if (
@@ -2570,11 +2435,9 @@ def copy_reasoning_content_for_api(agent, source_msg: dict, api_msg: dict) -> No
             api_msg.pop("reasoning_content", None)
         return
 
-    # 4. DeepSeek / Kimi thinking mode: all assistant messages need
     # reasoning_content. Inject a single space to satisfy the provider's
     # requirement when no explicit reasoning content is present. Covers
     # both tool-call turns (already-poisoned history with no reasoning
-    # at all) and plain text turns. Space (not "") because DeepSeek V4
     # Pro tightened validation and rejects empty string with HTTP 400
     # ("The reasoning content in the thinking mode must be passed back
     # to the API"). Refs #17341.

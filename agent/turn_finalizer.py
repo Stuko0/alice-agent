@@ -365,7 +365,6 @@ def finalize_turn(
     # earlier is from a prior turn and must not leak into the reasoning
     # box (confusing stale display; #17055).  Within the current turn
     # we still want the *most recent* non-empty reasoning: many
-    # providers (Claude thinking, DeepSeek v4, Codex Responses) emit
     # reasoning on the tool-call step and leave the final-answer step
     # with reasoning=None, so picking only the last assistant would
     # silently drop legitimate same-turn reasoning.
@@ -448,14 +447,75 @@ def finalize_turn(
         messages=messages,
     )
 
+    # RSI A0.4: record observable turn utility + attributed skills. Best-effort:
+    # learning telemetry must never break the turn.
+    _utility = None
+    _turn_skills = []
+    try:
+        from agent.utility import compute_turn_utility, derive_skill_outcomes, loaded_skills, skill_load_positions
+        from agent.utility_store import append_turn_utility
+
+        _utility = compute_turn_utility(
+            messages,
+            final_response=final_response,
+            interrupted=interrupted,
+            usage={
+                "cost_usd": getattr(agent, "session_estimated_cost_usd", 0.0) or 0.0,
+                "total_tokens": getattr(agent, "session_total_tokens", 0) or 0,
+            },
+        )
+        _turn_skills = loaded_skills(messages)
+        # A2.4: identical repeated calls are distillation candidates (turn them
+        # into a skill script with its own test instead of retyping them).
+        from agent.distillation import distillation_candidates, propose_script
+
+        _distill = [
+            propose_script(candidate, skill_name=_turn_skills[0] if _turn_skills else None)
+            for candidate in distillation_candidates(messages)
+        ]
+        append_turn_utility(
+            {
+                "session_id": getattr(agent, "session_id", "") or "",
+                "turn_id": turn_id or "",
+                "utility": _utility.to_dict(),
+                "skills": _turn_skills,
+                "outcomes": derive_skill_outcomes(_utility, _turn_skills, skill_load_positions(messages)),
+                "distill_candidates": _distill,
+            }
+        )
+    except Exception:
+        pass
+
     # Background memory/skill review — runs AFTER the response is delivered
     # so it never competes with the user's task for model attention.
-    if final_response and not interrupted and (_should_review_memory or _should_review_skills):
+    #
+    # A2.1: gate it on what the turn actually contained. The interval counters
+    # stay as one input, but a turn with no correction, failure, loaded skill,
+    # tool error or repetition is skipped instead of paying for a replay.
+    try:
+        from agent.background_review import decide_background_review
+        from agent.utility import detect_user_correction
+
+        _review = decide_background_review(
+            failed=bool(failed),
+            interrupted=bool(interrupted),
+            loaded_skill_names=tuple(_turn_skills),
+            memory_interval_due=_should_review_memory,
+            repeated_calls=_utility.repeated_calls if _utility else 0,
+            skill_interval_due=_should_review_skills,
+            tool_errors=_utility.tool_errors if _utility else 0,
+            user_correction=detect_user_correction(user_message),
+        )
+    except Exception:
+        _review = None
+
+    if final_response and not interrupted and _review is not None and (_review.memory or _review.skills):
         try:
             agent._spawn_background_review(
                 messages_snapshot=list(messages),
-                review_memory=_should_review_memory,
-                review_skills=_should_review_skills,
+                review_memory=_review.memory,
+                review_skills=_review.skills,
+                high_stakes=_review.high_stakes,
             )
         except Exception:
             pass  # Background review is best-effort

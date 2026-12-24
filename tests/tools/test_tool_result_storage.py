@@ -344,7 +344,7 @@ class TestMaybePersistToolResult:
     def test_unicode_content_survives(self):
         env = MagicMock()
         env.execute.return_value = {"output": "", "returncode": 0}
-        content = "日本語テスト " * 10_000  # ~60K chars of unicode
+        content = "ｈＷＷテスト " * 10_000  # ~60K chars of unicode
         result = maybe_persist_tool_result(
             content=content,
             tool_name="terminal",
@@ -354,7 +354,7 @@ class TestMaybePersistToolResult:
         )
         assert PERSISTED_OUTPUT_TAG in result
         # Preview should contain unicode
-        assert "日本語テスト" in result
+        assert "ｈＷＷテスト" in result
 
     def test_empty_content_returns_unchanged(self):
         result = maybe_persist_tool_result(

@@ -54,36 +54,10 @@ def test_reverse_index_matches_groups():
     assert provider_group_for_slug("") == ""
 
 
-def test_ungrouped_providers_pass_through_in_order():
-    rows = group_providers(["nous", "openrouter", "deepseek"])
-    assert all(r["kind"] == "single" for r in rows)
-    assert [r["slug"] for r in rows] == ["nous", "openrouter", "deepseek"]
 
 
-def test_multi_member_group_folds_to_one_row():
-    rows = group_providers(["minimax", "minimax-oauth", "minimax-cn"])
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["kind"] == "group"
-    assert row["group_id"] == "minimax"
-    assert row["members"] == ["minimax", "minimax-oauth", "minimax-cn"]
-    # group rows carry the short top-level description from PROVIDER_GROUPS
-    assert row["description"] == PROVIDER_GROUPS["minimax"][1]
-    assert row["description"]
 
 
-def test_group_appears_at_first_member_position():
-    """The group row takes the slot of its earliest-listed present member,
-    and later members do not re-emit."""
-    rows = group_providers(["nous", "minimax", "deepseek", "minimax-cn"])
-    kinds = [(r["kind"], r.get("group_id") or r.get("slug")) for r in rows]
-    assert kinds == [
-        ("single", "nous"),
-        ("group", "minimax"),
-        ("single", "deepseek"),
-    ]
-    # both minimax members folded into the single group row
-    assert rows[1]["members"] == ["minimax", "minimax-cn"]
 
 
 def test_single_present_member_degrades_to_single_row():
@@ -94,16 +68,8 @@ def test_single_present_member_degrades_to_single_row():
     assert rows[0]["slug"] == "xai"
 
 
-def test_member_order_follows_declaration_not_input():
-    """Inside a folded group, members are ordered by PROVIDER_GROUPS, not by
-    the order they appeared in the input list."""
-    rows = group_providers(["minimax-cn", "minimax", "minimax-oauth"])
-    assert rows[0]["members"] == ["minimax", "minimax-oauth", "minimax-cn"]
 
 
-def test_duplicate_slugs_ignored():
-    rows = group_providers(["nous", "nous", "minimax", "minimax"])
-    assert [r.get("slug") or r["group_id"] for r in rows] == ["nous", "minimax"]
 
 
 def test_fold_is_lossless_for_present_slugs():

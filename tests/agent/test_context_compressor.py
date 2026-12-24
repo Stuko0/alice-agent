@@ -2706,10 +2706,10 @@ class TestTruncateToolCallArgsJson:
     def test_unicode_preserved(self):
         import json as _json
         shrink = self._helper()
-        payload = _json.dumps({"content": "非德满" + ("a" * 500)})
+        payload = _json.dumps({"content": "Ｋｌｔ" + ("a" * 500)})
         out = shrink(payload)
         # ensure_ascii=False keeps CJK intact rather than emitting \uXXXX
-        assert "非德满" in out
+        assert "Ｋｌｔ" in out
 
     def test_pass3_emits_valid_json_for_downstream_provider(self):
         """End-to-end: Pass 3 must never produce the exact failure payload

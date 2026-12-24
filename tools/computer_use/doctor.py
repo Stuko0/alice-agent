@@ -326,6 +326,88 @@ def _wayland_window_probe(binary: str) -> Optional[Dict[str, Any]]:
         return None
 
 
+def run_native_doctor(json_output: bool = False) -> int:
+    """Smoke-test the *native* backend actually used on this host.
+
+    cua-driver's health_report does not exercise the Linux AT-SPI/Wayland
+    path: in the recorded failure, doctor said OK while every screen capture
+    died with ``capture failed:``. This command drives the same backend the
+    ``computer_use`` tool uses and reports real timings.
+    """
+    import time
+
+    from tools.computer_use.tool import _get_backend
+
+    checks = []
+
+    def add(name: str, ok: bool, detail: str, ms: Optional[float] = None) -> None:
+        item = {"name": name, "status": "ok" if ok else "failed", "detail": detail}
+        if ms is not None:
+            item["ms"] = round(ms, 1)
+        checks.append(item)
+
+    try:
+        backend = _get_backend()
+    except Exception as exc:
+        add("backend", False, f"{type(exc).__name__}: {exc}")
+        checks.append({"name": "overall", "status": "failed", "detail": "no backend"})
+        if json_output:
+            print(json.dumps({"checks": checks}, indent=2))
+        else:
+            for c in checks:
+                print(f"  [{'OK' if c['status'] == 'ok' else 'FAIL'}] {c['name']}: {c['detail']}")
+        return 2
+
+    add("backend", True, type(backend).__name__)
+
+    for mode, limit in (("vision", 5000.0), ("ax", 8000.0)):
+        started = time.perf_counter()
+        try:
+            cap = backend.capture(mode=mode, app="screen")
+            elapsed = (time.perf_counter() - started) * 1000
+            has_payload = bool(cap.png_b64) if mode == "vision" else bool(cap.elements)
+            warning = (cap.capabilities or {}).get("snapshot_warning") or ""
+            detail = (
+                f"{cap.width}x{cap.height}, {len(cap.elements)} elements"
+                + (f", warning={warning}" if warning else "")
+            )
+            add(f"capture[{mode}]", has_payload and elapsed < limit, detail, elapsed)
+        except Exception as exc:
+            elapsed = (time.perf_counter() - started) * 1000
+            add(f"capture[{mode}]", False, f"{type(exc).__name__}: {exc}", elapsed)
+
+    started = time.perf_counter()
+    try:
+        apps = backend.list_apps()
+        elapsed = (time.perf_counter() - started) * 1000
+        real_pids = sum(1 for a in apps if int(a.get("pid") or 0) > 0)
+        add("list_apps", bool(apps), f"{len(apps)} apps, {real_pids} with real PID", elapsed)
+    except Exception as exc:
+        add("list_apps", False, f"{type(exc).__name__}: {exc}")
+
+    caps = backend.capabilities() if hasattr(backend, "capabilities") else {}
+    add(
+        "injectors",
+        bool(caps.get("pointer_injector") or caps.get("input")) and bool(caps.get("keyboard_injector") or caps.get("input")),
+        f"pointer={caps.get('pointer_injector') or caps.get('input')}, "
+        f"keyboard={caps.get('keyboard_injector') or caps.get('input')}",
+    )
+
+    failed = [c for c in checks if c["status"] != "ok" and c["name"] != "overall"]
+    checks.append({
+        "name": "overall",
+        "status": "failed" if failed else "ok",
+        "detail": f"{len(failed)} failed check(s)",
+    })
+    if json_output:
+        print(json.dumps({"checks": checks}, indent=2))
+    else:
+        for c in checks:
+            print(f"  [{'OK' if c['status'] == 'ok' else 'FAIL'}] {c['name']}: {c['detail']}"
+                  + (f" ({c['ms']}ms)" if c.get("ms") is not None else ""))
+    return 1 if failed else 0
+
+
 def run_doctor(
     driver_cmd: Optional[str] = None,
     *,

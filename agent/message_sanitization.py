@@ -72,7 +72,7 @@ def _sanitize_structure_surrogates(payload: Any) -> bool:
     return found
 
 
-def _sanitize_messages_surrogates(messages: list) -> bool:
+def _sanitize_messages_surrogates(messages: list, changed_out: set | None = None) -> bool:
     """Sanitize surrogate characters from all string content in a messages list.
 
     Walks message dicts in-place. Returns True if any surrogates were found
@@ -85,9 +85,10 @@ def _sanitize_messages_surrogates(messages: list) -> bool:
     turn and crash json.dumps inside the OpenAI SDK.
     """
     found = False
-    for msg in messages:
+    for index, msg in enumerate(messages):
         if not isinstance(msg, dict):
             continue
+        changed_before = found
         content = msg.get("content")
         if isinstance(content, str) and _SURROGATE_RE.search(content):
             msg["content"] = _SURROGATE_RE.sub('\ufffd', content)
@@ -124,7 +125,6 @@ def _sanitize_messages_surrogates(messages: list) -> bool:
                         found = True
         # Walk any additional string / nested fields (reasoning,
         # reasoning_content, reasoning_details, etc.) — surrogates from
-        # byte-level reasoning models (xiaomi/mimo, kimi, glm) can lurk
         # in these fields and aren't covered by the per-field checks above.
         # Matches _sanitize_messages_non_ascii's coverage (PR #10537).
         for key, value in msg.items():
@@ -137,6 +137,8 @@ def _sanitize_messages_surrogates(messages: list) -> bool:
             elif isinstance(value, (dict, list)):
                 if _sanitize_structure_surrogates(value):
                     found = True
+        if changed_out is not None and found and not changed_before:
+            changed_out.add(index)
     return found
 
 

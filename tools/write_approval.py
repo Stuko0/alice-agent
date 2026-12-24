@@ -189,6 +189,33 @@ def discard_pending(subsystem: str, pending_id: str) -> bool:
     return False
 
 
+def pending_digest(limit: int = 3) -> Dict[str, Any]:
+    """Compact summary of staged writes for a startup badge/digest.
+
+    ``{total, by_subsystem: {skills, memory}, items: [{id, subsystem, summary,
+    origin, created_at}]}`` with at most *limit* items per subsystem.
+    """
+    digest: Dict[str, Any] = {"total": 0, "by_subsystem": {}, "items": []}
+
+    for subsystem in _SUBSYSTEMS:
+        records = list_pending(subsystem)
+        digest["by_subsystem"][subsystem] = len(records)
+        digest["total"] += len(records)
+
+        for record in records[: max(0, int(limit))]:
+            digest["items"].append(
+                {
+                    "id": record.get("id"),
+                    "subsystem": subsystem,
+                    "summary": record.get("summary") or "",
+                    "origin": record.get("origin") or "",
+                    "created_at": record.get("created_at"),
+                }
+            )
+
+    return digest
+
+
 def pending_count(subsystem: str) -> int:
     """Cheap count of pending records (for notification badges)."""
     d = _pending_dir(subsystem)
@@ -251,7 +278,7 @@ class GateDecision:
 
 
 def evaluate_gate(subsystem: str, *, inline_summary: str = "",
-                  inline_detail: str = "") -> GateDecision:
+                  inline_detail: str = "", force_stage: bool = False) -> GateDecision:
     """Decide what to do with a pending write for ``subsystem``.
 
     Args:
@@ -271,7 +298,12 @@ def evaluate_gate(subsystem: str, *, inline_summary: str = "",
     delays a write for approval, never silently refuses it. ``blocked`` is
     still produced when the user *actively denies* an inline prompt.
     """
-    if not write_approval_enabled(subsystem):
+    enabled = write_approval_enabled(subsystem)
+
+    # `force_stage` lets a caller that must not write unattended (the
+    # self-improvement review fork) require approval even when the global gate
+    # is off. It only ever delays a write, never refuses it.
+    if not enabled and not force_stage:
         return GateDecision(allow=True)
 
     background = is_background()
@@ -280,10 +312,15 @@ def evaluate_gate(subsystem: str, *, inline_summary: str = "",
     # background skill write happens in a daemon thread with no user present.
     if subsystem == SKILLS or background:
         where = "/skills pending" if subsystem == SKILLS else "/memory pending"
+        why = (
+            f"{subsystem}.write_approval is on"
+            if enabled
+            else "the self-improvement review stages its writes"
+        )
         return GateDecision(
             stage=True,
             message=(
-                f"Staged for approval ({subsystem}.write_approval is on). "
+                f"Staged for approval ({why}). "
                 f"Not yet saved — review with {where}."
             ),
         )

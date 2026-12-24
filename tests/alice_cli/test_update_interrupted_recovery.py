@@ -142,7 +142,7 @@ def _stub_install_env(monkeypatch, m, seen):
 def test_recovery_self_lock_guard_clears_marker_without_install(tmp_path, monkeypatch):
     # Windows self-lock: alice.exe is an ancestor of this Python process, so a
     # pip-install would fail trying to replace the running launcher (WinError 32
-    # / 拒绝访问). Recovery must short-circuit — clear the marker, skip install,
+    # / ＡｄｚＧ). Recovery must short-circuit — clear the marker, skip install,
     # break the loop (#45542 / #52378) — instead of retrying forever.
     monkeypatch.setattr(m, "PROJECT_ROOT", tmp_path)
     (tmp_path / "pyproject.toml").write_text("[project]\nname='x'\n")

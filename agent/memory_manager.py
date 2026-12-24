@@ -45,6 +45,28 @@ logger = logging.getLogger(__name__)
 # running past this window dies with the interpreter.
 _SYNC_DRAIN_TIMEOUT_S = 5.0
 
+# Separate from the single-worker sync/write executor: prefetch reads must
+# run in parallel with each other and must never queue behind a memory write
+# (or vice versa).  Four workers is enough for the usual provider count.
+_PREFETCH_EXECUTOR: Optional[ThreadPoolExecutor] = None
+_PREFETCH_EXECUTOR_LOCK = threading.Lock()
+
+
+def _prefetch_executor() -> Optional[ThreadPoolExecutor]:
+    global _PREFETCH_EXECUTOR
+    if _PREFETCH_EXECUTOR is not None:
+        return _PREFETCH_EXECUTOR
+    with _PREFETCH_EXECUTOR_LOCK:
+        if _PREFETCH_EXECUTOR is None:
+            try:
+                _PREFETCH_EXECUTOR = ThreadPoolExecutor(
+                    max_workers=4, thread_name_prefix="mem-prefetch"
+                )
+            except Exception as e:  # pragma: no cover - resource exhaustion
+                logger.warning("Failed to create prefetch executor: %s", e)
+        return _PREFETCH_EXECUTOR
+
+
 
 def normalize_tool_schema(schema: Any) -> Optional[Dict[str, Any]]:
     """Return a function-tool dict with a resolvable top-level ``name``.
@@ -493,25 +515,49 @@ class MemoryManager:
         return extract_user_instruction_from_skill_message(text)
 
     def prefetch_all(self, query: str, *, session_id: str = "") -> str:
-        """Collect prefetch context from all providers.
+        """Collect prefetch context from all providers, off the turn's critical path.
 
-        Returns merged context text labeled by provider. Empty providers
-        are skipped. Failures in one provider don't block others.
+        Providers are queried in parallel and the call returns after at most
+        ``memory.prefetch_deadline_seconds`` (default 150 ms).  A slow or
+        wedged remote provider no longer delays the model's first token by
+        its own timeout (up to 10 s for byterover); its result simply lands
+        on a later turn.  Failures in one provider don't block others.
         """
         clean_query = self._strip_skill_scaffolding(query)
         if not clean_query:
             return ""
+        deadline = 0.15
+        try:
+            from alice_cli.config import load_config_readonly
+
+            raw = (load_config_readonly().get("memory") or {}).get(
+                "prefetch_deadline_seconds", 0.15
+            )
+            deadline = max(0.0, float(raw))
+        except Exception:
+            pass
+
+        providers = list(self._providers)
+        from concurrent.futures import wait
+
+        executor = _prefetch_executor()
+        if executor is None:
+            return ""
+        futures = [
+            executor.submit(p.prefetch, clean_query, session_id=session_id)
+            for p in providers
+        ]
+        done, not_done = wait(futures, timeout=deadline)
         parts = []
-        for provider in self._providers:
+        for future in done:
             try:
-                result = provider.prefetch(clean_query, session_id=session_id)
+                result = future.result()
                 if result and result.strip():
                     parts.append(result)
             except Exception as e:
-                logger.debug(
-                    "Memory provider '%s' prefetch failed (non-fatal): %s",
-                    provider.name, e,
-                )
+                logger.debug("Memory prefetch failed (non-fatal): %s", e)
+        for future in not_done:
+            future.cancel()
         return "\n\n".join(parts)
 
     def queue_prefetch_all(self, query: str, *, session_id: str = "") -> None:

@@ -16,6 +16,7 @@ with different backends via a bridge pattern.
 """
 
 import asyncio
+from functools import lru_cache
 import logging
 import os
 import platform
@@ -333,11 +334,13 @@ def _file_content_hash(path: Path) -> str:
         return ""
 
 
+@lru_cache(maxsize=1)
 def check_whatsapp_requirements() -> bool:
-    """
-    Check if WhatsApp dependencies are available.
-    
-    WhatsApp requires a Node.js bridge for most implementations.
+    """Check if WhatsApp dependencies are available.
+
+    Memoized: gateway config loading used to run a Node version probe
+    (~38 ms of subprocess + PATH scanning) on every /api/status poll and
+    every inbound message.  A node install does not change mid-process.
     """
     # Prefer Alice-managed Node/npm so Windows installs are not broken by a
     # bad or elevation-triggering system Node on PATH.

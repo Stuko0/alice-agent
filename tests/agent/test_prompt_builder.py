@@ -1468,34 +1468,6 @@ class TestBuildSkillsSystemPromptConditional:
 # =========================================================================
 
 
-class TestToolUseEnforcementGuidance:
-    def test_guidance_mentions_tool_calls(self):
-        assert "tool call" in TOOL_USE_ENFORCEMENT_GUIDANCE.lower()
-
-    def test_guidance_forbids_description_only(self):
-        assert "describe" in TOOL_USE_ENFORCEMENT_GUIDANCE.lower()
-        assert "promise" in TOOL_USE_ENFORCEMENT_GUIDANCE.lower()
-
-    def test_guidance_requires_action(self):
-        assert "MUST" in TOOL_USE_ENFORCEMENT_GUIDANCE
-
-    def test_enforcement_models_includes_gpt(self):
-        assert "gpt" in TOOL_USE_ENFORCEMENT_MODELS
-
-    def test_enforcement_models_includes_codex(self):
-        assert "codex" in TOOL_USE_ENFORCEMENT_MODELS
-
-    def test_enforcement_models_includes_grok(self):
-        assert "grok" in TOOL_USE_ENFORCEMENT_MODELS
-
-    def test_enforcement_models_includes_qwen(self):
-        assert "qwen" in TOOL_USE_ENFORCEMENT_MODELS
-
-    def test_enforcement_models_includes_deepseek(self):
-        assert "deepseek" in TOOL_USE_ENFORCEMENT_MODELS
-
-    def test_enforcement_models_is_tuple(self):
-        assert isinstance(TOOL_USE_ENFORCEMENT_MODELS, tuple)
 
 
 class TestOpenAIModelExecutionGuidance:

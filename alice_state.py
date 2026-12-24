@@ -15,6 +15,7 @@ Key design decisions:
 """
 
 import asyncio
+from contextlib import contextmanager
 import json
 import logging
 import random
@@ -737,60 +738,105 @@ CREATE INDEX IF NOT EXISTS idx_sessions_gateway_peer
     ON sessions(source, user_id, chat_id, chat_type, thread_id, started_at DESC);
 """
 
-FTS_SQL = """
-CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
-    content
+_FTS_INDEXED_TEXT = (
+    "COALESCE({alias}.content, '') || ' ' || COALESCE({alias}.tool_name, '') "
+    "|| ' ' || COALESCE({alias}.tool_calls, '')"
+)
+
+
+def _fts_ddl(table: str, *, trigram: bool = False, guard: str = "", old_guard: str = "") -> str:
+    """External-content FTS5 DDL for ``messages``.
+
+    External content means FTS5 does not keep its own copy of every message
+    body: the shadow ``*_content`` tables disappear (~190 MB each in a long
+    lived DB).  Deletes/updates MUST use FTS5's special ``'delete'`` command
+    with the *old* indexed text, otherwise the index keeps orphan entries —
+    that was the bug that originally forced inline mode (see SCHEMA v11).
+    """
+    tokenizer = ", tokenize='trigram'" if trigram else ""
+    text = _FTS_INDEXED_TEXT.format(alias="{alias}")
+    return f"""
+CREATE VIRTUAL TABLE IF NOT EXISTS {table} USING fts5(
+    content, content='messages', content_rowid='id'{tokenizer}
 );
 
-CREATE TRIGGER IF NOT EXISTS messages_fts_insert AFTER INSERT ON messages BEGIN
-    INSERT INTO messages_fts(rowid, content) VALUES (
-        new.id,
-        COALESCE(new.content, '') || ' ' || COALESCE(new.tool_name, '') || ' ' || COALESCE(new.tool_calls, '')
+CREATE TRIGGER IF NOT EXISTS {table}_insert AFTER INSERT ON messages {guard}BEGIN
+    INSERT INTO {table}(rowid, content) VALUES (
+        new.id, {text.format(alias='new')}
     );
 END;
 
-CREATE TRIGGER IF NOT EXISTS messages_fts_delete AFTER DELETE ON messages BEGIN
-    DELETE FROM messages_fts WHERE rowid = old.id;
+CREATE TRIGGER IF NOT EXISTS {table}_delete AFTER DELETE ON messages {old_guard}BEGIN
+    INSERT INTO {table}({table}, rowid, content) VALUES (
+        'delete', old.id, {text.format(alias='old')}
+    );
 END;
 
-CREATE TRIGGER IF NOT EXISTS messages_fts_update AFTER UPDATE ON messages BEGIN
-    DELETE FROM messages_fts WHERE rowid = old.id;
-    INSERT INTO messages_fts(rowid, content) VALUES (
-        new.id,
-        COALESCE(new.content, '') || ' ' || COALESCE(new.tool_name, '') || ' ' || COALESCE(new.tool_calls, '')
+CREATE TRIGGER IF NOT EXISTS {table}_update AFTER UPDATE ON messages {guard}BEGIN
+    INSERT INTO {table}({table}, rowid, content) VALUES (
+        'delete', old.id, {text.format(alias='old')}
+    );
+    INSERT INTO {table}(rowid, content) VALUES (
+        new.id, {text.format(alias='new')}
     );
 END;
 """
+
+
+FTS_SQL = _fts_ddl("messages_fts")
 
 # Trigram FTS5 table for CJK substring search.  The default unicode61
 # tokenizer splits CJK characters into individual tokens, breaking phrase
 # matching.  The trigram tokenizer creates overlapping 3-byte sequences so
 # substring queries work natively for any script (CJK, Thai, etc.).
-FTS_TRIGRAM_SQL = """
-CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts_trigram USING fts5(
-    content,
-    tokenize='trigram'
-);
+def _fts_trigram_ddl(*, index_tool_outputs: bool = False) -> str:
+    """Build the trigram FTS DDL.
 
-CREATE TRIGGER IF NOT EXISTS messages_fts_trigram_insert AFTER INSERT ON messages BEGIN
-    INSERT INTO messages_fts_trigram(rowid, content) VALUES (
-        new.id,
-        COALESCE(new.content, '') || ' ' || COALESCE(new.tool_name, '') || ' ' || COALESCE(new.tool_calls, '')
-    );
-END;
+    Trigram tokenization emits one index entry per overlapping 3-byte
+    sequence, so indexing a tool result costs roughly 8x its text size in
+    writes.  Tool payloads (file reads, patches, command output) make up the
+    overwhelming majority of message bytes but are replay artifacts rather
+    than searchable user prose.  They are skipped by default; ``sessions.
+    trigram_index_tool_outputs: true`` restores the old behaviour.
+    """
+    guard = (
+        ""
+        if index_tool_outputs
+        else "WHEN new.role IN ('user', 'assistant') "
+             "AND length(COALESCE(new.content, '')) <= 32768 "
+    )
+    # Deletes must use the same guard: FTS5's 'delete' command on a row that
+    # was never indexed corrupts the index ("database disk image is malformed").
+    old_guard = (
+        ""
+        if index_tool_outputs
+        else "WHEN old.role IN ('user', 'assistant') "
+             "AND length(COALESCE(old.content, '')) <= 32768 "
+    )
+    return _fts_ddl(
+        "messages_fts_trigram", trigram=True, guard=guard, old_guard=old_guard
+    )
 
-CREATE TRIGGER IF NOT EXISTS messages_fts_trigram_delete AFTER DELETE ON messages BEGIN
-    DELETE FROM messages_fts_trigram WHERE rowid = old.id;
-END;
 
-CREATE TRIGGER IF NOT EXISTS messages_fts_trigram_update AFTER UPDATE ON messages BEGIN
-    DELETE FROM messages_fts_trigram WHERE rowid = old.id;
-    INSERT INTO messages_fts_trigram(rowid, content) VALUES (
-        new.id,
-        COALESCE(new.content, '') || ' ' || COALESCE(new.tool_name, '') || ' ' || COALESCE(new.tool_calls, '')
-    );
-END;
-"""
+# Default DDL (narrow indexing).  Kept as a module constant because existing
+# callers/tests import it by name.
+FTS_TRIGRAM_SQL = _fts_trigram_ddl()
+FTS_TRIGRAM_SQL_FULL = _fts_trigram_ddl(index_tool_outputs=True)
+
+
+def _trigram_indexes_tool_outputs() -> bool:
+    """Read the user-facing config gate (mtime-cached by load_config_readonly)."""
+    try:
+        from alice_cli.config import load_config_readonly
+
+        cfg = load_config_readonly()
+        return bool((cfg.get("sessions") or {}).get("trigram_index_tool_outputs", False))
+    except Exception:
+        return False
+
+
+def _trigram_ddl() -> str:
+    return FTS_TRIGRAM_SQL_FULL if _trigram_indexes_tool_outputs() else FTS_TRIGRAM_SQL
 
 
 class SessionDB:
@@ -821,6 +867,7 @@ class SessionDB:
         self.read_only = read_only
 
         self._lock = threading.Lock()
+        self._batch = threading.local()
         self._write_count = 0
         self._fts_enabled = False
         self._trigram_available = False
@@ -862,7 +909,14 @@ class SessionDB:
                     isolation_level=None,
                 )
                 self._conn.row_factory = sqlite3.Row
-                apply_wal_with_fallback(self._conn, db_label="state.db")
+                mode = apply_wal_with_fallback(self._conn, db_label="state.db")
+                # WAL + FULL fsyncs on every COMMIT.  Session messages are
+                # append-only and replayable from the agent's own history, so
+                # NORMAL (durable across process crash, only a power cut can
+                # lose the last transaction) is the right trade for a write
+                # path that otherwise commits once per tool result.
+                if mode == "wal":
+                    self._conn.execute("PRAGMA synchronous=NORMAL")
                 self._conn.execute("PRAGMA foreign_keys=ON")
                 self._init_schema()
 
@@ -984,12 +1038,24 @@ class SessionDB:
         return int(row[0] if not isinstance(row, sqlite3.Row) else row[0])
 
     @staticmethod
+    def _clear_fts_table(cursor: sqlite3.Cursor, table: str) -> None:
+        """Empty an FTS5 table regardless of inline/external-content mode."""
+        row = cursor.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)
+        ).fetchone()
+        sql = row[0] if row else ""
+        if "content='messages'" in (sql or ""):
+            cursor.execute(f"INSERT INTO {table}({table}) VALUES('delete-all')")
+        else:
+            cursor.execute(f"DELETE FROM {table}")
+
+    @staticmethod
     def _rebuild_fts_indexes(
         cursor: sqlite3.Cursor,
         *,
         include_trigram: bool = True,
     ) -> None:
-        cursor.execute("DELETE FROM messages_fts")
+        SessionDB._clear_fts_table(cursor, "messages_fts")
         cursor.execute(
             "INSERT INTO messages_fts(rowid, content) "
             "SELECT id, "
@@ -1000,15 +1066,159 @@ class SessionDB:
         )
         if not include_trigram:
             return
-        cursor.execute("DELETE FROM messages_fts_trigram")
+        SessionDB._clear_fts_table(cursor, "messages_fts_trigram")
+        where = (
+            ""
+            if _trigram_indexes_tool_outputs()
+            else "WHERE role IN ('user', 'assistant') "
+                 "AND length(COALESCE(content, '')) <= 32768 "
+        )
         cursor.execute(
             "INSERT INTO messages_fts_trigram(rowid, content) "
             "SELECT id, "
             "COALESCE(content, '') || ' ' || "
             "COALESCE(tool_name, '') || ' ' || "
             "COALESCE(tool_calls, '') "
-            "FROM messages"
+            "FROM messages " + where
         )
+
+    @staticmethod
+    def _exec_ddl(cursor: sqlite3.Cursor, ddl: str) -> None:
+        """Execute a multi-statement DDL script inside the current transaction.
+
+        ``executescript()`` implicitly COMMITs first, which would break the
+        savepoint used by the FTS migration.
+        """
+        parts = re.split(
+            r";\s*(?=CREATE\s+(?:VIRTUAL\s+TABLE|TRIGGER|TABLE|INDEX)\b|$)",
+            ddl, flags=re.IGNORECASE,
+        )
+        for stmt in parts:
+            if stmt.strip():
+                cursor.execute(stmt + ";")
+
+    _FTS_EXTERNAL_MARKER = "fts_external_content_v2"
+    _FTS_EXTERNAL_BACKUP = "fts_external_content_backup_v2"
+
+    def _migrate_fts_external_content(
+        self, cursor: sqlite3.Cursor, *, trigram_available: bool
+    ) -> bool:
+        """Move inline FTS tables to external content, with automatic rollback.
+
+        Returns True when the external-content schema is in place.  Any failure
+        rolls the savepoint back, leaving the legacy (slow, duplicated) schema
+        intact and searchable — FTS is a cache over ``messages``, never the
+        source of truth.  The original DDL is stored in state_meta so
+        :meth:`rollback_fts_external_content` can restore it on demand.
+        """
+        row = cursor.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='messages_fts'"
+        ).fetchone()
+        if row is None:
+            return False
+        sql = row[0] if not isinstance(row, sqlite3.Row) else row[0]
+        if sql and "content='messages'" in sql:
+            return True
+
+        keep = {"messages_fts", "messages_fts_trigram", *_FTS_TRIGGERS}
+        backup = {
+            name: ddl
+            for name, ddl in cursor.execute(
+                "SELECT name, sql FROM sqlite_master WHERE sql IS NOT NULL"
+            ).fetchall()
+            if name in keep
+        }
+        if not backup:
+            return False
+        self._meta_set(cursor, self._FTS_EXTERNAL_BACKUP, json.dumps(backup))
+
+        ddl = FTS_SQL + (_trigram_ddl() if trigram_available else "")
+        try:
+            cursor.execute("SAVEPOINT fts_external_migration")
+            self._drop_fts_triggers(cursor)
+            # DROP + recreate inside the savepoint: SQLite DDL is transactional,
+            # so a failure rolls back to the exact legacy schema.  Renaming a
+            # virtual table is NOT safe (its shadow tables get corrupted).
+            for table in ("messages_fts_trigram", "messages_fts"):
+                cursor.execute(f"DROP TABLE IF EXISTS {table}")
+            self._exec_ddl(cursor, ddl)
+            self._rebuild_fts_indexes(cursor, include_trigram=trigram_available)
+            cursor.execute("RELEASE SAVEPOINT fts_external_migration")
+            self._meta_set(cursor, self._FTS_EXTERNAL_MARKER, "1")
+            self._meta_set(cursor, "fts_external_content_needs_vacuum", "1")
+            return True
+        except Exception as exc:
+            logger.warning("FTS external-content migration rolled back: %s", exc)
+            try:
+                cursor.execute("ROLLBACK TO SAVEPOINT fts_external_migration")
+                cursor.execute("RELEASE SAVEPOINT fts_external_migration")
+            except Exception as rollback_exc:
+                logger.warning("FTS migration rollback failed: %s", rollback_exc)
+            return False
+
+    @staticmethod
+    def _meta_set(cursor: sqlite3.Cursor, key: str, value: str) -> None:
+        cursor.execute(
+            "INSERT INTO state_meta (key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
+    def rollback_fts_external_content(self) -> bool:
+        """Restore the pre-migration inline FTS schema (manual recovery path)."""
+        row = self._conn.execute(
+            "SELECT value FROM state_meta WHERE key = ?",
+            (self._FTS_EXTERNAL_BACKUP,),
+        ).fetchone()
+        if not row:
+            return False
+        backup = json.loads(row[0])
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                self._drop_fts_triggers(self._conn)
+                for table in ("messages_fts_trigram", "messages_fts"):
+                    self._conn.execute(f"DROP TABLE IF EXISTS {table}")
+                for sql in backup.values():
+                    self._exec_ddl(self._conn, sql)
+                self._rebuild_fts_indexes(self._conn, include_trigram=True)
+                self._meta_set(self._conn, self._FTS_EXTERNAL_MARKER, "0")
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                raise
+        return True
+
+    @staticmethod
+    def _sync_trigram_triggers(cursor: sqlite3.Cursor, ddl: str) -> None:
+        """Replace legacy triggers when the indexing policy changes.
+
+        ``CREATE TRIGGER IF NOT EXISTS`` cannot update an existing trigger,
+        so an upgrade from the old "index everything" policy (or a user
+        toggling the config back) needs an explicit drop + recreate.  Runs
+        inside the caller's write transaction.
+        """
+        statements: dict = {}
+        # Split on statement *boundaries*, not every semicolon: a CREATE
+        # TRIGGER body contains its own `INSERT ...;` / `DELETE ...;`.
+        parts = re.split(r";\s*(?=CREATE\s+(?:VIRTUAL\s+TABLE|TRIGGER)\b|$)", ddl, flags=re.IGNORECASE)
+        for stmt in parts:
+            match = re.search(
+                r"CREATE\s+TRIGGER\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)", stmt, re.IGNORECASE
+            )
+            if match:
+                statements[match.group(1)] = stmt
+        for name, stmt in statements.items():
+            row = cursor.execute(
+                "SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (name,)
+            ).fetchone()
+            normalize = lambda text: re.sub(
+                r"\s+", " ",
+                (text or "").replace("IF NOT EXISTS", "").replace("if not exists", ""),
+            ).strip().lower()
+            if normalize(row[0] if row else "") != normalize(stmt):
+                cursor.execute(f"DROP TRIGGER IF EXISTS {name}")
+                cursor.execute(stmt + ";")
 
     def _fts_table_probe(self, cursor: sqlite3.Cursor, table_name: str) -> Optional[bool]:
         try:
@@ -1322,7 +1532,7 @@ class SessionDB:
                     )
                     if _fts_trigram_exists is False:
                         if self._ensure_fts_schema(
-                            cursor, "messages_fts_trigram", FTS_TRIGRAM_SQL
+                            cursor, "messages_fts_trigram", _trigram_ddl()
                         ):
                             cursor.execute(
                                 "INSERT INTO messages_fts_trigram(rowid, content) "
@@ -1375,7 +1585,7 @@ class SessionDB:
                                 "FROM messages"
                             )
                         trigram_ok = self._ensure_fts_schema(
-                            cursor, "messages_fts_trigram", FTS_TRIGRAM_SQL
+                            cursor, "messages_fts_trigram", _trigram_ddl()
                         )
                         if trigram_ok:
                             cursor.execute(
@@ -1448,6 +1658,17 @@ class SessionDB:
             pass  # Index already exists
 
         if fts5_available:
+            # One-time, transactional switch to external-content FTS tables.
+            # Inline tables duplicate every message body (~2 x 190 MB here).
+            try:
+                cursor.execute("SELECT * FROM messages_fts_trigram LIMIT 0")
+                trig_present = True
+            except sqlite3.OperationalError:
+                trig_present = False
+            self._migrate_fts_external_content(
+                cursor, trigram_available=trig_present
+            )
+
             # FTS5 setup. Run the DDL even when the virtual table exists so
             # CREATE TRIGGER IF NOT EXISTS repairs trigger-only degradation from
             # an earlier no-FTS5 runtime.
@@ -1458,9 +1679,12 @@ class SessionDB:
             # to the main FTS table; if it cannot be created, CJK search falls
             # back to LIKE.
             if self._fts_enabled:
+                trigram_ddl = _trigram_ddl()
                 trigram_enabled = self._ensure_fts_schema(
-                    cursor, "messages_fts_trigram", FTS_TRIGRAM_SQL
+                    cursor, "messages_fts_trigram", trigram_ddl
                 )
+                if trigram_enabled:
+                    self._sync_trigram_triggers(cursor, trigram_ddl)
                 self._trigram_available = trigram_enabled
                 if triggers_need_repair:
                     self._rebuild_fts_indexes(
@@ -1469,6 +1693,22 @@ class SessionDB:
                     )
 
         self._conn.commit()
+
+        # Dropping the inline FTS tables frees pages but does not shrink the
+        # file. Reclaim once, outside the schema transaction, so a migrated
+        # multi-GB state.db actually gets smaller on the next launch.
+        if not self.read_only:
+            try:
+                needs_vacuum = self._conn.execute(
+                    "SELECT value FROM state_meta WHERE key = ?",
+                    ("fts_external_content_needs_vacuum",),
+                ).fetchone()
+                if needs_vacuum and needs_vacuum[0] == "1":
+                    self._conn.execute("VACUUM")
+                    self._meta_set(self._conn, "fts_external_content_needs_vacuum", "0")
+                    self._conn.commit()
+            except Exception as exc:
+                logger.debug("Post-FTS-migration VACUUM skipped: %s", exc)
 
     # =========================================================================
     # Session lifecycle
@@ -1488,6 +1728,7 @@ class SessionDB:
         thread_id: str = None,
         parent_session_id: str = None,
         cwd: str = None,
+        conn: Optional[sqlite3.Connection] = None,
     ) -> None:
         """Insert a session row, enriching NULL metadata on conflict.
 
@@ -1500,9 +1741,13 @@ class SessionDB:
         only filling columns that are still NULL, never overwriting values an
         earlier writer already set (so a later bare call with source="unknown"
         can't clobber a real source/model).
+
+        ``conn`` lets callers already inside a write transaction (notably
+        :meth:`update_token_counts`) reuse it instead of opening a second
+        BEGIN IMMEDIATE + fsync for a row that exists 99% of the time.
         """
-        def _do(conn):
-            conn.execute(
+        def _do(active_conn):
+            active_conn.execute(
                 """INSERT INTO sessions (
                    id, source, user_id, session_key, chat_id, chat_type, thread_id,
                    model, model_config, system_prompt, parent_session_id, cwd, started_at
@@ -1534,7 +1779,10 @@ class SessionDB:
                     time.time(),
                 ),
             )
-        self._execute_write(_do)
+        if conn is not None:
+            _do(conn)
+        else:
+            self._execute_write(_do)
 
     def create_session(self, session_id: str, source: str, **kwargs) -> str:
         """Create a new session record. Returns the session_id."""
@@ -2065,8 +2313,9 @@ class SessionDB:
         # Ensure the session row exists so the UPDATE doesn't silently affect
         # 0 rows.  Under concurrent load (cron + kanban + delegate_task) the
         # initial create_session() may have failed due to SQLite locking.
-        # INSERT OR IGNORE is cheap and idempotent.
-        self._insert_session_row(session_id, "unknown", model=model)
+        # Do this *inside* the UPDATE transaction and only when the row is
+        # actually missing — a separate BEGIN IMMEDIATE + fsync per API call
+        # was pure overhead (this method runs once per loop iteration).
         if absolute:
             sql = """UPDATE sessions SET
                    input_tokens = ?,
@@ -2129,6 +2378,10 @@ class SessionDB:
             session_id,
         )
         def _do(conn):
+            if conn.execute(
+                "SELECT 1 FROM sessions WHERE id = ?", (session_id,)
+            ).fetchone() is None:
+                self._insert_session_row(session_id, "unknown", model=model, conn=conn)
             conn.execute(sql, params)
         self._execute_write(_do)
 
@@ -3027,22 +3280,98 @@ class SessionDB:
         platform-specific flows like recall guards to redact a
         message by its platform-side identifier.
         """
-        # Serialize structured fields to JSON before entering the write txn
+        params, num_tool_calls = self._prepare_append_params(
+            session_id=session_id,
+            role=role,
+            content=content,
+            tool_name=tool_name,
+            tool_calls=tool_calls,
+            tool_call_id=tool_call_id,
+            token_count=token_count,
+            finish_reason=finish_reason,
+            reasoning=reasoning,
+            reasoning_content=reasoning_content,
+            reasoning_details=reasoning_details,
+            codex_reasoning_items=codex_reasoning_items,
+            codex_message_items=codex_message_items,
+            platform_message_id=platform_message_id,
+            observed=observed,
+            timestamp=timestamp,
+        )
+        pending = getattr(self._batch, "rows", None)
+        if pending is not None:
+            pending.append((session_id, params, num_tool_calls))
+            return -1  # row id is not allocated until the batch commits
+        return self._execute_write(
+            lambda conn: self._insert_one_message(conn, session_id, params, num_tool_calls)
+        )
+
+    @contextmanager
+    def batch(self):
+        """Coalesce ``append_message`` calls into one write transaction.
+
+        Keeps the existing per-message public API (and its mocks/benchmarks)
+        while turning a tool batch's N commit+fsync cycles into one.
+        """
+        pending = getattr(self._batch, "rows", None)
+        if pending is not None:  # nested batch — outermost owns the commit
+            yield
+            return
+        self._batch.rows = []
+        try:
+            yield
+        finally:
+            rows = self._batch.rows
+            self._batch.rows = None
+            if rows:
+                self._execute_write(
+                    lambda conn: [
+                        self._insert_one_message(conn, sid, params, ntc)
+                        for sid, params, ntc in rows
+                    ]
+                )
+
+    _APPEND_MESSAGE_SQL = """INSERT INTO messages (session_id, role, content, tool_call_id,
+                   tool_calls, tool_name, timestamp, token_count, finish_reason,
+                   reasoning, reasoning_content, reasoning_details, codex_reasoning_items,
+                   codex_message_items, platform_message_id, observed)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"""
+
+    def _prepare_append_params(
+        self,
+        *,
+        session_id: str,
+        role: str,
+        content: str = None,
+        tool_name: str = None,
+        tool_calls: Any = None,
+        tool_call_id: str = None,
+        token_count: int = None,
+        finish_reason: str = None,
+        reasoning: str = None,
+        reasoning_content: str = None,
+        reasoning_details: Any = None,
+        codex_reasoning_items: Any = None,
+        codex_message_items: Any = None,
+        platform_message_id: str = None,
+        observed: bool = False,
+        timestamp: Any = None,
+    ) -> tuple[tuple, int]:
+        """Serialize one message outside the write transaction.
+
+        Shared by :meth:`append_message` and :meth:`append_messages` so both
+        paths produce byte-identical rows.
+        """
         reasoning_details_json = (
-            json.dumps(reasoning_details)
-            if reasoning_details else None
+            json.dumps(reasoning_details) if reasoning_details else None
         )
         codex_items_json = (
-            json.dumps(codex_reasoning_items)
-            if codex_reasoning_items else None
+            json.dumps(codex_reasoning_items) if codex_reasoning_items else None
         )
         codex_message_items_json = (
-            json.dumps(codex_message_items)
-            if codex_message_items else None
+            json.dumps(codex_message_items) if codex_message_items else None
         )
         tool_calls_json = json.dumps(tool_calls) if tool_calls else None
-        # Multimodal content (list of parts) must be JSON-encoded: sqlite3
-        # cannot bind list/dict parameters directly.
         stored_content = self._encode_content(content)
 
         message_timestamp = time.time()
@@ -3055,54 +3384,61 @@ class SessionDB:
             except (TypeError, ValueError):
                 logger.debug("Ignoring invalid explicit message timestamp: %r", timestamp)
 
-        # Pre-compute tool call count
         num_tool_calls = 0
         if tool_calls is not None:
             num_tool_calls = len(tool_calls) if isinstance(tool_calls, list) else 1
 
-        def _do(conn):
-            cursor = conn.execute(
-                """INSERT INTO messages (session_id, role, content, tool_call_id,
-                   tool_calls, tool_name, timestamp, token_count, finish_reason,
-                   reasoning, reasoning_content, reasoning_details, codex_reasoning_items,
-                   codex_message_items, platform_message_id, observed)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    session_id,
-                    role,
-                    stored_content,
-                    tool_call_id,
-                    tool_calls_json,
-                    tool_name,
-                    message_timestamp,
-                    token_count,
-                    finish_reason,
-                    reasoning,
-                    reasoning_content,
-                    reasoning_details_json,
-                    codex_items_json,
-                    codex_message_items_json,
-                    platform_message_id,
-                    1 if observed else 0,
-                ),
+        params = (
+            session_id,
+            role,
+            stored_content,
+            tool_call_id,
+            tool_calls_json,
+            tool_name,
+            message_timestamp,
+            token_count,
+            finish_reason,
+            reasoning,
+            reasoning_content,
+            reasoning_details_json,
+            codex_items_json,
+            codex_message_items_json,
+            platform_message_id,
+            1 if observed else 0,
+        )
+        return params, num_tool_calls
+
+    @staticmethod
+    def _insert_one_message(conn, session_id: str, params: tuple, num_tool_calls: int) -> int:
+        cursor = conn.execute(SessionDB._APPEND_MESSAGE_SQL, params)
+        if num_tool_calls > 0:
+            conn.execute(
+                """UPDATE sessions SET message_count = message_count + 1,
+                   tool_call_count = tool_call_count + ? WHERE id = ?""",
+                (num_tool_calls, session_id),
             )
-            msg_id = cursor.lastrowid
+        else:
+            conn.execute(
+                "UPDATE sessions SET message_count = message_count + 1 WHERE id = ?",
+                (session_id,),
+            )
+        return cursor.lastrowid
 
-            # Update counters
-            if num_tool_calls > 0:
-                conn.execute(
-                    """UPDATE sessions SET message_count = message_count + 1,
-                       tool_call_count = tool_call_count + ? WHERE id = ?""",
-                    (num_tool_calls, session_id),
-                )
-            else:
-                conn.execute(
-                    "UPDATE sessions SET message_count = message_count + 1 WHERE id = ?",
-                    (session_id,),
-                )
-            return msg_id
+    def append_messages(self, session_id: str, rows: List[Dict[str, Any]]) -> List[int]:
+        """Append several messages in ONE write transaction.
 
-        return self._execute_write(_do)
+        The agent flushes a whole tool batch / iteration at once; doing one
+        BEGIN IMMEDIATE + fsync per message made a 5-tool batch cost 5 commits
+        and 5 WAL checkpoints.  All serialization still happens before the
+        transaction, so the lock is held for the minimum time.
+        """
+        if not rows:
+            return []
+        with self.batch():
+            for row in rows:
+                kwargs = {k: v for k, v in row.items() if k != "session_id"}
+                self.append_message(session_id=session_id, **kwargs)
+        return []
 
     def _insert_message_rows(self, conn, session_id: str, messages: List[Dict[str, Any]]) -> tuple[int, int]:
         """Insert *messages* as fresh active rows for *session_id*.
@@ -3330,6 +3666,78 @@ class SessionDB:
                 out[int(row["id"])] = text
 
         return out
+
+    def get_conversation_page(
+        self,
+        session_id: str,
+        *,
+        limit: int,
+        after_seq: int | None = None,
+        before_seq: int | None = None,
+        include_ancestors: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """Load one page of conversation-shaped messages from SQL.
+
+        The TUI's ``session.history`` used to materialise the *entire*
+        transcript (JSON-decoding every tool call and sanitizing every user
+        message) and only then slice it for pagination.  Mobile clients page
+        through long sessions, so that made every page O(total history).
+        """
+        session_ids = [session_id]
+        if include_ancestors:
+            session_ids = self._session_lineage_root_to_tip(session_id)
+        placeholders = ",".join("?" for _ in session_ids)
+        where = f"session_id IN ({placeholders}) AND active = 1"
+        with self._lock:
+            total = self._conn.execute(
+                f"SELECT COUNT(*) FROM messages WHERE {where}", tuple(session_ids)
+            ).fetchone()[0]
+            offset = 0
+            if after_seq is not None:
+                offset = max(0, after_seq + 1)
+            elif before_seq is not None:
+                offset = max(0, min(total, before_seq) - limit)
+            rows = self._conn.execute(
+                "SELECT role, content, tool_call_id, tool_calls, tool_name, "
+                "finish_reason, reasoning, reasoning_content, reasoning_details, "
+                "codex_reasoning_items, codex_message_items, platform_message_id, observed, timestamp "
+                f"FROM messages WHERE {where} ORDER BY timestamp, id LIMIT ? OFFSET ?",
+                (*session_ids, limit, offset),
+            ).fetchall()
+            # Reuse the existing row→message conversion (single-page input).
+            return self._rows_as_conversation(rows)
+
+    def _rows_as_conversation(self, rows) -> List[Dict[str, Any]]:
+        """Convert already-selected message rows into conversation dicts."""
+        messages = []
+        for row in rows:
+            content = self._decode_content(row["content"])
+            if row["role"] in {"user", "assistant"} and isinstance(content, str):
+                content = sanitize_context(content).strip()
+            msg = {"role": row["role"], "content": content}
+            if row["timestamp"]:
+                msg["timestamp"] = row["timestamp"]
+            if row["tool_call_id"]:
+                msg["tool_call_id"] = row["tool_call_id"]
+            if row["tool_name"]:
+                msg["tool_name"] = row["tool_name"]
+            if row["tool_calls"]:
+                try:
+                    msg["tool_calls"] = json.loads(row["tool_calls"])
+                except (json.JSONDecodeError, TypeError):
+                    msg["tool_calls"] = []
+            if row["platform_message_id"]:
+                msg["message_id"] = row["platform_message_id"]
+            if row["observed"]:
+                msg["observed"] = True
+            if row["role"] == "assistant":
+                if row["finish_reason"]:
+                    msg["finish_reason"] = row["finish_reason"]
+                if row["reasoning"]:
+                    msg["reasoning"] = row["reasoning"]
+                if row["reasoning_content"] is not None:
+                    msg["reasoning_content"] = row["reasoning_content"]
+        return messages
 
     def get_messages_around(
         self,
@@ -4122,8 +4530,8 @@ class SessionDB:
         """
 
         # CJK queries bypass the unicode61 FTS5 table.  The default tokenizer
-        # splits CJK characters into individual tokens, so "大别山项目" becomes
-        # "大 AND 别 AND 山 AND 项 AND 目" — producing false positives and
+        # splits CJK characters into individual tokens, so a multi-character
+        # term becomes "char AND char AND char" — producing false positives and
         # missing exact phrase matches.
         #
         # For queries with 3+ CJK characters, we use the trigram FTS5 table
@@ -4136,8 +4544,9 @@ class SessionDB:
             cjk_count = self._count_cjk(raw_query)
 
             # Per-token CJK length check (#20494): trigram needs >=3 CJK chars
-            # per token. A query like "广西 OR 桂林 OR 漓江" has cjk_count=6
-            # (>=3) but each individual token is only 2 chars — trigram returns 0.
+            # per token. A query with several 2-char tokens joined by OR can
+            # have cjk_count>=3 while every individual token is only 2 chars —
+            # trigram then returns 0.
             # Route to LIKE when any non-operator CJK token is <3 CJK chars.
             _tokens_for_check = [
                 t for t in raw_query.split()
@@ -4205,7 +4614,7 @@ class SessionDB:
             if not _trigram_succeeded:
                 # Short / mixed CJK query, trigram unavailable, or trigram
                 # <3 CJK chars. Fall back to LIKE substring search.
-                # For multi-token OR queries (e.g. "广西 OR 桂林 OR 漓江"),
+                # For multi-token OR queries (e.g. "term1 OR term2 OR term3"),
                 # build one LIKE condition per non-operator token so each term
                 # is matched independently (#20494).
                 non_op_tokens = [

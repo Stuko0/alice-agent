@@ -245,6 +245,7 @@ class WaylandBackend(ComputerUseBackend):
         self._started = False
         self._last_elements: List[UIElement] = []
         self._snapshot_id = 0
+        self._last_capture_error = ""
 
     # ── Lifecycle ───────────────────────────────────────────────────
     def start(self) -> None:
@@ -354,6 +355,7 @@ class WaylandBackend(ComputerUseBackend):
         self,
         target: Optional[Dict[str, Any]],
         monitor: Optional[Dict[str, Any]] = None,
+        region: Optional[Dict[str, Any]] = None,
     ) -> Tuple[Optional[bytes], Tuple[int, int]]:
         """grim the target window or monitor into PNG bytes.
 
@@ -364,7 +366,13 @@ class WaylandBackend(ComputerUseBackend):
             out_path = fh.name
         argv = ["grim"]
         logical_size: Optional[Tuple[int, int]] = None
-        if monitor:
+        if region:
+            x, y = int(region.get("x") or 0), int(region.get("y") or 0)
+            w, h = int(region.get("width") or 0), int(region.get("height") or 0)
+            if w > 0 and h > 0:
+                argv += ["-g", f"{x},{y} {w}x{h}"]
+                logical_size = (w, h)
+        elif monitor:
             name = str(monitor.get("name") or "")
             if name:
                 argv += ["-o", name]
@@ -384,6 +392,10 @@ class WaylandBackend(ComputerUseBackend):
         path = Path(out_path)
         try:
             if proc.returncode != 0 or not path.exists() or path.stat().st_size == 0:
+                detail = (proc.stderr or proc.stdout or "").strip()[:200]
+                if not detail and proc.returncode != 0:
+                    detail = f"grim exited {proc.returncode}"
+                self._last_capture_error = detail or "empty screenshot"
                 return None, (0, 0)
             raw = path.read_bytes()
             if logical_size:
@@ -463,6 +475,7 @@ class WaylandBackend(ComputerUseBackend):
         mode: str = "som",
         app: Optional[str] = None,
         monitor: Optional[str] = None,
+        region: Optional[Dict[str, Any]] = None,
     ) -> CaptureResult:
         screen_target = bool(
             monitor
@@ -472,10 +485,14 @@ class WaylandBackend(ComputerUseBackend):
         target: Dict[str, Any] = {}
         if screen_target:
             monitor_info = self._monitor_for(monitor or app)
-            png, (width, height) = self._capture_png(None, monitor_info or None)
+            png, (width, height) = self._capture_png(
+                None, monitor_info or None, region=region
+            )
         else:
             target = self._target_window(app)
-            png, (width, height) = self._capture_png(target if target else None)
+            png, (width, height) = self._capture_png(
+                target if target else None, region=region
+            )
 
         elements: List[UIElement] = []
         self._snapshot_id += 1
@@ -503,12 +520,17 @@ class WaylandBackend(ComputerUseBackend):
                         app=str(c.get("class", "")),
                         pid=int(c.get("pid") or 0),
                         window_id=self._address_int(str(c.get("address", ""))),
+                        attributes={"source": "windows", "captured_at": self._snapshot_id},
                         element_token=(
                             f"wayland|{self._address_int(str(c.get('address', '')))}|"
                             f"{self._snapshot_id}"
                         ),
                     )
                 )
+        if png and mode in ("som", "ax"):
+            from tools.computer_use.perception import perceive
+
+            elements = perceive(png, elements)
         self._last_elements = elements
 
         if png and mode == "som" and elements:
@@ -516,6 +538,8 @@ class WaylandBackend(ComputerUseBackend):
             width, height = self._png_size(png) or (width, height)
 
         caps = self.capabilities()
+        if getattr(self, "_last_capture_error", None) and not png:
+            caps["capture_error"] = self._last_capture_error
         if monitor_info:
             caps.update(
                 {
@@ -551,6 +575,57 @@ class WaylandBackend(ComputerUseBackend):
         cy = int(at[1]) + int(size[1]) // 2
         return mx <= cx < mx + mw and my <= cy < my + mh
 
+    # ── Window lifecycle ─────────────────────────────────────────────
+    def list_windows(self) -> List[Dict[str, Any]]:
+        clients = self._clients()
+        return [
+            {
+                "address": str(c.get("address") or ""),
+                "class": str(c.get("class") or ""),
+                "title": str(c.get("title") or ""),
+                "pid": int(c.get("pid") or 0),
+                "at": c.get("at") or [0, 0],
+                "size": c.get("size") or [0, 0],
+                "workspace": (c.get("workspace") or {}).get("id"),
+            }
+            for c in clients
+        ]
+
+    def close_window(self, window: str) -> ActionResult:
+        ok, msg = self._dispatch(f'hl.dsp.closewindow({{address:{window}}})')
+        return ActionResult(ok=ok, action="close_window", message=msg, meta={"window": window})
+
+    def move_window(self, window: str, x: int, y: int) -> ActionResult:
+        ok, msg = self._dispatch(
+            f'hl.dsp.movewindow({{address:{window},x:{int(x)},y:{int(y)}}})'
+        )
+        return ActionResult(ok=ok, action="move_window", message=msg)
+
+    def resize_window(self, window: str, width: int, height: int) -> ActionResult:
+        ok, msg = self._dispatch(
+            f'hl.dsp.resizewindow({{address:{window},w:{int(width)},h:{int(height)}}})'
+        )
+        return ActionResult(ok=ok, action="resize_window", message=msg)
+
+    def focus_meta(self) -> Dict[str, Any]:
+        """Where input actually went — essential when a panel steals focus."""
+        if not shutil.which("hyprctl"):
+            return {}
+        proc = _run(["hyprctl", "activewindow", "-j"], _HYPRCTL_TIMEOUT_S)
+        try:
+            data = json.loads(proc.stdout or "{}")
+        except json.JSONDecodeError:
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        return {
+            "active_window": {
+                "class": str(data.get("class") or ""),
+                "title": str(data.get("title") or ""),
+                "address": str(data.get("address") or ""),
+            }
+        }
+
     def capabilities(self) -> Dict[str, Any]:
         monitor = self._monitor_for(None)
         return {
@@ -563,6 +638,8 @@ class WaylandBackend(ComputerUseBackend):
                 else "wtype" if shutil.which("wtype")
                 else "none"
             ),
+            "pointer_injector": "ydotool" if shutil.which("ydotool") else "none",
+            "keyboard_injector": _keyboard_injector() or "none",
             "background_input": False,
             "fullscreen": True,
             "multi_monitor": len(self._monitors()) > 1,
@@ -580,6 +657,14 @@ class WaylandBackend(ComputerUseBackend):
         if element is not None:
             for el in self._last_elements:
                 if el.index == element:
+                    # A stale index (from an earlier capture or another app)
+                    # used to click at a completely unrelated coordinate.
+                    token = str(getattr(el, "element_token", "") or "")
+                    captured = (getattr(el, "attributes", None) or {}).get("captured_at")
+                    if captured is None:
+                        captured = token.rsplit("|", 1)[-1]
+                    if captured and str(captured) != str(self._snapshot_id):
+                        return None, None
                     return el.center()
         return None, None
 
@@ -604,10 +689,16 @@ class WaylandBackend(ComputerUseBackend):
     ) -> ActionResult:
         cx, cy = self._resolve_center(element, x, y)
         if cx is None or cy is None:
+            hint = ""
+            if element is not None:
+                hint = (
+                    f" (element {element} is not in the current snapshot "
+                    f"#{self._snapshot_id}; capture again or pass x/y)"
+                )
             return ActionResult(
                 ok=False,
                 action="click",
-                message="click needs an element index or explicit x/y",
+                message="click needs a valid element index or explicit x/y" + hint,
             )
         moved_ok, moved_msg = self._move_pointer(cx, cy)
 
@@ -639,7 +730,9 @@ class WaylandBackend(ComputerUseBackend):
                 if ok
                 else f"ydotool click failed: {(proc.stderr or proc.stdout).strip()[:200]}"
             ),
-            meta={"cursor": [cx, cy], "injector": injector},
+            meta={
+                "cursor": [cx, cy], "injector": injector, **self.focus_meta()
+            },
         )
 
     def drag(
@@ -728,22 +821,98 @@ class WaylandBackend(ComputerUseBackend):
         )
 
     # ── Keyboard ────────────────────────────────────────────────────
+    def _paste_text(self, text: str) -> Optional[ActionResult]:
+        """Paste long text via the clipboard — one IPC call instead of
+        thousands of keystrokes on Wayland."""
+        copy_cmd = None
+        for candidate in ("wl-copy", "xclip", "xsel"):
+            if shutil.which(candidate):
+                copy_cmd = candidate
+                break
+        if copy_cmd is None:
+            return None
+        try:
+            if copy_cmd == "wl-copy":
+                proc = subprocess.run(
+                    ["wl-copy"], input=text, text=True,
+                    capture_output=True, timeout=_HYPRCTL_TIMEOUT_S,
+                    env=_compositor_env(),
+                )
+            elif copy_cmd == "xclip":
+                proc = subprocess.run(
+                    ["xclip", "-selection", "clipboard"], input=text, text=True,
+                    capture_output=True, timeout=_HYPRCTL_TIMEOUT_S,
+                    env=_compositor_env(),
+                )
+            else:
+                proc = subprocess.run(
+                    ["xsel", "--clipboard", "--input"], input=text, text=True,
+                    capture_output=True, timeout=_HYPRCTL_TIMEOUT_S,
+                    env=_compositor_env(),
+                )
+            if proc.returncode != 0:
+                return None
+        except Exception as exc:
+            logger.debug("clipboard copy failed: %s", exc)
+            return None
+        pasted = self.key("ctrl+v")
+        if not pasted.ok:
+            return None
+        pasted.action = "type"
+        pasted.message = f"pasted {len(text)} chars via {copy_cmd} + ctrl+v"
+        pasted.meta = {**(pasted.meta or {}), "clipboard": copy_cmd}
+        return pasted
+
     def type_text(self, text: str, element: Optional[int] = None) -> ActionResult:
         if not text:
             return ActionResult(ok=True, action="type", message="nothing to type")
+        paste_threshold = 200
+        try:
+            from alice_cli.config import load_config_readonly
+
+            cu = (load_config_readonly() or {}).get("computer_use") or {}
+            paste_threshold = int(cu.get("type_chunk_chars", 200) or 200)
+            if cu.get("clipboard_paste", True) and len(text) >= paste_threshold:
+                pasted = self._paste_text(text)
+                if pasted is not None:
+                    return pasted
+        except Exception:
+            pass
         if shutil.which("wtype"):
-            proc = _run(["wtype", "--", text], _HYPRCTL_TIMEOUT_S)
+            # Chunk long strings so a single slow keystroke burst cannot stall
+            # the compositor; verify the total after each batch at the tool
+            # layer (_verify_action). Short text stays a single call.
+            chunks = [
+                text[i:i + max(1, paste_threshold)]
+                for i in range(0, len(text), max(1, paste_threshold))
+            ]
+            proc = None
+            for chunk in chunks:
+                proc = _run(["wtype", "--", chunk], _HYPRCTL_TIMEOUT_S)
+                if proc.returncode != 0:
+                    break
             return ActionResult(
-                ok=proc.returncode == 0,
+                ok=proc is not None and proc.returncode == 0,
                 action="type",
-                message=f"typed {len(text)} chars via wtype",
+                message=f"typed {len(text)} chars via wtype in {len(chunks)} chunk(s)",
+                meta=self.focus_meta(),
             )
         if shutil.which("ydotool"):
             proc = _run(["ydotool", "type", "--", text], _HYPRCTL_TIMEOUT_S)
+            stderr = (proc.stderr or "").lower()
+            if (
+                (proc.returncode < 0 or "stack smashing" in stderr)
+                and shutil.which("wtype")
+            ):
+                proc = _run(["wtype", "--", text], _HYPRCTL_TIMEOUT_S)
+                injector = "wtype"
+            else:
+                injector = "ydotool"
             return ActionResult(
                 ok=proc.returncode == 0,
                 action="type",
-                message=f"typed {len(text)} chars via ydotool",
+                message=f"typed {len(text)} chars via {injector}",
+                meta=self.focus_meta(),
             )
         return ActionResult(
             ok=False,
@@ -768,7 +937,10 @@ class WaylandBackend(ComputerUseBackend):
             return ActionResult(ok=False, action="key", message="empty key combo")
         mods = {
             "ctrl": "CTRL", "shift": "SHIFT", "alt": "ALT",
-            "cmd": "SUPER", "super": "SUPER",
+            # wtype takes XKB modifier names; Super is `logo`, not `SUPER`.
+            # The old `SUPER` value made `wtype -M SUPER` exit non-zero while
+            # the tool still reported "sent super via wtype" (ok=false).
+            "cmd": "logo", "super": "logo", "win": "logo", "meta": "logo",
         }
         if injector == "wtype":
             argv: List[str] = []
@@ -797,11 +969,36 @@ class WaylandBackend(ComputerUseBackend):
             argv += [f"{code}:1" for code in codes]
             argv += [f"{code}:0" for code in reversed(codes)]
             proc = _run(argv, _HYPRCTL_TIMEOUT_S)
+            stderr = (proc.stderr or "").lower()
+            crashed = proc.returncode < 0 or "stack smashing" in stderr
+            if crashed and shutil.which("wtype"):
+                # ydotool can abort with "*** stack smashing detected ***"
+                # on some Wayland sessions. Retry the same combo on wtype
+                # instead of reporting a misleading key failure.
+                wargv: List[str] = []
+                for k in combo:
+                    if k in mods:
+                        wargv += ["-M", mods[k]]
+                    else:
+                        wargv += ["-k", _KEYSYM_NAMES.get(k, k)]
+                for k in reversed(combo):
+                    if k in mods:
+                        wargv += ["-m", mods[k]]
+                fallback = _run(["wtype"] + wargv, _HYPRCTL_TIMEOUT_S)
+                if fallback.returncode == 0:
+                    injector = "wtype"
+                    proc = fallback
+        detail = (proc.stderr or proc.stdout or "").strip()[:200]
+        ok = proc.returncode == 0
+        if ok:
+            message = f"sent {keys} via {injector}"
+        else:
+            message = f"key {keys} via {injector} failed (rc={proc.returncode}): {detail or 'no stderr'}"
         return ActionResult(
-            ok=proc.returncode == 0,
+            ok=ok,
             action="key",
-            message=f"sent {keys} via {injector}",
-            meta={"injector": injector, "combo": combo},
+            message=message,
+            meta={"injector": injector, "combo": combo, **self.focus_meta()},
         )
 
     # ── Introspection ───────────────────────────────────────────────

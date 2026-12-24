@@ -1839,6 +1839,11 @@ BROWSER_TOOL_SCHEMAS = [
                 "url": {
                     "type": "string",
                     "description": "The URL to navigate to (e.g., 'https://example.com')"
+                },
+                "allow_login_ui": {
+                    "type": "boolean",
+                    "description": "Allow browser login flows. Default false: a detected login wall blocks the action and suggests an API/OAuth route.",
+                    "default": False,
                 }
             },
             "required": ["url"]
@@ -1854,10 +1859,73 @@ BROWSER_TOOL_SCHEMAS = [
                     "type": "boolean",
                     "description": "If true, returns complete page content. If false (default), returns compact view with interactive elements only.",
                     "default": False
-                }
+                },
+                "allow_login_ui": {"type": "boolean", "description": "Allow returning a login-wall snapshot. Default false returns a blocked result with an API route."},
             },
             "required": []
         }
+    },
+    {
+        "name": "browser_observe",
+        "description": (
+            "Find the elements relevant to a task in the current page without "
+            "reading the whole accessibility tree. Returns a short ranked list "
+            "of candidates with refs, roles and names. Also reports login_wall "
+            "when the page requires authentication. Prefer this over a full "
+            "snapshot when you know what you are looking for."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "What to look for, e.g. 'Solicitar indexación' or 'email field'."
+                },
+                "limit": {
+                    "type": "integer",
+                    "description": "Maximum candidates to return (default 12).",
+                    "default": 12,
+                },
+                "allow_login_ui": {"type": "boolean", "description": "Allow observing a login-wall page. Default false returns a blocked result with an API route."},
+            },
+            "required": ["query"],
+        },
+    },
+    {
+        "name": "browser_wait_ready",
+        "description": "Wait until the page is ready for interaction: document load complete, network idle (resource count stable), and SPA snapshot stable. Use after browser_navigate when a page loads data asynchronously.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "timeout_ms": {"type": "integer", "description": "Maximum wait in milliseconds (default 4000).", "default": 4000},
+                "spa": {"type": "boolean", "description": "Also require a stable snapshot fingerprint (default true).", "default": True},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "browser_import_cookies",
+        "description": (
+            "Import session cookies from a copied Firefox/Zen profile into "
+            "Alice's browser. Requires a comma-separated domain allow-list. "
+            "Use only when the user explicitly asks to reuse a logged-in "
+            "session and an API/OAuth path is unavailable. Cookie values are "
+            "never returned to the model."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "domains": {
+                    "type": "string",
+                    "description": "Comma-separated domains, e.g. 'google.com,stuko.dev'."
+                },
+                "profile_path": {
+                    "type": "string",
+                    "description": "Optional path to a Firefox/Zen profile containing cookies.sqlite."
+                },
+            },
+            "required": ["domains"],
+        },
     },
     {
         "name": "browser_click",
@@ -1868,6 +1936,10 @@ BROWSER_TOOL_SCHEMAS = [
                 "ref": {
                     "type": "string",
                     "description": "The element reference from the snapshot (e.g., '@e5', '@e12')"
+                },
+                "identity": {
+                    "type": "string",
+                    "description": "Stable identity from browser_observe. Resolved to the current ref; use when refs may have been renumbered."
                 }
             },
             "required": ["ref"]
@@ -1886,6 +1958,10 @@ BROWSER_TOOL_SCHEMAS = [
                 "text": {
                     "type": "string",
                     "description": "The text to type into the field"
+                },
+                "identity": {
+                    "type": "string",
+                    "description": "Stable identity from browser_observe; resolved to the current ref."
                 }
             },
             "required": ["ref", "text"]
@@ -2722,7 +2798,9 @@ def _truncate_snapshot(snapshot_text: str, max_chars: int = 8000) -> str:
 # Browser Tool Functions
 # ============================================================================
 
-def browser_navigate(url: str, task_id: Optional[str] = None) -> str:
+def browser_navigate(
+    url: str, task_id: Optional[str] = None, allow_login_ui: bool = False
+) -> str:
     """
     Navigate to a URL in the browser.
 
@@ -2881,6 +2959,23 @@ def browser_navigate(url: str, task_id: Optional[str] = None) -> str:
         }
         _copy_fallback_warning(response, result)
 
+        # Optional settle wait: load -> snapshot already happened above, then
+        # an explicit short wait lets SPA routes/animations finish. Opt-in via
+        # browser.settle_after_navigate_ms (default 0 means no extra call).
+        try:
+            from alice_cli.config import cfg_get, load_config
+
+            settle_ms = int(cfg_get(load_config(), "browser", "settle_after_navigate_ms") or 0)
+        except Exception:
+            settle_ms = 0
+        if settle_ms > 0:
+            try:
+                _run_browser_command(
+                    nav_session_key, "wait", [str(settle_ms)], timeout=max(5, settle_ms // 1000 + 5)
+                )
+            except Exception as exc:
+                logger.debug("browser settle wait failed: %s", exc)
+
         # Detect common "blocked" page patterns from title/url
         blocked_patterns = [
             "access denied", "access to this page has been denied",
@@ -2919,13 +3014,58 @@ def browser_navigate(url: str, task_id: Optional[str] = None) -> str:
                 snapshot_text = snap_data.get("snapshot", "")
                 refs = snap_data.get("refs", {})
                 if len(snapshot_text) > SNAPSHOT_SUMMARIZE_THRESHOLD:
-                    snapshot_text = _truncate_snapshot(snapshot_text)
+                    from tools.browser_perception import truncate_snapshot
+
+                    snapshot_text, truncation = truncate_snapshot(snapshot_text)
+                    response["truncation"] = truncation
                 response["snapshot"] = snapshot_text
                 response["element_count"] = len(refs) if refs else 0
                 if snap_result.get("fallback_warning") and not response.get("fallback_warning"):
                     _copy_fallback_warning(response, snap_result)
         except Exception as e:
             logger.debug("Auto-snapshot after navigate failed: %s", e)
+
+        # Post-action verification + login-wall hint (pure helpers: no extra
+        # browser calls). This is the same contract browser_act reports.
+        try:
+            from tools.browser_perception import (
+                get_page_state, login_wall, remember_page_state, verification_result,
+            )
+
+            before = get_page_state(effective_task_id)
+            after = remember_page_state(effective_task_id, {
+                "url": final_url, "title": title,
+                "snapshot": response.get("snapshot", ""),
+            })
+            if before is not None:
+                response["verified"] = verification_result(
+                    before.get("snapshot", ""), after["snapshot"],
+                    before_url=before.get("url", ""), after_url=final_url,
+                    before_title=before.get("title", ""), after_title=title,
+                )
+            wall = login_wall(
+                f"{response.get('snapshot', '')} {json.dumps(response.get('text', ''))}"
+            )
+            if wall:
+                from tools.browser_perception import api_route_for_login
+
+                response["login_wall"] = wall
+                response["api_route"] = api_route_for_login(
+                    response.get("snapshot", ""), final_url
+                )
+                if not allow_login_ui:
+                    response["success"] = False
+                    response["blocked"] = True
+                    response["message"] = (
+                        "Login wall detected. Browser logins are frequently "
+                        "rejected by Google/other providers for untrusted "
+                        "fingerprints. Use the API route below, or retry with "
+                        "allow_login_ui=true only if the task explicitly "
+                        "requires the UI and the user is present."
+                    )
+                    return json.dumps(response, ensure_ascii=False)
+        except Exception as e:
+            logger.debug("browser navigate verification failed: %s", e)
 
         return json.dumps(response, ensure_ascii=False)
     else:
@@ -2938,7 +3078,8 @@ def browser_navigate(url: str, task_id: Optional[str] = None) -> str:
 def browser_snapshot(
     full: bool = False,
     task_id: Optional[str] = None,
-    user_task: Optional[str] = None
+    user_task: Optional[str] = None,
+    allow_login_ui: bool = False,
 ) -> str:
     """
     Get a text-based snapshot of the current page's accessibility tree.
@@ -3000,18 +3141,56 @@ def browser_snapshot(
             except Exception as _url_exc:
                 logger.debug("browser_snapshot: URL safety check failed (%s)", _url_exc)
 
-        # Check if snapshot needs summarization
+        # Check if snapshot needs summarization. Keep explicit accounting so
+        # the model knows exactly how much was omitted and can narrow via
+        # browser_observe instead of guessing.
+        truncation = {
+            "total_lines": len(snapshot_text.splitlines()) if snapshot_text else 0,
+            "kept_lines": len(snapshot_text.splitlines()) if snapshot_text else 0,
+            "omitted_lines": 0, "omitted_chars": 0, "truncated": False,
+        }
         if len(snapshot_text) > SNAPSHOT_SUMMARIZE_THRESHOLD and user_task:
             snapshot_text = _extract_relevant_content(snapshot_text, user_task)
+            truncation["truncated"] = True
+            truncation["strategy"] = "task_relevant_extract"
         elif len(snapshot_text) > SNAPSHOT_SUMMARIZE_THRESHOLD:
-            snapshot_text = _truncate_snapshot(snapshot_text)
+            from tools.browser_perception import truncate_snapshot
+
+            snapshot_text, truncation = truncate_snapshot(snapshot_text)
+            truncation["strategy"] = "line_boundary"
 
         response = {
             "success": True,
             "snapshot": snapshot_text,
-            "element_count": len(refs) if refs else 0
+            "element_count": len(refs) if refs else 0,
+            "truncation": truncation,
         }
         _copy_fallback_warning(response, result)
+        try:
+            from tools.browser_perception import login_wall, remember_page_state
+
+            remember_page_state(effective_task_id, {
+                "snapshot": snapshot_text,
+                "url": str(data.get("url") or ""),
+                "title": str(data.get("title") or ""),
+            })
+            wall = login_wall(snapshot_text)
+            if wall:
+                from tools.browser_perception import api_route_for_login
+
+                response["login_wall"] = wall
+                response["api_route"] = api_route_for_login(snapshot_text)
+                if not allow_login_ui:
+                    response["success"] = False
+                    response["blocked"] = True
+                    response["message"] = (
+                        "Login wall detected. Use the API route below instead of "
+                        "browser login; retry with allow_login_ui=true only when "
+                        "the UI is explicitly required."
+                    )
+                    return json.dumps(response, ensure_ascii=False)
+        except Exception:
+            pass
 
         # Merge supervisor state (pending dialogs + frame tree) when a CDP
         # supervisor is attached to this task. No-op otherwise. See
@@ -3035,7 +3214,230 @@ def browser_snapshot(
         return json.dumps(_copy_fallback_warning(response, result), ensure_ascii=False)
 
 
-def browser_click(ref: str, task_id: Optional[str] = None) -> str:
+def browser_observe(
+    query: str, task_id: Optional[str] = None, limit: int = 12,
+    allow_login_ui: bool = False,
+) -> str:
+    """Return only the snapshot elements relevant to *query*.
+
+    Inspired by Stagehand's observe(): instead of sending an 80K accessibility
+    tree to the model, rank candidates by name/role/text. If the a11y tree is
+    empty but page text is available, fall back to a DOM-text ranking.
+    """
+    # Fetch the snapshot even behind a login wall so the observe result can
+    # explain the wall; the decision to block happens here, not in snapshot.
+    raw = browser_snapshot(full=True, task_id=task_id, allow_login_ui=True)
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return json.dumps({"success": False, "error": "snapshot failed", "raw": str(raw)[:200]})
+
+    if not data.get("success"):
+        return raw
+
+    from tools.browser_perception import (
+        api_route_for_login, dom_fallback, login_wall, observe, parse_snapshot,
+    )
+
+    wall = login_wall(str(data.get("snapshot") or ""))
+    if wall and not allow_login_ui:
+        return json.dumps({
+            "success": False, "blocked": True, "query": query,
+            "login_wall": wall,
+            "api_route": api_route_for_login(str(data.get("snapshot") or "")),
+            "message": (
+                "Login wall detected. Use the API/OAuth route instead of "
+                "browser login. Retry with allow_login_ui=true only if the "
+                "user explicitly requested UI interaction."
+            ),
+        }, ensure_ascii=False)
+
+    snapshot_text = str(data.get("snapshot") or "")
+    has_a11y_tree = any(e.get("actionable") for e in parse_snapshot(snapshot_text))
+    candidates = observe(snapshot_text, query, limit=limit) if has_a11y_tree else []
+    source = "accessibility" if has_a11y_tree else "dom-text"
+    if not candidates:
+        candidates = dom_fallback(snapshot_text, query, limit=limit)
+    payload: Dict[str, Any] = {
+        "success": True,
+        "query": query,
+        "source": source,
+        "count": len(candidates),
+        "candidates": candidates,
+    }
+    wall = login_wall(snapshot_text)
+    if wall:
+        payload["login_wall"] = wall
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def browser_wait_ready(
+    task_id: Optional[str] = None, timeout_ms: int = 4000, spa: bool = True
+) -> str:
+    """Wait until the page is actually ready to interact with.
+
+    Three stages, mirroring Playwright MCP / Stagehand practice:
+      1. document.readyState == 'complete'
+      2. network idle (resource count stable across two samples)
+      3. SPA settled (snapshot fingerprint stable across two samples)
+    """
+    started = time.time()
+    deadline = started + max(0.1, min(timeout_ms, 30000) / 1000)
+    checks: Dict[str, Any] = {"load": False, "network_idle": False, "spa_stable": not spa}
+    samples: Dict[str, Any] = {}
+    expr = (
+        "JSON.stringify({state:document.readyState,"
+        "resources:performance.getEntriesByType('resource').length,"
+        "href:location.href})"
+    )
+
+    def poll() -> Optional[Dict[str, Any]]:
+        try:
+            raw = browser_console(expression=expr, task_id=task_id)
+            data = json.loads(raw)
+        except (TypeError, ValueError):
+            return None
+        if not data.get("success"):
+            return None
+        value = data.get("result")
+        if isinstance(value, str):
+            try:
+                value = json.loads(value)
+            except (TypeError, ValueError):
+                return None
+        return value if isinstance(value, dict) else None
+
+    last_resources = None
+    last_fp = None
+    stable_count = 0
+    while time.time() < deadline:
+        state = poll()
+        if state is not None:
+            if str(state.get("state") or "").lower() == "complete":
+                checks["load"] = True
+                resources = state.get("resources")
+                if checks["network_idle"] and resources == last_resources:
+                    pass
+                elif resources is not None and resources == last_resources:
+                    checks["network_idle"] = True
+                last_resources = resources
+            if spa and checks["load"] and checks["network_idle"]:
+                snap_raw = browser_snapshot(full=False, task_id=task_id, allow_login_ui=True)
+                try:
+                    snap = json.loads(snap_raw)
+                    from tools.browser_perception import fingerprint_page
+
+                    fp = fingerprint_page(
+                        str(snap.get("snapshot") or ""),
+                        url=str(snap.get("url") or state.get("href") or ""),
+                    )
+                    if fp == last_fp:
+                        stable_count += 1
+                    else:
+                        stable_count = 0
+                    last_fp = fp
+                    if stable_count >= 1:
+                        checks["spa_stable"] = True
+                except (TypeError, ValueError):
+                    pass
+            if all(checks.values()):
+                break
+        time.sleep(0.15)
+
+    return json.dumps({
+        "ready": all(checks.values()),
+        "checks": checks,
+        "elapsed_ms": int((time.time() - started) * 1000),
+        "samples": samples,
+    }, ensure_ascii=False)
+
+
+def browser_import_cookies(
+    domains: str, profile_path: str = "", task_id: Optional[str] = None
+) -> str:
+    """Import session cookies from a copied Firefox/Zen profile into Alice's browser.
+
+    ``domains`` is a comma-separated allow-list (e.g. 'google.com,stuko.dev').
+    The source profile is opened read-only/immutable — never locked or mutated.
+    Cookie values are never returned or logged; only names and domains.
+    """
+    requested = [d.strip() for d in (domains or "").split(",") if d.strip()]
+    if not requested:
+        return json.dumps({"success": False, "error": "domains is required"})
+
+    from tools.browser_cookies import (
+        discover_firefox_profiles,
+        read_firefox_cookies,
+    )
+
+    candidates = (
+        [Path(profile_path).expanduser()] if profile_path else discover_firefox_profiles()
+    )
+    chosen = next((p for p in candidates if p and (p / "cookies.sqlite").exists()), None)
+    if chosen is None:
+        return json.dumps({
+            "success": False,
+            "error": "no Firefox/Zen cookies.sqlite found",
+            "hint": "pass profile_path or set up Alice's persistent browser profile",
+        })
+
+    try:
+        cookies = read_firefox_cookies(chosen / "cookies.sqlite", requested)
+    except Exception as exc:
+        return json.dumps({
+            "success": False, "error": f"could not read cookies: {type(exc).__name__}"
+        })
+
+    if not cookies:
+        return json.dumps({
+            "success": False, "error": "no cookies matched the requested domains",
+            "profile": str(chosen),
+        })
+
+    try:
+        from tools.browser_surface import import_cookies
+
+        injected = import_cookies(cookies)
+    except Exception as exc:
+        return json.dumps({
+            "success": False,
+            "error": f"could not inject cookies: {type(exc).__name__}: {exc}"[:300],
+        })
+
+    return json.dumps({
+        "success": injected > 0,
+        "injected": injected,
+        "matched": len(cookies),
+        "domains": requested,
+        "names": sorted({str(c.get("name") or "") for c in cookies})[:40],
+        "profile": str(chosen),
+        "note": (
+            "Google may still reject sessions from browsers it does not trust; "
+            "prefer the official API/OAuth path when available."
+        ),
+    }, ensure_ascii=False)
+
+
+def _resolve_stable_ref(identity: str, task_id: Optional[str] = None) -> Optional[str]:
+    """Resolve a stable observe() identity to the current backend ref."""
+    if not identity:
+        return None
+    try:
+        raw = browser_snapshot(full=True, task_id=task_id, allow_login_ui=True)
+        data = json.loads(raw)
+        if not data.get("success"):
+            return None
+        from tools.browser_perception import resolve_identity
+
+        return resolve_identity(str(data.get("snapshot") or ""), identity)
+    except Exception as exc:
+        logger.debug("stable ref resolution failed: %s", exc)
+        return None
+
+
+def browser_click(
+    ref: str, task_id: Optional[str] = None, identity: str = ""
+) -> str:
     """
     Click on an element.
 
@@ -3051,6 +3453,16 @@ def browser_click(ref: str, task_id: Optional[str] = None) -> str:
         return camofox_click(ref, task_id)
 
     effective_task_id = _last_session_key(task_id or "default")
+
+    if not ref and identity:
+        resolved = _resolve_stable_ref(identity, task_id)
+        if not resolved:
+            return json.dumps({
+                "success": False,
+                "error": f"stable identity {identity!r} is not in the current snapshot",
+                "hint": "re-run browser_observe and use a fresh identity or ref",
+            })
+        ref = resolved
 
     # Ensure ref starts with @
     if not ref.startswith("@"):
@@ -3072,7 +3484,9 @@ def browser_click(ref: str, task_id: Optional[str] = None) -> str:
         return json.dumps(_copy_fallback_warning(response, result), ensure_ascii=False)
 
 
-def browser_type(ref: str, text: str, task_id: Optional[str] = None) -> str:
+def browser_type(
+    ref: str, text: str, task_id: Optional[str] = None, identity: str = ""
+) -> str:
     """
     Type text into an input field.
 
@@ -3089,6 +3503,16 @@ def browser_type(ref: str, text: str, task_id: Optional[str] = None) -> str:
         return camofox_type(ref, text, task_id)
 
     effective_task_id = _last_session_key(task_id or "default")
+
+    if not ref and identity:
+        resolved = _resolve_stable_ref(identity, task_id)
+        if not resolved:
+            return json.dumps({
+                "success": False,
+                "error": f"stable identity {identity!r} is not in the current snapshot",
+                "hint": "re-run browser_observe and use a fresh identity or ref",
+            })
+        ref = resolved
 
     # Ensure ref starts with @
     if not ref.startswith("@"):
@@ -4530,7 +4954,7 @@ registry.register(
     name="browser_navigate",
     toolset="browser",
     schema=_BROWSER_SCHEMA_MAP["browser_navigate"],
-    handler=lambda args, **kw: browser_navigate(url=args.get("url", ""), task_id=kw.get("task_id")),
+    handler=lambda args, **kw: browser_navigate(url=args.get("url", ""), task_id=kw.get("task_id"), allow_login_ui=bool(args.get("allow_login_ui", False))),
     check_fn=check_browser_requirements,
     emoji="🌐",
     # Never deferred by tool_search: this is the one tool the model must be able
@@ -4542,15 +4966,51 @@ registry.register(
     toolset="browser",
     schema=_BROWSER_SCHEMA_MAP["browser_snapshot"],
     handler=lambda args, **kw: browser_snapshot(
-        full=args.get("full", False), task_id=kw.get("task_id"), user_task=kw.get("user_task")),
+        full=args.get("full", False), task_id=kw.get("task_id"), user_task=kw.get("user_task"),
+        allow_login_ui=bool(args.get("allow_login_ui", False))),
     check_fn=check_browser_requirements,
     emoji="📸",
+)
+registry.register(
+    name="browser_observe",
+    toolset="browser",
+    schema=_BROWSER_SCHEMA_MAP["browser_observe"],
+    handler=lambda args, **kw: browser_observe(
+        query=args.get("query", ""), task_id=kw.get("task_id"),
+        limit=int(args.get("limit", 12) or 12),
+        allow_login_ui=bool(args.get("allow_login_ui", False)),
+    ),
+    check_fn=check_browser_requirements,
+    emoji="🔎",
+)
+registry.register(
+    name="browser_wait_ready",
+    toolset="browser",
+    schema=_BROWSER_SCHEMA_MAP["browser_wait_ready"],
+    handler=lambda args, **kw: browser_wait_ready(
+        task_id=kw.get("task_id"),
+        timeout_ms=int(args.get("timeout_ms", 4000) or 4000),
+        spa=bool(args.get("spa", True)),
+    ),
+    check_fn=check_browser_requirements,
+    emoji="⏳",
+)
+registry.register(
+    name="browser_import_cookies",
+    toolset="browser",
+    schema=_BROWSER_SCHEMA_MAP["browser_import_cookies"],
+    handler=lambda args, **kw: browser_import_cookies(
+        domains=args.get("domains", ""), profile_path=args.get("profile_path", ""),
+        task_id=kw.get("task_id"),
+    ),
+    check_fn=check_browser_requirements,
+    emoji="🍪",
 )
 registry.register(
     name="browser_click",
     toolset="browser",
     schema=_BROWSER_SCHEMA_MAP["browser_click"],
-    handler=lambda args, **kw: browser_click(ref=args.get("ref", ""), task_id=kw.get("task_id")),
+    handler=lambda args, **kw: browser_click(ref=args.get("ref", ""), task_id=kw.get("task_id"), identity=args.get("identity", "")),
     check_fn=check_browser_requirements,
     emoji="👆",
 )
@@ -4558,7 +5018,7 @@ registry.register(
     name="browser_type",
     toolset="browser",
     schema=_BROWSER_SCHEMA_MAP["browser_type"],
-    handler=lambda args, **kw: browser_type(ref=args.get("ref", ""), text=args.get("text", ""), task_id=kw.get("task_id")),
+    handler=lambda args, **kw: browser_type(ref=args.get("ref", ""), text=args.get("text", ""), task_id=kw.get("task_id"), identity=args.get("identity", "")),
     check_fn=check_browser_requirements,
     emoji="⌨️",
 )

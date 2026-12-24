@@ -34,6 +34,9 @@ def _ensure_ssh_available() -> None:
 
 
 class SSHEnvironment(BaseEnvironment):
+    isolated: bool = True
+    host_write_access: bool = False
+    network_access: bool = True
     """Run commands on a remote machine over SSH.
 
     Spawn-per-call: every execute() spawns a fresh ``ssh ... bash -c`` process.

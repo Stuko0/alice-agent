@@ -81,7 +81,6 @@ logger = logging.getLogger(__name__)
 # native payload shape. Size specification falls into three families:
 #
 #   "image_size_preset" — preset enum ("square_hd", "landscape_16_9", ...)
-#                          used by the flux family, z-image, qwen, recraft,
 #                          ideogram.
 #   "aspect_ratio"      — aspect ratio enum ("16:9", "1:1", ...) used by
 #                          nano-banana (Gemini).
@@ -341,38 +340,6 @@ FAL_MODELS: Dict[str, Dict[str, Any]] = {
             "colors", "background_color",
         },
         "upscale": False,
-    },
-    "fal-ai/qwen-image": {
-        "display": "Qwen Image",
-        "speed": "~12s",
-        "strengths": "LLM-based, complex text",
-        "price": "$0.02/MP",
-        "size_style": "image_size_preset",
-        "sizes": {
-            "landscape": "landscape_16_9",
-            "square": "square_hd",
-            "portrait": "portrait_16_9",
-        },
-        "defaults": {
-            "num_inference_steps": 30,
-            "guidance_scale": 2.5,
-            "num_images": 1,
-            "output_format": "png",
-            "acceleration": "regular",
-        },
-        "supports": {
-            "prompt", "image_size", "num_inference_steps", "guidance_scale",
-            "num_images", "output_format", "acceleration", "seed", "sync_mode",
-        },
-        "upscale": False,
-        # Qwen edit uses the Qwen Image 2.0 Pro editing endpoint, which takes
-        # `image_urls` (list) + natural-language edit instructions.
-        "edit_endpoint": "fal-ai/qwen-image-2/pro/edit",
-        "edit_supports": {
-            "prompt", "image_urls", "num_inference_steps", "guidance_scale",
-            "num_images", "output_format", "acceleration", "seed", "sync_mode",
-        },
-        "max_reference_images": 3,
     },
     # Krea 2 on FAL — same model family as ``plugins/image_gen/krea``, but billed
     # through FAL / the FAL managed gateway. Native ``krea-2-*`` ids route to the

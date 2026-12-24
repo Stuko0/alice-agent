@@ -40,6 +40,7 @@ def server():
         # via reload (which we don't do).
         mod._sessions.clear()
         mod._pending.clear()
+        mod._pending_prompt_payloads.clear()
         mod._answers.clear()
 
 
@@ -272,6 +273,33 @@ def test_clear_pending(server):
 
     assert ev.is_set()
     assert server._answers["r1"] == ""
+
+
+def _frames(buf):
+    return [json.loads(line) for line in buf.getvalue().splitlines() if line.strip()]
+
+
+def test_block_timeout_emits_prompt_cancelled(capture):
+    server, buf = capture
+
+    assert server._block("sudo.request", "s1", {}, timeout=0.02) == ""
+
+    cancelled = [f["params"] for f in _frames(buf) if f["params"]["type"] == "prompt.cancelled"]
+    assert len(cancelled) == 1
+    assert cancelled[0]["payload"]["reason"] == "timeout"
+
+
+def test_clear_pending_emits_prompt_cancelled(capture):
+    server, buf = capture
+    ev = threading.Event()
+    server._pending["r1"] = ("sid-x", ev)
+    server._pending_prompt_payloads["r1"] = ("sudo.request", {"request_id": "r1"})
+
+    server._clear_pending("sid-x")
+
+    assert ev.is_set()
+    cancelled = [f["params"] for f in _frames(buf) if f["params"]["type"] == "prompt.cancelled"]
+    assert [c["payload"]["request_id"] for c in cancelled] == ["r1"]
 
 
 # ── Session lookup ───────────────────────────────────────────────────
@@ -1566,6 +1594,41 @@ def test_command_dispatch_retry_empty_history(server):
 
     assert "error" in resp
     assert resp["error"]["code"] == 4018
+
+
+def test_command_dispatch_undo_notice_says_files_were_not_reverted(server, monkeypatch):
+    """A /undo rewinds the transcript only; the notice must point at /rollback."""
+    sid = "test-session"
+    server._sessions[sid] = {
+        "session_key": sid,
+        "agent": None,
+        "history": [],
+        "history_lock": threading.Lock(),
+        "history_version": 0,
+    }
+
+    class _DB:
+        def list_recent_user_messages(self, _sid, limit=10):
+            return [{"id": 10, "content": "hola"}]
+
+        def rewind_to_message(self, _sid, _target):
+            return {"rewound_count": 2, "target_message": {"content": "hola"}, "new_head_id": None}
+
+        def get_messages_as_conversation(self, _sid, include_ancestors=False):
+            return []
+
+    monkeypatch.setattr(server, "_get_db", lambda: _DB())
+
+    resp = server.handle_request({
+        "id": "r-undo",
+        "method": "command.dispatch",
+        "params": {"name": "undo", "session_id": sid},
+    })
+
+    assert "error" not in resp
+    assert resp["result"]["type"] == "prefill"
+    assert "Files were not reverted" in resp["result"]["notice"]
+    assert "/rollback" in resp["result"]["notice"]
 
 
 def test_command_dispatch_retry_handles_multipart_content(server):

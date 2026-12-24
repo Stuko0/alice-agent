@@ -277,7 +277,7 @@ def test_agent_created_excludes_hub_installed_frontmatter_name(skills_home):
     hub_skill.mkdir(parents=True)
     (hub_skill / "SKILL.md").write_text(
         """---
-name: Get笔记
+name: GetＷＫ
 description: test skill
 ---
 
@@ -306,8 +306,8 @@ description: test skill
 
     names = list_agent_created_skill_names()
     assert "my-skill" in names
-    assert "Get笔记" not in names
-    assert is_agent_created("Get笔记") is False
+    assert "GetＷＫ" not in names
+    assert is_agent_created("GetＷＫ") is False
     assert is_agent_created("getnote") is False
 
 

@@ -1146,7 +1146,8 @@ class CuaDriverBackend(ComputerUseBackend):
         # Filter by app name (case-insensitive substring) if requested.
         # When the filter matches nothing, surface that explicitly instead of
         # silently capturing the frontmost window — on macOS the `app_name`
-        # returned by list_windows is the localized name (e.g. "計算機"), so
+        # returned by list_windows is the localized name (e.g. "Calculadora"
+        # on a Spanish system), so
         # `app="Calculator"` legitimately matches no windows on a non-English
         # system and the caller needs to retry with the localized name.
         if app and app.strip().lower() in _SCREEN_CAPTURE_SENTINELS:
@@ -1195,7 +1196,7 @@ class CuaDriverBackend(ComputerUseBackend):
                     window_title=(
                         f"<no on-screen window matched app={app!r}; "
                         f"call list_apps to see available app names "
-                        f"(macOS reports localized names, e.g. '計算機' "
+                        f"(macOS reports localized names, e.g. 'Calculadora' "
                         f"instead of 'Calculator')>"
                     ),
                     png_bytes_len=0,
@@ -1546,7 +1547,7 @@ class CuaDriverBackend(ComputerUseBackend):
         # Don't silently fall back to the frontmost window when the filter
         # matches nothing — that hides the real failure (often a localized
         # macOS app name mismatch, e.g. caller passed "Calculator" but
-        # list_windows returns "計算機").
+        # list_windows returns "Calculadora").
         target = matched[0] if matched else None
         if target:
             self._active_pid = target["pid"]

@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 from tools.computer_use.backend import (
@@ -45,6 +46,19 @@ _ATSPI_APPLICATION = "org.a11y.atspi.Application"
 
 _MAX_NODES = 400
 _MAX_DEPTH = 12
+_SNAPSHOT_TIMEOUT_S = 6.0
+_SNAPSHOT_CACHE_TTL_S = 1.0
+# Bound concurrent D-Bus calls: too many at once overwhelms the a11y bus and
+# makes every call time out; 16 is enough to hide round-trip latency without
+# saturating a real desktop session.
+_DBUS_CONCURRENCY = 16
+# Per-call timeout: one unresponsive AT-SPI node previously hung the entire
+# snapshot until the outer 20s deadline, surfacing as `capture failed: `.
+_DBUS_CALL_TIMEOUT_S = 0.5
+# Total budget for one snapshot. AT-SPI trees can contain many individually
+# wedged nodes; returning a partial element list is far more useful than
+# burning the caller's whole timeout and returning nothing.
+_SNAPSHOT_BUDGET_S = 4.0
 _COORD_SCREEN = 0
 _SCREEN_SENTINELS = {"screen", "desktop", "fullscreen", "full screen", "all"}
 _CONTAINER_ROLES = {
@@ -122,6 +136,8 @@ class ATSPIBackend(ComputerUseBackend):
         self._snapshot_id = 0
         self._last_elements: List[UIElement] = []
         self._started = False
+        self._dbus_semaphore = asyncio.Semaphore(_DBUS_CONCURRENCY)
+        self._snapshot_cache: tuple = ()  # (monotonic, key, elements)
 
     # ── Lifecycle ───────────────────────────────────────────────────
     def start(self) -> None:
@@ -174,6 +190,22 @@ class ATSPIBackend(ComputerUseBackend):
         signature: str = "",
         body: Optional[list] = None,
     ):
+        # Every D-Bus call passes here; bounding centrally means a parallel
+        # snapshot cannot flood the accessibility bus.
+        async with self._dbus_semaphore:
+            return await self._call_raw(
+                service, path, interface, member, signature, body
+            )
+
+    async def _call_raw(
+        self,
+        service: str,
+        path: str,
+        interface: str,
+        member: str,
+        signature: str = "",
+        body: Optional[list] = None,
+    ):
         from dbus_next import Message, MessageType
 
         if self._abus is None:
@@ -186,7 +218,12 @@ class ATSPIBackend(ComputerUseBackend):
             signature=signature,
             body=body or [],
         )
-        reply = await self._abus.call(msg)
+        # A single wedged accessibility node must not freeze the whole
+        # snapshot (and therefore the model turn). Bound every D-Bus call;
+        # the caller already handles per-node failures by walking children.
+        reply = await asyncio.wait_for(
+            self._abus.call(msg), timeout=_DBUS_CALL_TIMEOUT_S
+        )
         if reply.message_type == MessageType.ERROR:
             raise RuntimeError(
                 f"{reply.error_name or 'AT-SPI error'}: "
@@ -262,35 +299,71 @@ class ATSPIBackend(ComputerUseBackend):
 
     # ── Snapshot ────────────────────────────────────────────────────
     async def _snapshot_async(
-        self, app: Optional[str], max_elements: int
+        self,
+        app: Optional[str],
+        max_elements: int,
+        window_classes: Optional[set] = None,
     ) -> List[UIElement]:
         root_children = await self._children(_ATSPI_ROOT_SERVICE, _ATSPI_ROOT_PATH)
         app_lower = (app or "").strip().lower()
         candidates: List[Tuple[str, str, str]] = []
-        for service, path in root_children:
-            name = str(await self._prop(service, path, _ATSPI_IFACE, "Name") or "")
-            frame_titles: List[str] = []
+        token_candidates: List[Tuple[str, str, str]] = []
+        # Resolve all top-level apps concurrently instead of one serial
+        # round-trip chain per app (a busy a11y bus made this step alone
+        # consume most of the snapshot timeout).
+        async def _app_blob(service: str, path: str) -> str:
             try:
-                for cs, cp in (await self._children(service, path))[:4]:
-                    frame_titles.append(
-                        str(await self._prop(cs, cp, _ATSPI_IFACE, "Name") or "")
-                    )
-            except Exception:
-                pass
-            blob = " ".join([name, *frame_titles]).lower()
-            _app_parts = [p for p in re.split(r"[.\s_-]+", app_lower) if len(p) > 2]
-            if (
-                not app_lower
-                or app_lower in blob
-                or blob in app_lower
-                or any(part in blob for part in _app_parts)
-            ):
-                candidates.append((service, path, name))
+                name, children = await asyncio.gather(
+                    self._prop(service, path, _ATSPI_IFACE, "Name"),
+                    self._children(service, path),
+                )
+                titles = await asyncio.gather(*[
+                    self._prop(cs, cp, _ATSPI_IFACE, "Name")
+                    for cs, cp in children[:4]
+                ]) if children else []
+                return " ".join(
+                    [str(name or ""), *(str(t or "") for t in titles)]
+                )
+            except TimeoutError:
+                # One wedged top-level app must not fail the whole snapshot.
+                try:
+                    return str(await self._prop(
+                        service, path, _ATSPI_IFACE, "Name"
+                    ) or "")
+                except Exception:
+                    return ""
+
+        blobs = await asyncio.gather(*[
+            _app_blob(service, path) for service, path in root_children
+        ])
+        if window_classes:
+            lowered = {str(c).strip().lower() for c in window_classes if c}
+            narrowed = [
+                (item, blob) for item, blob in zip(root_children, blobs)
+                if any(cls in blob.lower() for cls in lowered)
+            ]
+            if narrowed:  # never return an empty tree just because names differ
+                root_children = [item for item, _ in narrowed]
+                blobs = [blob for _, blob in narrowed]
+        for (service, path), blob_raw in zip(root_children, blobs):
+            blob = blob_raw.lower()
+            if not app_lower or app_lower in blob or blob in app_lower:
+                candidates.append((service, path, blob_raw.strip()))
+            else:
+                # Loose token matching used to pull in every app containing
+                # "desktop" (xdg-desktop-portal-*) when targeting
+                # "alice-desktop"; their stale subtrees hung the snapshot.
+                _app_parts = [
+                    p for p in re.split(r"[.\s_-]+", app_lower) if len(p) > 4
+                ]
+                if any(part in blob for part in _app_parts):
+                    token_candidates.append((service, path, blob_raw.strip()))
+        if not candidates:
+            candidates = token_candidates
         if not candidates and root_children:
             # No match: use the first application with children, else all.
-            for service, path in root_children:
-                name = str(await self._prop(service, path, _ATSPI_IFACE, "Name") or "")
-                candidates.append((service, path, name))
+            for (service, path), blob_raw in zip(root_children, blobs):
+                candidates.append((service, path, blob_raw.strip()))
 
         elements: List[UIElement] = []
         service_app = {svc: name for svc, _path, name in candidates}
@@ -299,54 +372,58 @@ class ATSPIBackend(ComputerUseBackend):
             (svc, path, 0) for svc, path, _name in candidates
         ]
         seen = set()
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + _SNAPSHOT_BUDGET_S
         while queue and len(elements) < max_elements:
+            if loop.time() >= deadline:
+                logger.debug("AT-SPI snapshot budget exhausted: %d nodes", len(elements))
+                break
             service, path, depth = queue.pop(0)
             key = (service, path)
             if key in seen or depth > _MAX_DEPTH:
                 continue
             seen.add(key)
+            children: List[Tuple[str, str]] = []
             try:
-                role = await self._role(service, path)
-                name = str(await self._prop(service, path, _ATSPI_IFACE, "Name") or "")
-                desc = str(
-                    await self._prop(service, path, _ATSPI_IFACE, "Description") or ""
+                # Five independent D-Bus round-trips per node were awaited
+                # serially: 400 nodes x 5 calls = 2000 sequential waits,
+                # which is why a screen snapshot took >20s and timed out.
+                # Cheap first pass for every node: role/name/bounds/children.
+                # Containers and hidden nodes are skipped BEFORE asking for
+                # interfaces/actions/text — those extra calls were the bulk
+                # of the 2000+ D-Bus round-trips per snapshot.
+                role, name, desc, bounds, children = await asyncio.gather(
+                    self._role(service, path),
+                    self._prop(service, path, _ATSPI_IFACE, "Name"),
+                    self._prop(service, path, _ATSPI_IFACE, "Description"),
+                    self._extents(service, path),
+                    self._children(service, path),
                 )
-                bounds = await self._extents(service, path)
-                interfaces = await self._interfaces(service, path)
-                actions = (
-                    await self._actions(service, path)
-                    if _ATSPI_ACTION in interfaces else []
-                )
-                text = (
-                    await self._text(service, path)
-                    if _ATSPI_TEXT in interfaces else ""
-                )
-                # Applications are containers, not clickable targets. Walk
-                # their children without adding a zero-bound row to the list.
+                name = str(name or "")
+                desc = str(desc or "")
+                # Walk children with `continue` instead of re-fetching them:
+                # `children` already came from the cheap first pass.
                 if role == "application" and bounds == (0, 0, 0, 0):
-                    for child in await self._children(service, path):
-                        queue.append((child[0], child[1], depth + 1))
+                    queue.extend((c[0], c[1], depth + 1) for c in children)
                     continue
-                # Layout containers (generic/group/panel/...) are traversal
-                # nodes, not targets; keep the element list about controls.
-                if role in _CONTAINER_ROLES and not actions:
-                    for child in await self._children(service, path):
-                        queue.append((child[0], child[1], depth + 1))
-                    continue
-                # Skip invisible/zero-size shells unless they carry a name or
-                # action (menus can report 0x0 until opened). GTK also emits
-                # 1x1 sentinels at INT_MIN coordinates for hidden children.
                 hidden = (
                     bounds == (0, 0, 0, 0)
                     or bounds[0] < -100000
                     or bounds[1] < -100000
                     or (bounds[2] <= 1 and bounds[3] <= 1)
                 )
-                if hidden and not name and not actions:
-                    child_list = await self._children(service, path)
-                    for child in child_list:
-                        queue.append((child[0], child[1], depth + 1))
+                if role in _CONTAINER_ROLES or (hidden and not name):
+                    queue.extend((c[0], c[1], depth + 1) for c in children)
                     continue
+                # Only real candidate controls pay for interfaces/actions/text.
+                interfaces, text = await asyncio.gather(
+                    self._interfaces(service, path),
+                    self._text(service, path),
+                )
+                actions = (
+                    await self._actions(service, path)
+                    if _ATSPI_ACTION in interfaces else []
+                )
                 label = name or desc or text[:80]
                 elements.append(
                     UIElement(
@@ -358,30 +435,89 @@ class ATSPIBackend(ComputerUseBackend):
                         pid=0,
                         window_id=0,
                         attributes={
+                            "source": "atspi",
                             "service": service,
                             "path": path,
                             "actions": actions,
                             "interfaces": interfaces,
                             "text": text[:200],
+                            "captured_at": snapshot_id,
                         },
-                        element_token=f"{service}|{path}|{snapshot_id}",
+                        # Stable across captures: the same widget keeps the
+                        # same token while it exists, so a previously seen
+                        # index can be recognised instead of silently clicked.
+                        element_token=f"atspi|{service}|{path}",
                     )
                 )
-                for child in await self._children(service, path):
-                    queue.append((child[0], child[1], depth + 1))
+                queue.extend((c[0], c[1], depth + 1) for c in children)
             except Exception as exc:
                 logger.debug("AT-SPI node skipped %s %s: %s", service, path, exc)
                 # A node that lacks one interface can still expose children
                 # (e.g. a web area whose Accessible.GetRoleName is missing).
                 # Keep walking instead of pruning the whole subtree.
                 try:
-                    for child in await self._children(service, path):
-                        queue.append((child[0], child[1], depth + 1))
+                    child_list = children or await self._children(service, path)
+                    queue.extend((c[0], c[1], depth + 1) for c in child_list)
                 except Exception:
                     pass
                 continue
         self._snapshot_id = snapshot_id
         return elements
+
+    @staticmethod
+    def _ocr_elements(png_b64: str) -> List[UIElement]:
+        """Text-derived click targets for apps with no accessibility tree.
+
+        Uses tesseract's TSV output when installed. Each recognised word/line
+        becomes a numbered element with screen-space bounds so the SOM overlay
+        and element-index clicks still work on Electron/canvas UIs.
+        """
+        import base64 as _b64
+        import csv
+        import io as _io
+        import subprocess as _sp
+        import tempfile
+
+        if not shutil.which("tesseract"):
+            return []
+        try:
+            raw = _b64.b64decode(png_b64)
+            with tempfile.NamedTemporaryFile(suffix=".png") as fh:
+                fh.write(raw)
+                fh.flush()
+                proc = _sp.run(
+                    ["tesseract", fh.name, "stdout", "tsv"],
+                    capture_output=True, text=True, timeout=10,
+                )
+            if proc.returncode != 0 or not proc.stdout:
+                return []
+            out: List[UIElement] = []
+            for row in csv.DictReader(_io.StringIO(proc.stdout), delimiter="\t"):
+                text = (row.get("text") or "").strip()
+                try:
+                    conf = float(row.get("conf") or 0)
+                except ValueError:
+                    conf = 0.0
+                if not text or conf < 30:
+                    continue
+                x, y, w, h = (
+                    int(float(row.get(key) or 0))
+                    for key in ("left", "top", "width", "height")
+                )
+                if w < 2 or h < 2:
+                    continue
+                out.append(UIElement(
+                    index=len(out) + 1, role="text", label=text[:120],
+                    bounds=(x, y, w, h), app="ocr", pid=0, window_id=0,
+                    attributes={"source": "ocr", "confidence": conf},
+                    element_token=f"ocr|{x}|{y}|{len(out) + 1}",
+                ))
+                if len(out) >= 80:
+                    break
+            return out
+        except Exception as exc:
+            logger.debug("OCR fallback failed: %s", exc)
+            return []
 
     def _resolve_app(self, app: Optional[str]) -> Optional[str]:
         return app.strip() if app and app.strip().lower() not in {
@@ -394,6 +530,8 @@ class ATSPIBackend(ComputerUseBackend):
         mode: str = "som",
         app: Optional[str] = None,
         monitor: Optional[str] = None,
+        all_apps: bool = False,
+        region: Optional[Dict[str, Any]] = None,
     ) -> CaptureResult:
         if self._bridge is None:
             self.start()
@@ -401,27 +539,81 @@ class ATSPIBackend(ComputerUseBackend):
             monitor or (app and app.strip().lower() in _SCREEN_SENTINELS)
         )
         target_app = self._resolve_app(app)
-        # AT-SPI extents are app/window-relative for many toolkits even with
-        # CoordType.SCREEN. Resolve the focused app when none was given so
-        # every element comes from one coordinate space.
-        if target_app is None:
-            try:
-                active = self._screen._active_window()  # type: ignore[attr-defined]
-                target_app = str(active.get("class") or "") or None
-            except Exception:
-                target_app = None
-        elements = self._bridge.call(
-            self._snapshot_async(target_app, _MAX_NODES), 20
-        )
+        # A vision-only capture discards `elements` at the end. Walking the
+        # whole AT-SPI tree first (400 nodes x 5-7 D-Bus round-trips) was
+        # pure waste and timed out after 20s on real desktops — the exact
+        # `{"error": "capture failed: "}` seen in issue sessions.
+        need_elements = mode in ("ax", "som")
+        elements: List[UIElement] = []
+        snapshot_note = ""
+        if need_elements:
+            # AT-SPI extents are app/window-relative for many toolkits even
+            # with CoordType.SCREEN. Resolve the focused app when none was
+            # given so every element comes from one coordinate space.
+            if target_app is None:
+                try:
+                    active = self._screen._active_window()  # type: ignore[attr-defined]
+                    target_app = str(active.get("class") or "") or None
+                except Exception:
+                    target_app = None
+            # By default only walk apps that actually have a visible window.
+            # AT-SPI's root tree also contains daemons/ports with stale
+            # subtrees that made screen-wide snapshots hang.
+            window_classes: Optional[set] = None
+            if target_app is None and not all_apps:
+                try:
+                    visible = self._screen._clients()  # type: ignore[attr-defined]
+                    window_classes = {
+                        str(c.get("class") or "") for c in visible
+                        if isinstance(c, dict)
+                    }
+                except Exception:
+                    window_classes = None
+            cache_key = (target_app or "", tuple(sorted(window_classes or ())))
+            cached = self._snapshot_cache
+            if (
+                cached
+                and cached[1] == cache_key
+                and time.monotonic() - cached[0] < _SNAPSHOT_CACHE_TTL_S
+            ):
+                elements = list(cached[2])
+            else:
+                try:
+                    elements = self._bridge.call(
+                        self._snapshot_async(
+                            target_app, _MAX_NODES, window_classes=window_classes
+                        ),
+                        _SNAPSHOT_TIMEOUT_S,
+                    )
+                    self._snapshot_cache = (
+                        time.monotonic(), cache_key, list(elements)
+                    )
+                except TimeoutError:
+                    # Degrade instead of failing the whole capture: the
+                    # screenshot is still valid, only element-index actions
+                    # are unavailable.
+                    snapshot_note = (
+                        f"AT-SPI snapshot timed out after {_SNAPSHOT_TIMEOUT_S}s; "
+                        "use x/y coordinates or retry with app=<name> to narrow."
+                    )
+                    logger.warning("AT-SPI snapshot timed out for app=%s", target_app)
+                    elements = []
         screen_app = "screen" if screen_requested else target_app
         # Ask the compositor backend for a plain capture; AT-SPI draws the
         # widget overlays itself (a window overlay + widget overlay would
         # produce two competing number sets).
-        screen_cap = self._screen.capture(
-            mode="vision",
-            app=screen_app,
-            monitor=monitor,
-        )
+        screen_kwargs: Dict[str, Any] = {
+            "mode": "vision", "app": screen_app, "monitor": monitor
+        }
+        if region is not None:
+            screen_kwargs["region"] = region
+        try:
+            screen_cap = self._screen.capture(**screen_kwargs)
+        except TypeError:
+            # Backends without region support fall back to a full capture.
+            screen_cap = self._screen.capture(
+                mode="vision", app=screen_app, monitor=monitor
+            )
         # Add the target window origin to window-relative AT-SPI bounds.
         # GNOME/wlroots capture the full screen, so their extents are already
         # in screen space; only crop-capturing backends need the offset.
@@ -454,9 +646,23 @@ class ATSPIBackend(ComputerUseBackend):
                 )
                 for el in elements
             ]
-        self._last_elements = elements
         png = screen_cap.png_b64
         width, height = screen_cap.width, screen_cap.height
+        if png and mode in ("som", "ax"):
+            from tools.computer_use.perception import perceive
+
+            merged = perceive(png, elements)
+            if len(merged) > len(elements):
+                logger.debug(
+                    "perception added %d vision targets", len(merged) - len(elements)
+                )
+            elements = merged
+            self._snapshot_id += 1
+            for el in elements:
+                attrs = dict(el.attributes or {})
+                attrs["captured_at"] = self._snapshot_id
+                el.attributes = attrs
+        self._last_elements = elements
         if png and mode == "som" and elements:
             try:
                 from tools.computer_use.wayland_backend import WaylandBackend
@@ -468,9 +674,14 @@ class ATSPIBackend(ComputerUseBackend):
             except Exception:
                 pass
         caps = self.capabilities()
-        caps["element_source"] = "atspi"
-        caps["native_value"] = True
+        caps["element_source"] = (
+            "ocr" if elements and elements[0].attributes.get("source") == "ocr"
+            else "atspi"
+        )
+        caps["native_value"] = caps["element_source"] == "atspi"
         caps["fullscreen"] = True
+        if snapshot_note:
+            caps["snapshot_warning"] = snapshot_note
         return CaptureResult(
             mode=mode,
             width=width,
@@ -490,6 +701,11 @@ class ATSPIBackend(ComputerUseBackend):
             return None
         for el in self._last_elements:
             if el.index == index:
+                captured = (el.attributes or {}).get("captured_at")
+                if captured is not None and int(captured) != self._snapshot_id:
+                    logger.debug("stale element index %s (snapshot %s != %s)",
+                                 index, captured, self._snapshot_id)
+                    return None
                 return el
         return None
 
@@ -622,40 +838,76 @@ class ATSPIBackend(ComputerUseBackend):
     def drag(self, **kwargs) -> ActionResult:
         return self._screen.drag(**kwargs)
 
+    def list_windows(self) -> List[Dict[str, Any]]:
+        return self._screen.list_windows() if hasattr(self._screen, "list_windows") else []
+
+    def close_window(self, window: str) -> ActionResult:
+        return self._screen.close_window(window)
+
+    def move_window(self, window: str, x: int, y: int) -> ActionResult:
+        return self._screen.move_window(window, x, y)
+
+    def resize_window(self, window: str, width: int, height: int) -> ActionResult:
+        return self._screen.resize_window(window, width, height)
+
     def list_apps(self) -> List[Dict[str, Any]]:
+        """List AT-SPI apps, including real PIDs and explicit truncation.
+
+        The old version hard-coded ``pid: 0`` and issued one serial D-Bus
+        round-trip per app/window (8-10s each on a busy a11y bus), so the
+        result was both slow and unusable for targeting a Flatpak app.
+        """
         if self._bridge is None:
             self.start()
-        root_children = self._bridge.call(
-            self._children(_ATSPI_ROOT_SERVICE, _ATSPI_ROOT_PATH), 15
-        )
-        apps = []
-        for service, path in root_children:
-            name = str(
-                self._bridge.call(
-                    self._prop(service, path, _ATSPI_IFACE, "Name"), 10
-                ) or ""
-            )
-            try:
-                children = self._bridge.call(self._children(service, path), 10)
-            except Exception:
-                children = []
-            apps.append(
-                {
-                    "name": name,
-                    "bundle_id": name,
-                    "pid": 0,
+
+        async def _collect() -> List[Dict[str, Any]]:
+            root_children = await self._children(_ATSPI_ROOT_SERVICE, _ATSPI_ROOT_PATH)
+
+            async def _one(service: str, path: str) -> Dict[str, Any]:
+                name, children, pid = await asyncio.gather(
+                    self._prop(service, path, _ATSPI_IFACE, "Name"),
+                    self._children(service, path),
+                    self._unix_pid(service),
+                )
+                titles = await asyncio.gather(*[
+                    self._prop(cs, cp, _ATSPI_IFACE, "Name")
+                    for cs, cp in children[:12]
+                ]) if children else []
+                return {
+                    "name": str(name or ""),
+                    "bundle_id": str(name or ""),
+                    "pid": int(pid or 0),
                     "window_count": len(children),
-                    "windows": [
-                        str(
-                            self._bridge.call(
-                                self._prop(cs, cp, _ATSPI_IFACE, "Name"), 8
-                            ) or ""
-                        )
-                        for cs, cp in children[:8]
-                    ],
+                    "windows": [str(t or "") for t in titles[:8]],
+                    "windows_truncated": len(children) > 8,
                 }
+
+            return list(await asyncio.gather(*[
+                _one(service, path) for service, path in root_children
+            ]))
+
+        try:
+            return self._bridge.call(_collect(), 15)
+        except Exception as exc:
+            logger.debug("AT-SPI list_apps failed: %s", exc)
+            return []
+
+    async def _unix_pid(self, service: str) -> int:
+        """Resolve a D-Bus service's PID (unique names only)."""
+        if not service.startswith(":"):
+            return 0
+        try:
+            reply = await self._call(
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "GetConnectionUnixProcessID",
+                "s",
+                [service],
             )
-        return apps
+            return int(reply.body[0]) if reply.body else 0
+        except Exception:
+            return 0
 
     def focus_app(self, app: str, raise_window: bool = False) -> ActionResult:
         return self._screen.focus_app(app, raise_window=raise_window)

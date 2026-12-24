@@ -43,6 +43,7 @@ import json
 import logging
 from collections import deque
 import os
+from pathlib import Path
 import re
 import struct
 import sys
@@ -69,6 +70,50 @@ _loop_history: "deque[tuple[float, tuple]]" = deque(maxlen=64)
 _loop_lock = threading.Lock()
 _LOOP_WINDOW_S = 20.0
 _LOOP_LIMIT = 3
+
+# Per-strategy budget: repeating the same *approach* after the screen did not
+# change is the classic CUA failure loop. Distinct strategies get their own
+# budget so "click by index failed, try coordinates" is still allowed.
+_strategy_history: "deque[tuple[float, tuple]]" = deque(maxlen=128)
+_STRATEGY_WINDOW_S = 30.0
+_STRATEGY_LIMIT = 2
+
+
+def _strategy_key(action: str, args: Dict[str, Any]) -> tuple:
+    if args.get("element") is not None:
+        approach = "element"
+    elif args.get("coordinate") or (args.get("x") is not None and args.get("y") is not None):
+        approach = "coordinates"
+    elif args.get("target"):
+        approach = "grounded"
+    elif args.get("keys"):
+        approach = "key"
+    elif args.get("text") is not None or args.get("value") is not None:
+        approach = "text"
+    else:
+        approach = "default"
+    return (action, approach, str(args.get("app") or ""))
+
+
+def _strategy_budget_reason(action: str, args: Dict[str, Any]) -> Optional[str]:
+    if action not in _VERIFY_ACTIONS:
+        return None
+    key = _strategy_key(action, args)
+    now = time.time()
+    with _loop_lock:
+        recent = [t for t, k in _strategy_history if k == key and now - t < _STRATEGY_WINDOW_S]
+        if len(recent) >= _STRATEGY_LIMIT:
+            return (
+                f"{action} via {key[1]} produced no change {len(recent)} times in "
+                f"{int(_STRATEGY_WINDOW_S)}s. Switch strategy: re-capture with app=<name>, "
+                "use find/wait_for, action='ground', or explicit coordinates."
+            )
+    return None
+
+
+def _record_no_change(action: str, args: Dict[str, Any]) -> None:
+    with _loop_lock:
+        _strategy_history.append((time.time(), _strategy_key(action, args)))
 
 
 def _reset_loop_guard_for_tests() -> None:
@@ -422,6 +467,9 @@ def handle_computer_use(args: Dict[str, Any], **kwargs) -> Any:
     loop_error = _loop_guard_reason(action, args)
     if loop_error:
         return json.dumps({"error": loop_error, "action": action})
+    strategy_error = _strategy_budget_reason(action, args)
+    if strategy_error:
+        return json.dumps({"error": strategy_error, "action": action})
 
     # Approval gate (destructive actions only).
     if action in _DESTRUCTIVE_ACTIONS:
@@ -443,7 +491,13 @@ def handle_computer_use(args: Dict[str, Any], **kwargs) -> Any:
         result = _dispatch(backend, action, args)
     except Exception as e:
         logger.exception("computer_use %s failed", action)
-        result = json.dumps({"error": f"{action} failed: {e}"})
+        # TimeoutError and several subprocess exceptions have an empty str();
+        # `"capture failed: "` told the model nothing. Always include the type
+        # so the failure is diagnosable and the loop warning can be acted on.
+        detail = str(e).strip()
+        if not detail:
+            detail = type(e).__name__
+        result = json.dumps({"error": f"{action} failed: {type(e).__name__}: {detail}"})
     _audit_action(action, args, result)
     return result
 
@@ -557,6 +611,7 @@ def _capture_after_default() -> bool:
 
 
 def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) -> Any:
+    backend._last_action_args = args
     if "capture_after" in args and args.get("capture_after") is not None:
         capture_after = bool(args.get("capture_after"))
     else:
@@ -566,11 +621,30 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
         mode = str(args.get("mode", "som"))
         if mode not in {"som", "vision", "ax"}:
             return json.dumps({"error": f"bad mode {mode!r}; use som|vision|ax"})
-        cap = backend.capture(
-            mode=mode,
-            app=args.get("app"),
-            monitor=args.get("monitor"),
-        )
+        capture_kwargs = {
+            "mode": mode,
+            "app": args.get("app"),
+            "monitor": args.get("monitor"),
+        }
+        if args.get("all_apps") is not None:
+            capture_kwargs["all_apps"] = bool(args["all_apps"])
+        if args.get("region") is not None:
+            capture_kwargs["region"] = args["region"]
+        try:
+            cap = backend.capture(**capture_kwargs)
+        except TypeError as exc:
+            if "all_apps" not in str(exc) and "region" not in str(exc):
+                raise
+            # Backends without the opt-in still work with the default scope.
+            capture_kwargs.pop("all_apps", None)
+            capture_kwargs.pop("region", None)
+            cap = backend.capture(**capture_kwargs)
+        # Remember the frame and scope for post-action verification and for
+        # capture_after (which must re-capture the same app, not the current
+        # frontmost window after a focus change).
+        backend._last_capture_png = cap.png_b64
+        backend._last_capture_args = capture_kwargs
+        backend._last_app = capture_kwargs.get("app")
         return _capture_response(cap, max_elements=_coerce_max_elements(args.get("max_elements")))
 
     if action == "capabilities":
@@ -609,6 +683,21 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
                     "capabilities": cap.capabilities,
                 })
             if action != "wait_for" or time.time() >= deadline:
+                # The accessibility tree did not resolve it: try vision
+                # grounding (OpenCUA/UI-TARS plugin) before giving up.
+                point = None
+                if query and _auto_grounding_enabled() and matches is not None:
+                    point = _ground_point(backend, query)
+                if point is not None:
+                    return json.dumps({
+                        "found": True, "count": 1, "source": "grounding",
+                        "elements": [{
+                            "role": "grounded point", "label": point.get("label") or query,
+                            "bounds": [point["x"], point["y"], 1, 1],
+                            "point": point,
+                        }],
+                        "capabilities": cap.capabilities,
+                    })
                 if action == "assert_visible":
                     return json.dumps({
                         "found": False,
@@ -679,6 +768,63 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
         res = backend.wait(seconds)
         return _text_response(res)
 
+    if action == "wait_until_stable":
+        seconds = min(max(float(args.get("timeout", 3.0)), 0.1), 15.0)
+        started = time.time()
+        frames = 0
+        last = None
+        while time.time() - started < seconds:
+            cap = _capture_frame(backend)
+            if cap is None or not cap.png_b64:
+                time.sleep(0.15)
+                continue
+            frames += 1
+            fp = _frame_fingerprint(cap.png_b64)
+            if fp == last:
+                return json.dumps({
+                    "stable": True, "frames": frames,
+                    "waited_ms": int((time.time() - started) * 1000),
+                    "capabilities": cap.capabilities,
+                })
+            last = fp
+            time.sleep(0.15)
+        return json.dumps({
+            "stable": False, "frames": frames,
+            "waited_ms": int((time.time() - started) * 1000),
+            "error": "screen did not settle before timeout",
+        })
+
+    if action == "launch_app":
+        name = str(args.get("app") or args.get("name") or "").strip()
+        if not name:
+            return json.dumps({"error": "launch_app requires `app`"})
+        ok, detail = _launch_app(name)
+        if not ok:
+            return json.dumps({"error": detail, "app": name})
+        # Wait for a window to appear (best-effort, bounded).
+        deadline = time.time() + min(max(float(args.get("timeout", 8.0)), 0.5), 30.0)
+        found = False
+        while time.time() < deadline:
+            try:
+                apps = backend.list_apps()
+            except Exception:
+                apps = []
+            needle = name.lower()
+            if any(
+                needle in str(a.get("name") or "").lower()
+                or needle in str(a.get("bundle_id") or "").lower()
+                for a in apps
+            ):
+                found = True
+                break
+            time.sleep(0.25)
+        res = ActionResult(
+            ok=found, action="launch_app",
+            message=f"launched {name}: {detail}" + ("" if found else " (window not confirmed)"),
+            meta={"app": name, "window_found": found},
+        )
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
+
     if action == "list_apps":
         apps = backend.list_apps()
         return json.dumps({"apps": apps, "count": len(apps)})
@@ -688,7 +834,7 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
         if not app:
             return json.dumps({"error": "focus_app requires `app`"})
         res = backend.focus_app(app, raise_window=bool(args.get("raise_window")))
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     if action in {"click", "double_click", "right_click", "middle_click"}:
         button = args.get("button")
@@ -704,12 +850,19 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
         element = args.get("element")
         coord = args.get("coordinate") or (None, None)
         x, y = (coord[0], coord[1]) if coord and coord[0] is not None else (None, None)
+        if x is None and y is None:
+            target_text = str(args.get("target") or "").strip()
+            if target_text and _auto_grounding_enabled():
+                point = _ground_point(backend, target_text)
+                if point is not None:
+                    x, y = point["x"], point["y"]
+                    logger.info("grounded click %r -> (%s,%s)", target_text, x, y)
         res = backend.click(
             element=element if element is not None else None,
             x=x, y=y, button=button or "left", click_count=click_count,
             modifiers=args.get("modifiers"),
         )
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     if action == "drag":
         has_elements = args.get("from_element") is not None and args.get("to_element") is not None
@@ -726,7 +879,7 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
             button=args.get("button", "left"),
             modifiers=args.get("modifiers"),
         )
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     if action == "scroll":
         coord = args.get("coordinate") or (None, None)
@@ -738,25 +891,89 @@ def _dispatch(backend: ComputerUseBackend, action: str, args: Dict[str, Any]) ->
             y=coord[1] if coord and coord[1] is not None else None,
             modifiers=args.get("modifiers"),
         )
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     if action == "type":
         res = backend.type_text(
             args.get("text", ""),
             element=args.get("element"),
         )
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     if action == "key":
         res = backend.key(args.get("keys", ""))
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     if action == "set_value":
         value = args.get("value")
         if value is None:
             return json.dumps({"error": "set_value requires `value`"})
         res = backend.set_value(value=str(value), element=args.get("element"))
-        return _maybe_follow_capture(backend, res, capture_after)
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
+
+    if action == "ground":
+        target = str(args.get("target") or args.get("query") or "").strip()
+        if not target:
+            return json.dumps({"error": "ground requires `target`"})
+        frame = _capture_frame(backend)
+        if frame is None or not frame.png_b64:
+            return json.dumps({"error": "ground requires a screenshot (capture first)"})
+        from tools.computer_use.grounding import available, ground
+
+        if not available():
+            return json.dumps({
+                "error": "no grounding model configured",
+                "hint": "set computer_use.grounding.model and base_url in config.yaml",
+            })
+        point = ground(
+            target, frame.png_b64, width=frame.width or 1920, height=frame.height or 1080
+        )
+        if point is None:
+            return json.dumps({"error": "grounding model returned no coordinates"})
+        if bool(args.get("click")):
+            res = backend.click(x=point["x"], y=point["y"])
+            return _maybe_follow_capture(backend, res, capture_after, action="click")
+        return json.dumps({"found": True, "point": point})
+
+    if action == "list_windows":
+        return json.dumps({"windows": backend.list_windows()})
+
+    if action == "wait_for_window":
+        needle = str(args.get("app") or args.get("query") or "").strip().lower()
+        if not needle:
+            return json.dumps({"error": "wait_for_window requires `app`"})
+        deadline = time.time() + min(max(float(args.get("timeout", 8.0)), 0.1), 30.0)
+        while time.time() < deadline:
+            windows = backend.list_windows()
+            hit = next(
+                (w for w in windows
+                 if needle in str(w.get("class") or "").lower()
+                 or needle in str(w.get("title") or "").lower()),
+                None,
+            )
+            if hit:
+                return json.dumps({"found": True, "window": hit})
+            time.sleep(0.2)
+        return json.dumps({"found": False, "error": f"no window matching {needle!r}"})
+
+    if action in {"close_window", "move_window", "resize_window"}:
+        window = str(args.get("window") or "")
+        if not window:
+            return json.dumps({"error": f"{action} requires `window` address"})
+        try:
+            if action == "close_window":
+                res = backend.close_window(window)
+            elif action == "move_window":
+                res = backend.move_window(
+                    window, int(args.get("x") or 0), int(args.get("y") or 0)
+                )
+            else:
+                res = backend.resize_window(
+                    window, int(args.get("width") or 0), int(args.get("height") or 0)
+                )
+        except AttributeError as exc:
+            return json.dumps({"error": f"{action} not supported by backend: {exc}"})
+        return _maybe_follow_capture(backend, res, capture_after, action=action)
 
     return json.dumps({"error": f"unknown action {action!r}"})
 
@@ -1164,9 +1381,255 @@ def _route_capture_through_aux_vision(
     })
 
 
+# Actions whose on-screen effect is worth verifying.
+_VERIFY_ACTIONS = frozenset({
+    "click", "double_click", "right_click", "middle_click", "drag",
+    "scroll", "type", "key", "set_value", "focus_app", "launch_app",
+})
+
+
+def _launch_app(name: str) -> Tuple[bool, str]:
+    """Launch a desktop app by name/id on the current host."""
+    import shutil
+    import subprocess
+
+    needle = name.strip().lower()
+    try:
+        if sys.platform == "darwin":
+            proc = subprocess.run(["open", "-a", name], capture_output=True, text=True, timeout=10)
+            return proc.returncode == 0, (proc.stderr or f"open -a {name}").strip()[:200]
+        if sys.platform == "win32":
+            proc = subprocess.run([name], shell=True, capture_output=True, text=True, timeout=10)
+            return proc.returncode == 0, f"started {name}"
+        # Linux: explicit binary, .desktop entry, then flatpak id.
+        binary = shutil.which(name)
+        if binary:
+            # Electron/Chromium and Firefox disable their accessibility tree
+            # until requested; without this, captures return zero elements.
+            env = dict(os.environ)
+            argv = [binary]
+            lowered = name.lower()
+            if any(k in lowered for k in ("code", "electron", "obsidian", "discord", "slack")):
+                argv.append("--force-renderer-accessibility")
+                env["ELECTRON_ENABLE_ACCESSIBILITY"] = "1"
+            if any(k in lowered for k in ("firefox", "zen")):
+                env["MOZ_A11Y"] = "1"
+            subprocess.Popen(
+                argv, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            return True, binary
+        desktop_dirs = [
+            Path.home() / ".local/share/applications",
+            Path("/usr/share/applications"),
+            Path("/var/lib/snapd/desktop/applications"),
+        ]
+        for directory in desktop_dirs:
+            if not directory.is_dir():
+                continue
+            for entry in directory.glob("*.desktop"):
+                text = entry.read_text(encoding="utf-8", errors="ignore")
+                if needle in entry.stem.lower() or f"name={needle}" in text.lower():
+                    subprocess.Popen(
+                        ["gtk-launch", entry.stem],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    )
+                    return True, str(entry)
+        proc = subprocess.run(
+            ["flatpak", "list", "--app"], capture_output=True, text=True, timeout=10
+        )
+        for line in (proc.stdout or "").splitlines():
+            if needle in line.lower():
+                app_id = line.split("\t")[0].strip()
+                subprocess.Popen(
+                    ["flatpak", "run", app_id],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+                return True, f"flatpak run {app_id}"
+    except Exception as exc:
+        return False, f"{type(exc).__name__}: {exc}"
+    return False, f"no launcher found for {name!r}"
+
+
+def _ground_point(backend: ComputerUseBackend, target: str) -> Optional[Dict[str, Any]]:
+    """Resolve a natural-language target with the configured grounding plugin."""
+    from plugins.grounding import get_grounding_provider
+
+    worker = None
+    try:
+        from alice_cli.config import load_config_readonly
+
+        cu = (load_config_readonly() or {}).get("computer_use") or {}
+        split = cu.get("planner_worker") or {}
+        if split.get("enabled"):
+            worker = get_grounding_provider(str(split.get("worker") or ""))
+    except Exception:
+        pass
+    provider = worker or get_grounding_provider()
+    if provider is None or not provider.is_available() or not target:
+        return None
+    cap = _capture_frame(backend, mode="vision")
+    if cap is None or not cap.png_b64:
+        return None
+    point = provider.ground(
+        target, cap.png_b64, width=cap.width or 1920, height=cap.height or 1080
+    )
+    if point is not None:
+        point["worker"] = provider.name
+    return point
+
+
+def _auto_grounding_enabled() -> bool:
+    try:
+        from alice_cli.config import load_config_readonly
+
+        cu = (load_config_readonly() or {}).get("computer_use") or {}
+        return bool(cu.get("grounding", {}).get("auto", True))
+    except Exception:
+        return True
+
+
+def _verify_enabled() -> bool:
+    try:
+        from alice_cli.config import load_config_readonly
+
+        cu = (load_config_readonly() or {}).get("computer_use") or {}
+        return bool(cu.get("verify_actions", True))
+    except Exception:
+        return True
+
+
+def _frame_fingerprint(png_b64: Optional[str]) -> Optional[str]:
+    if not png_b64:
+        return None
+    try:
+        import hashlib
+
+        return hashlib.sha1(base64.b64decode(png_b64)).hexdigest()
+    except Exception:
+        return None
+
+
+def _image_changed_ratio(before_b64: Optional[str], after_b64: str) -> Optional[float]:
+    """Fraction of (downscaled) pixels that changed between two PNGs."""
+    if not before_b64:
+        return None
+    try:
+        import io as _io
+
+        from PIL import Image, ImageChops
+    except Exception:
+        return 0.0 if before_b64 == after_b64 else 1.0
+    try:
+        def _load(data: str):
+            img = Image.open(_io.BytesIO(base64.b64decode(data))).convert("L")
+            return img.resize((64, 64))
+
+        diff = ImageChops.difference(_load(before_b64), _load(after_b64))
+        values = list(diff.getdata())
+        return sum(1 for px in values if px > 16) / len(values)
+    except Exception:
+        return 0.0 if before_b64 == after_b64 else 1.0
+
+
+def _capture_frame(
+    backend: ComputerUseBackend, *, mode: str = "vision", region=None
+) -> Optional[CaptureResult]:
+    args = getattr(backend, "_last_capture_args", None) or {}
+    app = args.get("app")
+    if app is None:
+        app = getattr(backend, "_last_app", None)
+    kwargs: Dict[str, Any] = {
+        "mode": mode, "app": app, "monitor": args.get("monitor")
+    }
+    if region is not None:
+        kwargs["region"] = region
+    try:
+        return backend.capture(**kwargs)
+    except Exception as exc:
+        logger.debug("verification capture failed: %s", exc)
+        return None
+
+
+def _verify_action(
+    backend: ComputerUseBackend, res: ActionResult, *, mode: str = "vision"
+) -> Optional[CaptureResult]:
+    """Capture the post-action screen and report whether it changed.
+
+    Verification is cheap (one screenshot + a 64x64 diff) and model-
+    independent; it catches the most common CUA failure — an action that
+    silently did nothing. The image itself is only returned when the caller
+    asked for ``capture_after``.
+    """
+    if not res.ok or not _verify_enabled():
+        return None
+    before = getattr(backend, "_last_capture_png", None)
+    started = time.time()
+    after = _capture_frame(backend, mode=mode)
+    if after is None:
+        return None
+    fp = _frame_fingerprint(after.png_b64)
+    # Without a prior frame there is nothing to compare, and the stability
+    # probe would just add screenshots/cost for no extra information.
+    stable = True
+    for _ in range(3) if before is not None else range(0):
+        if time.time() - started > 1.2:
+            break
+        time.sleep(0.12)
+        nxt = _capture_frame(backend, mode=mode)
+        if nxt is None or not nxt.png_b64:
+            break
+        after = nxt
+        nxt_fp = _frame_fingerprint(nxt.png_b64)
+        if nxt_fp == fp:
+            break
+        stable = False
+        fp = nxt_fp
+    ratio = _image_changed_ratio(before, after.png_b64)
+    verified = {
+        "changed": (None if ratio is None else ratio > 0.002),
+        "changed_ratio": (None if ratio is None else round(ratio, 4)),
+        "stable": stable,
+        "waited_ms": int((time.time() - started) * 1000),
+    }
+    if before is None:
+        verified["note"] = "no prior capture; only the post-action frame is known"
+    elif verified["changed"] is False:
+        # Agent-S style reflection: do not let the model repeat the same
+        # blind action. Give it a concrete alternative strategy.
+        verified["reflection"] = (
+            "The screen did not change. The target may be hidden, disabled, "
+            "or the focus may be on another window. Re-capture with app=<name>, "
+            "try find/wait_for by role or label, use action='ground' if a "
+            "grounding model is configured, or pass explicit x/y. Do not "
+            "retry the identical action."
+        )
+    backend._last_capture_png = after.png_b64
+    backend._last_capture_fp = fp
+    res.meta = {**(res.meta or {}), "verified": verified}
+    return after
+
+
 def _maybe_follow_capture(
     backend: ComputerUseBackend, res: ActionResult, do_capture: bool,
+    action: str = "",
 ) -> Any:
+    follow_mode = "ax" if _should_route_through_aux_vision() else "som"
+    if action in _VERIFY_ACTIONS:
+        # A state-changing action invalidates element indices; stale tokens
+        # would let the next click hit a different widget.
+        backend._last_elements = []
+    # When the caller wants the follow-up image, take the verification frame
+    # in that same mode and reuse it — no second screenshot.
+    verify_mode = follow_mode if do_capture and res.ok else "vision"
+    verified_cap = (
+        _verify_action(backend, res, mode=verify_mode)
+        if action in _VERIFY_ACTIONS else None
+    )
+    if (
+        action in _VERIFY_ACTIONS
+        and (res.meta or {}).get("verified", {}).get("changed") is False
+    ):
+        _record_no_change(action, getattr(backend, "_last_action_args", {}) or {})
     if not do_capture:
         return _text_response(res)
     # Skip the follow-up capture when the action itself failed: showing a
@@ -1174,20 +1637,16 @@ def _maybe_follow_capture(
     # the action succeeded. Return the error text instead.
     if not res.ok:
         return _text_response(res)
-    try:
-        # Preserve the app context established by the preceding capture/focus_app so
-        # that capture_after=True re-captures the same app rather than the frontmost
-        # window (which may have changed if the action caused a focus shift).
-        last_app = getattr(backend, "_last_app", None)
-        # A follow-up is for verification, not for re-describing the screen.
-        # When the main model is text-only, `som` would route the PNG through
-        # auxiliary vision (tens of seconds per action); `ax` verifies element
-        # state in ~1s. Vision-capable main models still get the overlay.
-        follow_mode = "ax" if _should_route_through_aux_vision() else "som"
-        cap = backend.capture(mode=follow_mode, app=last_app)
-    except Exception as e:
-        logger.warning("follow-up capture failed: %s", e)
-        return _text_response(res)
+    cap = verified_cap
+    if cap is None:
+        try:
+            # Preserve the app context established by the preceding capture so
+            # the follow-up re-captures the same app after a focus shift.
+            last_app = getattr(backend, "_last_app", None)
+            cap = backend.capture(mode=follow_mode, app=last_app)
+        except Exception as e:
+            logger.warning("follow-up capture failed: %s", e)
+            return _text_response(res)
     # Combine action summary with the capture.
     resp = _capture_response(cap)
     if isinstance(resp, dict) and resp.get("_multimodal"):

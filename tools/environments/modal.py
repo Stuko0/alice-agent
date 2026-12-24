@@ -162,6 +162,9 @@ class _AsyncWorker:
 
 
 class ModalEnvironment(BaseEnvironment):
+    isolated: bool = True
+    host_write_access: bool = False
+    network_access: bool = True
     """Modal cloud execution via native Modal sandboxes.
 
     Spawn-per-call via _ThreadedProcessHandle wrapping async SDK calls.

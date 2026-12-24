@@ -107,11 +107,6 @@ class AchievementEngineTests(unittest.TestCase):
         self.assertEqual(len(ids), len(set(ids)))
 
     def test_model_provider_metrics_are_aggregated(self):
-        sessions = [
-            {"model_names": {"openai/gpt-5", "anthropic/claude-sonnet-4"}},
-            {"model_names": {"google/gemini-pro", "mistral/large"}},
-            {"model_names": {"qwen/qwen3"}},
-        ]
 
         aggregate = plugin_api.aggregate_stats(sessions)
 

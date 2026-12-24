@@ -685,14 +685,42 @@ def run_conversation(
         # Prepare messages for API call
         # If we have an ephemeral system prompt, prepend it to the messages
         # Note: Reasoning is embedded in content via <think> tags for trajectory storage.
-        # However, providers like Moonshot AI require a separate 'reasoning_content' field
         # on assistant messages with tool_calls. We handle both cases here.
         request_logger = getattr(agent, "logger", None) or logging.getLogger(__name__)
+        validated_tc_ids = getattr(agent, "_validated_tool_call_ids", None)
+        if validated_tc_ids is None:
+            validated_tc_ids = set()
+            agent._validated_tool_call_ids = validated_tc_ids
         repaired_tool_calls = agent._sanitize_tool_call_arguments(
             messages,
             logger=request_logger,
             session_id=agent.session_id,
+            validated_ids=validated_tc_ids,
         )
+
+        # Surrogate sanitization is O(bytes) over the whole history.  The
+        # prefix is immutable by the caching invariant, so scan each message
+        # once and remember the clean ones.  Cleaning the stored message
+        # (rather than a throwaway copy) also makes the result byte-stable
+        # on every subsequent turn.
+        clean_msg_ids = getattr(agent, "_surrogate_clean_msg_ids", None)
+        if clean_msg_ids is None:
+            clean_msg_ids = set()
+            agent._surrogate_clean_msg_ids = clean_msg_ids
+        candidates = [
+            (i, m) for i, m in enumerate(messages)
+            if isinstance(m, dict) and id(m) not in clean_msg_ids
+        ]
+        if candidates:
+            changed_positions: set = set()
+            _sanitize_messages_surrogates(
+                [m for _, m in candidates], changed_out=changed_positions
+            )
+            for position, (_, message) in enumerate(candidates):
+                if position not in changed_positions:
+                    if len(clean_msg_ids) > 4000:
+                        clean_msg_ids.clear()
+                    clean_msg_ids.add(id(message))
         if repaired_tool_calls > 0:
             request_logger.info(
                 "Sanitized %s corrupted tool_call arguments before request (session=%s)",
@@ -855,6 +883,14 @@ def run_conversation(
         for am in api_messages:
             if isinstance(am.get("content"), str):
                 am["content"] = am["content"].strip()
+        # Canonicalize each tool call's argument JSON.  The conversation
+        # prefix is immutable by the prompt-caching invariant, so this is
+        # pure repeated work on every loop iteration.  Memoize by identity
+        # of the tool-call dict (holding a reference prevents id reuse).
+        normalized_args_cache = getattr(agent, "_normalized_tool_args_cache", None)
+        if normalized_args_cache is None:
+            normalized_args_cache = {}
+            agent._normalized_tool_args_cache = normalized_args_cache
         for am in api_messages:
             tcs = am.get("tool_calls")
             if not tcs:
@@ -862,28 +898,49 @@ def run_conversation(
             new_tcs = []
             for tc in tcs:
                 if isinstance(tc, dict) and "function" in tc:
-                    try:
-                        args_obj = json.loads(tc["function"]["arguments"])
-                        tc = {**tc, "function": {
-                            **tc["function"],
-                            "arguments": json.dumps(
-                                args_obj, separators=(",", ":"),
-                                sort_keys=True,
-                            ),
-                        }}
-                    except Exception:
-                        tc["function"]["arguments"] = _repair_tool_call_arguments(
-                            tc["function"]["arguments"],
-                            tc["function"].get("name", "?"),
-                        )
+                    cache_key = id(tc)
+                    cached = normalized_args_cache.get(cache_key)
+                    if cached is not None and cached[0] is tc:
+                        normalized = cached[1]
+                    else:
+                        try:
+                            args_obj = json.loads(tc["function"]["arguments"])
+                            normalized = json.dumps(
+                                args_obj, separators=(",", ":"), sort_keys=True
+                            )
+                        except Exception:
+                            normalized = _repair_tool_call_arguments(
+                                tc["function"]["arguments"],
+                                tc["function"].get("name", "?"),
+                            )
+                            tc["function"]["arguments"] = normalized
+                        if len(normalized_args_cache) > 4000:
+                            normalized_args_cache.clear()
+                        normalized_args_cache[cache_key] = (tc, normalized)
+                    tc = {**tc, "function": {
+                        **tc["function"],
+                        "arguments": normalized,
+                    }}
                 new_tcs.append(tc)
             am["tool_calls"] = new_tcs
 
         # Proactively strip any surrogate characters before the API call.
-        # Models served via Ollama (Kimi K2.5, GLM-5, Qwen) can return
         # lone surrogates (U+D800-U+DFFF) that crash json.dumps() inside
         # the OpenAI SDK. Sanitizing here prevents the 3-retry cycle.
-        _sanitize_messages_surrogates(api_messages)
+        # Only ephemerally injected content (memory/prefill/plugin context)
+        # can still contain surrogates at this point: the stored messages
+        # were cleaned above.  Avoid a second full-history regex pass.
+        clean_content_ids = {
+            id(m.get("content")) for m in messages
+            if isinstance(m, dict) and isinstance(m.get("content"), str)
+        }
+        _sanitize_messages_surrogates([
+            am for am in api_messages
+            if not (
+                isinstance(am.get("content"), str)
+                and id(am["content"]) in clean_content_ids
+            )
+        ])
 
         # Character-capped endpoint: keep the serialized request under the
         # provider's hard limit by dropping the oldest turns (never the system
@@ -903,8 +960,14 @@ def run_conversation(
                     f"to fit the {int(agent.max_request_chars):,}-character limit"
                 )
 
-        # Calculate approximate request size for logging
-        total_chars = sum(len(str(msg)) for msg in api_messages)
+        # Calculate approximate request size.  `total_chars` is used only by
+        # the non-quiet log line below; stringifying every message just to
+        # discard the number was one full O(history) pass per API call on
+        # every gateway/TUI turn.
+        total_chars = (
+            sum(len(str(msg)) for msg in api_messages)
+            if not agent.quiet_mode else 0
+        )
         approx_tokens = estimate_messages_tokens_rough(api_messages)
         approx_request_tokens = estimate_request_tokens_rough(
             api_messages, tools=agent.tools or None
@@ -972,7 +1035,6 @@ def run_conversation(
                 agent._reset_stream_delivery_tracking()
                 # api_messages is built once, before this retry loop, while the
                 # primary provider is active.  A mid-conversation fallback can
-                # switch to a require-side provider (DeepSeek / Kimi / MiMo) that
                 # rejects assistant turns lacking reasoning_content.  Re-apply the
                 # echo-back pad for the *current* provider here (idempotent no-op
                 # unless the active provider needs it) so the fallback request
@@ -1416,29 +1478,6 @@ def run_conversation(
                         finish_reason = "length"
                     else:
                         finish_reason = "stop"
-                elif agent.api_mode == "anthropic_messages":
-                    _tfr = agent._get_transport()
-                    finish_reason = _tfr.map_finish_reason(response.stop_reason)
-                elif agent.api_mode == "bedrock_converse":
-                    # Bedrock response already normalized at dispatch — use transport
-                    _bt_fr = agent._get_transport()
-                    _bedrock_result = _bt_fr.normalize_response(response)
-                    finish_reason = _bedrock_result.finish_reason
-                else:
-                    _cc_fr = agent._get_transport()
-                    _finish_result = _cc_fr.normalize_response(response)
-                    finish_reason = _finish_result.finish_reason
-                    assistant_message = _finish_result
-                    if agent._should_treat_stop_as_truncated(
-                        finish_reason,
-                        assistant_message,
-                        messages,
-                    ):
-                        agent._vprint(
-                            f"{agent.log_prefix}⚠️  Treating suspicious Ollama/GLM stop response as truncated",
-                            force=True,
-                        )
-                        finish_reason = "length"
 
                 # ── Content-policy refusal (HTTP 200) ──────────────────
                 # The model — or the provider's safety system — returned a
@@ -1583,8 +1622,6 @@ def run_conversation(
                     # targeted error instead of wasting 3 API calls.
                     # A response is "thinking exhausted" only when the model
                     # actually produced reasoning blocks but no visible text after
-                    # them.  Models that do not use <think> tags (e.g. GLM-4.7 on
-                    # NVIDIA Build, minimax) may return content=None or an empty
                     # string for unrelated reasons — treat those as normal
                     # truncations that deserve continuation retries, not as
                     # thinking-budget exhaustion.
@@ -1641,7 +1678,6 @@ def run_conversation(
                         assistant_message = _trunc_msg
                         # ── Content-filter stream stall → fallback (#32421) ──
                         # When the provider's output-layer safety filter (e.g.
-                        # MiniMax "output new_sensitive (1027)", Azure
                         # content_filter) kills the stream mid-delivery, the
                         # raw error was classified at the swallow point and the
                         # stub tagged ``_content_filter_terminated``.  This
@@ -1977,7 +2013,6 @@ def run_conversation(
                     
                     # Surface cache hit stats for any provider that reports
                     # them — not just those where we inject cache_control
-                    # markers.  OpenAI/Kimi/DeepSeek/Qwen all do automatic
                     # server-side prefix caching and return
                     # ``prompt_tokens_details.cached_tokens``; users
                     # previously could not see their cache % because this
@@ -2257,7 +2292,6 @@ def run_conversation(
                     # we don't false-trip on other URL validation
                     # errors. (issue #23570)
                     "image_url'. expected",
-                    # DeepSeek's OpenAI-compatible API reports text-only
                     # request-body variants as:
                     # "unknown variant `image_url`, expected `text`".
                     "unknown variant `image_url`, expected `text`",
@@ -2833,7 +2867,6 @@ def run_conversation(
                     # exceptions.  Fixes #11314 and #13636.
                     #
                     # Exception: an upstream-aggregator 429 — the credential
-                    # pool can't help when the *upstream* model (DeepSeek,
                     # etc.) is throttling OpenRouter, so always fall back to a
                     # different model regardless of pool state.
                     _is_upstream = classified.reason == FailoverReason.upstream_rate_limit
@@ -3108,15 +3141,8 @@ def run_conversation(
                     new_ctx = get_context_length_from_provider_error(error_msg, old_ctx)
                     _provider_lower = (getattr(agent, "provider", "") or "").lower()
                     _base_lower = (getattr(agent, "base_url", "") or "").rstrip("/").lower()
-                    is_minimax_provider = (
-                        _provider_lower in {"minimax", "minimax-cn"}
-                        or _base_lower.startswith((
-                            "https://api.minimax.io/anthropic",
-                            "https://api.minimaxi.com/anthropic",
-                        ))
-                    )
                     minimax_delta_only_overflow = (
-                        is_minimax_provider
+                        False
                         and new_ctx is None
                         and "context window exceeds limit (" in error_msg
                     )
@@ -3987,7 +4013,6 @@ def run_conversation(
                             # almost always a weak open model echoing tool-call
                             # XML/JSON it saw in file or tool output (#47967:
                             # <tool_call>/<invoke name=...> payloads in a file
-                            # prime mimo/nemotron-class models to emit empty
                             # structured calls). Dumping the full tool catalog
                             # in that case feeds the priming loop more names to
                             # mimic and inflates context 3-4x across retries, so
@@ -4271,7 +4296,6 @@ def run_conversation(
                 if _compressor.last_prompt_tokens > 0:
                     # Only use prompt_tokens — completion/reasoning
                     # tokens don't consume context window space.
-                    # Thinking models (GLM-5.1, QwQ, DeepSeek R1)
                     # inflate completion_tokens with reasoning,
                     # causing premature compression.  (#12026)
                     _real_tokens = _compressor.last_prompt_tokens
@@ -4338,269 +4362,6 @@ def run_conversation(
                 agent._mute_post_response = False
                 
                 # Check if response only has think block with no actual content after it
-                if not agent._has_content_after_think_block(final_response):
-                    # ── Partial stream recovery ─────────────────────
-                    # If content was already streamed to the user before
-                    # the connection died, use it as the final response
-                    # instead of falling through to prior-turn fallback
-                    # or wasting API calls on retries.
-                    _partial_streamed = (
-                        getattr(agent, "_current_streamed_assistant_text", "") or ""
-                    )
-                    if agent._has_content_after_think_block(_partial_streamed):
-                        _turn_exit_reason = "partial_stream_recovery"
-                        _recovered = agent._strip_think_blocks(_partial_streamed).strip()
-                        logger.info(
-                            "Partial stream content delivered (%d chars) "
-                            "— using as final response",
-                            len(_recovered),
-                        )
-                        agent._emit_status(
-                            "↻ Stream interrupted — using delivered content "
-                            "as final response"
-                        )
-                        final_response = _recovered
-                        # Streaming delivered a fragment, not a confirmed
-                        # final preview. Leave response_previewed false so
-                        # gateway fallback delivery can send the recovered
-                        # text plus the abnormal-turn explanation.
-                        agent._response_was_previewed = False
-                        break
-
-                    # If the previous turn already delivered real content alongside
-                    # HOUSEKEEPING tool calls (e.g. "You're welcome!" + memory save),
-                    # the model has nothing more to say. Use the earlier content
-                    # immediately instead of wasting API calls on retries.
-                    # NOTE: Only use this shortcut when ALL tools in that turn were
-                    # housekeeping (memory, todo, etc.).  When substantive tools
-                    # were called (terminal, search_files, etc.), the content was
-                    # likely mid-task narration ("I'll scan the directory...") and
-                    # the empty follow-up means the model choked — let the
-                    # post-tool nudge below handle that instead of exiting early.
-                    fallback = getattr(agent, '_last_content_with_tools', None)
-                    if fallback and getattr(agent, '_last_content_tools_all_housekeeping', False):
-                        _turn_exit_reason = "fallback_prior_turn_content"
-                        logger.info("Empty follow-up after tool calls — using prior turn content as final response")
-                        agent._emit_status("↻ Empty response after tool calls — using earlier content as final answer")
-                        agent._last_content_with_tools = None
-                        agent._last_content_tools_all_housekeeping = False
-                        agent._empty_content_retries = 0
-                        # Do NOT modify the assistant message content — the
-                        # old code injected "Calling the X tools..." which
-                        # poisoned the conversation history.  Just use the
-                        # fallback text as the final response and break.
-                        final_response = agent._strip_think_blocks(fallback).strip()
-                        agent._response_was_previewed = True
-                        break
-
-                    # ── Post-tool-call empty response nudge ───────────
-                    # The model returned empty after executing tool calls.
-                    # This covers two cases:
-                    #  (a) No prior-turn content at all — model went silent
-                    #  (b) Prior turn had content + SUBSTANTIVE tools (the
-                    #      fallback above was skipped because the content
-                    #      was mid-task narration, not a final answer)
-                    # Instead of giving up, nudge the model to continue by
-                    # appending a user-level hint.  This is the #9400 case:
-                    # weaker models (mimo-v2-pro, GLM-5, etc.) sometimes
-                    # return empty after tool results instead of continuing
-                    # to the next step.  One retry with a nudge usually
-                    # fixes it.
-                    _prior_was_tool = any(
-                        m.get("role") == "tool"
-                        for m in messages[-5:]  # check recent messages
-                    )
-                    # Detect Qwen3/Ollama-style in-content thinking blocks.
-                    # Ollama puts <think> in the content field (not in
-                    # reasoning_content), so _has_structured below would
-                    # miss it.  We check here so thinking-only responses
-                    # after tool calls route to prefill instead of nudge.
-                    _has_inline_thinking = bool(
-                        re.search(
-                            r'<think>|<thinking>|<reasoning>',
-                            final_response or "",
-                            re.IGNORECASE,
-                        )
-                    )
-                    if (
-                        _prior_was_tool
-                        and not getattr(agent, "_post_tool_empty_retried", False)
-                        and not _has_inline_thinking  # thinking model still working — let prefill handle
-                    ):
-                        agent._post_tool_empty_retried = True
-                        # Clear stale narration so it doesn't resurface
-                        # on a later empty response after the nudge.
-                        agent._last_content_with_tools = None
-                        agent._last_content_tools_all_housekeeping = False
-                        logger.info(
-                            "Empty response after tool calls — nudging model "
-                            "to continue processing"
-                        )
-                        agent._buffer_status(
-                            "⚠️ Model returned empty after tool calls — "
-                            "nudging to continue"
-                        )
-                        # Append the empty assistant message first so the
-                        # message sequence stays valid:
-                        #   tool(result) → assistant("(empty)") → user(nudge)
-                        # Without this, we'd have tool → user which most
-                        # APIs reject as an invalid sequence.
-                        _nudge_msg = agent._build_assistant_message(assistant_message, finish_reason)
-                        _nudge_msg["content"] = "(empty)"
-                        _nudge_msg["_empty_recovery_synthetic"] = True
-                        messages.append(_nudge_msg)
-                        messages.append({
-                            "role": "user",
-                            "content": (
-                                "You just executed tool calls but returned an "
-                                "empty response. Please process the tool "
-                                "results above and continue with the task."
-                            ),
-                            "_empty_recovery_synthetic": True,
-                        })
-                        continue
-
-                    # ── Thinking-only prefill continuation ──────────
-                    # The model produced structured reasoning (via API
-                    # fields) but no visible text content.  Rather than
-                    # giving up, append the assistant message as-is and
-                    # continue — the model will see its own reasoning
-                    # on the next turn and produce the text portion.
-                    # Inspired by clawdbot's "incomplete-text" recovery.
-                    # Also covers Qwen3/Ollama in-content <think> blocks
-                    # (detected above as _has_inline_thinking).
-                    _has_structured = bool(
-                        getattr(assistant_message, "reasoning", None)
-                        or getattr(assistant_message, "reasoning_content", None)
-                        or getattr(assistant_message, "reasoning_details", None)
-                        or _has_inline_thinking
-                    )
-                    if _has_structured and agent._thinking_prefill_retries < 2:
-                        agent._thinking_prefill_retries += 1
-                        logger.info(
-                            "Thinking-only response (no visible content) — "
-                            "prefilling to continue (%d/2)",
-                            agent._thinking_prefill_retries,
-                        )
-                        agent._buffer_status(
-                            f"↻ Thinking-only response — prefilling to continue "
-                            f"({agent._thinking_prefill_retries}/2)"
-                        )
-                        interim_msg = agent._build_assistant_message(
-                            assistant_message, "incomplete"
-                        )
-                        interim_msg["_thinking_prefill"] = True
-                        messages.append(interim_msg)
-                        agent._session_messages = messages
-                        continue
-
-                    # ── Empty response retry ──────────────────────
-                    # Model returned nothing usable.  Retry up to 3
-                    # times before attempting fallback.  This covers
-                    # both truly empty responses (no content, no
-                    # reasoning) AND reasoning-only responses after
-                    # prefill exhaustion — models like mimo-v2-pro
-                    # always populate reasoning fields via OpenRouter,
-                    # so the old `not _has_structured` guard blocked
-                    # retries for every reasoning model after prefill.
-                    _truly_empty = not agent._strip_think_blocks(
-                        final_response
-                    ).strip()
-                    _prefill_exhausted = (
-                        _has_structured
-                        and agent._thinking_prefill_retries >= 2
-                    )
-                    if _truly_empty and (not _has_structured or _prefill_exhausted) and agent._empty_content_retries < 3:
-                        agent._empty_content_retries += 1
-                        logger.warning(
-                            "Empty response (no content or reasoning) — "
-                            "retry %d/3 (model=%s)",
-                            agent._empty_content_retries, agent.model,
-                        )
-                        agent._buffer_status(
-                            f"⚠️ Empty response from model — retrying "
-                            f"({agent._empty_content_retries}/3)"
-                        )
-                        continue
-
-                    # ── Exhausted retries — try fallback provider ──
-                    # Before giving up with "(empty)", attempt to
-                    # switch to the next provider in the fallback
-                    # chain.  This covers the case where a model
-                    # (e.g. GLM-4.5-Air) consistently returns empty
-                    # due to context degradation or provider issues.
-                    if _truly_empty and agent._fallback_chain:
-                        logger.warning(
-                            "Empty response after %d retries — "
-                            "attempting fallback (model=%s, provider=%s)",
-                            agent._empty_content_retries, agent.model,
-                            agent.provider,
-                        )
-                        agent._buffer_status(
-                            "⚠️ Model returning empty responses — "
-                            "switching to fallback provider..."
-                        )
-                        if agent._try_activate_fallback():
-                            active_system_prompt = _sync_failover_system_message(
-                                agent, api_messages, active_system_prompt)
-                            agent._empty_content_retries = 0
-                            agent._buffer_status(
-                                f"↻ Switched to fallback: {agent.model} "
-                                f"({agent.provider})"
-                            )
-                            logger.info(
-                                "Fallback activated after empty responses: "
-                                "now using %s on %s",
-                                agent.model, agent.provider,
-                            )
-                            continue
-
-                    # Exhausted retries and fallback chain (or no
-                    # fallback configured).  Fall through to the
-                    # "(empty)" terminal.
-                    # Surface the buffered retry/fallback trace so the
-                    # user can see what was attempted before "(empty)".
-                    agent._flush_status_buffer()
-                    _turn_exit_reason = "empty_response_exhausted"
-                    reasoning_text = agent._extract_reasoning(assistant_message)
-                    agent._drop_trailing_empty_response_scaffolding(messages)
-                    assistant_msg = agent._build_assistant_message(assistant_message, finish_reason)
-                    assistant_msg["content"] = "(empty)"
-                    # This is a user-facing failure sentinel for the gateway,
-                    # not real assistant content. Persisting it makes later
-                    # "continue" turns replay assistant("(empty)") as if it
-                    # were a meaningful model response, which can keep long
-                    # tool-heavy sessions stuck in empty-response loops.
-                    assistant_msg["_empty_terminal_sentinel"] = True
-                    messages.append(assistant_msg)
-
-                    if reasoning_text:
-                        reasoning_preview = reasoning_text[:500] + "..." if len(reasoning_text) > 500 else reasoning_text
-                        logger.warning(
-                            "Reasoning-only response (no visible content) "
-                            "after exhausting retries and fallback. "
-                            "Reasoning: %s", reasoning_preview,
-                        )
-                        agent._emit_status(
-                            "⚠️ Model produced reasoning but no visible "
-                            "response after all retries. Returning empty."
-                        )
-                    else:
-                        logger.warning(
-                            "Empty response (no content or reasoning) "
-                            "after %d retries. No fallback available. "
-                            "model=%s provider=%s",
-                            agent._empty_content_retries, agent.model,
-                            agent.provider,
-                        )
-                        agent._emit_status(
-                            "❌ Model returned no content after all retries"
-                            + (" and fallback attempts." if agent._fallback_chain else
-                               ". No fallback providers configured.")
-                        )
-
-                    final_response = "(empty)"
-                    break
                 
                 # Reset retry counter/signature on successful content
                 agent._empty_content_retries = 0

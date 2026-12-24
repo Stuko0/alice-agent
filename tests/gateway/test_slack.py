@@ -3661,16 +3661,16 @@ class TestSlackReplyToText:
                     {
                         "ts": "1000.0",
                         "bot_id": "B_CRON",
-                        "text": "メール要約: 新着メール3件あります",
+                        "text": "メールｘＹ: ＧＥメール3Ｍあります",
                     },
-                    {"ts": "1000.5", "user": "U_USER", "text": "詳細を教えて"},
+                    {"ts": "1000.5", "user": "U_USER", "text": "ｆＱをｘえて"},
                 ]
             }
         )
 
         # Use a DM so mention-gating doesn't short-circuit the handler.
         event = {
-            "text": "詳細を教えて",
+            "text": "ｆＱをｘえて",
             "user": "U_USER",
             "channel": "D123",
             "channel_type": "im",
@@ -3691,7 +3691,7 @@ class TestSlackReplyToText:
         # The critical assertion: parent text is exposed as reply_to_text so the
         # gateway can inject it when not already in the session history.
         assert msg_event.reply_to_text is not None
-        assert "メール要約" in msg_event.reply_to_text
+        assert "メールｘＹ" in msg_event.reply_to_text
 
     @pytest.mark.asyncio
     async def test_slack_reply_to_text_none_for_top_level_message(self, adapter):

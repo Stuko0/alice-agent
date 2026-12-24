@@ -82,13 +82,11 @@ _ALICE_MODEL_WARNING = (
 
 # Match only the real Stuko __PROT_ALICE_MODEL__ / Alice 4 chat families.
 # The previous substring check (`"alice" in name.lower()`) false-positived on
-# unrelated local Modelfiles like ``alice-brain:qwen3-14b-ctx16k`` that just
 # happen to carry "alice" in their tag but are fully tool-capable.
 #
 # Positive examples the regex must match:
 #   __PROT_NR_ALICE__-3-Llama-3.1-70B, alice-4-405b, openrouter/alice3:70b
 # Negative examples it must NOT match:
-#   alice-brain:qwen3-14b-ctx16k, qwen3:14b, claude-opus-4-6
 _ALICE_NON_AGENTIC_RE = re.compile(
     r"(?:^|[/:])alice[-_ ]?[34](?:[-_.:]|$)",
     re.IGNORECASE,
@@ -142,8 +140,6 @@ MODEL_ALIASES: dict[str, ModelIdentity] = {
     # Google
     "gemini":    ModelIdentity("google", "gemini"),
 
-    # DeepSeek
-    "deepseek":  ModelIdentity("deepseek", "deepseek-chat"),
 
     # X.AI
     "grok":      ModelIdentity("x-ai", "grok"),
@@ -151,26 +147,15 @@ MODEL_ALIASES: dict[str, ModelIdentity] = {
     # Meta
     "llama":     ModelIdentity("meta-llama", "llama"),
 
-    # Qwen / Alibaba
-    "qwen":      ModelIdentity("qwen", "qwen"),
 
-    # MiniMax
-    "minimax":   ModelIdentity("minimax", "minimax"),
 
     # Nvidia
     "nemotron":  ModelIdentity("nvidia", "nemotron"),
 
-    # Moonshot / Kimi
-    "kimi":      ModelIdentity("moonshotai", "kimi"),
 
-    # Z.AI / GLM
-    "glm":       ModelIdentity("z-ai", "glm"),
 
-    # Step Plan (StepFun)
     "step":      ModelIdentity("stepfun", "step"),
 
-    # Xiaomi
-    "mimo":      ModelIdentity("xiaomi", "mimo"),
 
     # Arcee
     "trinity":   ModelIdentity("arcee-ai", "trinity"),
@@ -530,8 +515,6 @@ def resolve_alias(
     if direct is not None:
         return (direct.provider, direct.model, key)
 
-    # Reverse lookup: match by model ID so full names (e.g. "kimi-k2.5",
-    # "glm-4.7") route through direct aliases instead of falling through
     # to the catalog/OpenRouter.
     for alias_name, da in DIRECT_ALIASES.items():
         if da.model.lower() == key:
@@ -1014,7 +997,6 @@ def switch_model(
         # Track whether the live catalog of the CURRENT provider resolved the
         # model — if so, step e must not second-guess and switch providers.
         # Critical for flat-namespace resellers like opencode-go / opencode-zen
-        # whose live /v1/models returns bare IDs (e.g. "deepseek-v4-flash") that
         # coincidentally match entries in native providers' static catalogs.
         resolved_in_current_catalog = False
         if is_aggregator(target_provider) and not resolved_alias:
@@ -1308,7 +1290,6 @@ def switch_model(
     # https://opencode.ai/zen/go/v1/messages instead of .../v1/v1/messages).
     # Mirrors the same logic in alice_cli.runtime_provider.resolve_runtime_provider;
     # without it, /model switches into an anthropic_messages-routed OpenCode
-    # model (e.g. `/model minimax-m2.7` on opencode-go, `/model claude-sonnet-4-6`
     # on opencode-zen) hit a double /v1 and returned OpenCode's website 404 page.
     if (
         api_mode == "anthropic_messages"
@@ -1485,9 +1466,6 @@ def list_authenticated_providers(
     seen_mdev_ids: set = set()  # prevent duplicate entries for aliases (e.g. kimi-coding + kimi-coding-cn)
     # Effective base URLs of every built-in row we emit (normalized lower+rstrip).
     # Section 4 uses this to hide ``custom_providers`` entries that point at the
-    # same endpoint as a built-in (e.g. a user-defined "my-dashscope" on
-    # https://coding-intl.dashscope.aliyuncs.com/v1 collides with the built-in
-    # alibaba-coding-plan row when DASHSCOPE_API_KEY is present). Fixes #16970.
     _builtin_endpoints: set = set()
 
     def _norm_url(url: str) -> str:
@@ -1612,7 +1590,6 @@ def list_authenticated_providers(
         ):
             continue
         # Skip aliases that map to the same models.dev provider (e.g.
-        # kimi-coding and kimi-coding-cn both → kimi-for-coding).
         # The first one with valid credentials wins (#10526).
         if mdev_id in seen_mdev_ids:
             continue
@@ -1622,7 +1599,6 @@ def list_authenticated_providers(
 
         # Prefer auth.py PROVIDER_REGISTRY for env var names — it's our
         # source of truth.  models.dev can have wrong mappings (e.g.
-        # minimax-cn → MINIMAX_API_KEY instead of MINIMAX_CN_API_KEY).
         pconfig = PROVIDER_REGISTRY.get(alice_id)
         # Skip non-API-key auth providers here — they are handled in
         # section 2 (ALICE_OVERLAYS) with proper auth store checking.
@@ -2053,7 +2029,6 @@ def list_authenticated_providers(
     # provider. Entries sharing the same endpoint, credential identity, and
     # wire protocol are grouped into a single picker row, so e.g. four Ollama
     # entries pointing at ``http://localhost:11434/v1`` with per-model display
-    # names ("Ollama — GLM 5.1", "Ollama — Qwen3-coder", ...) appear as one
     # "Ollama" row with four models inside instead of four near-duplicates
     # that differ only by suffix. Same-host entries with different ``key_env``
     # or ``api_mode`` remain distinct providers.
@@ -2104,7 +2079,6 @@ def list_authenticated_providers(
 
             group_key = (api_url, credential_identity, api_mode)
             if group_key not in groups:
-                # Strip per-model suffix so "Ollama — GLM 5.1" becomes
                 # "Ollama" for the grouped row. Em dash is the convention
                 # Alice's own writer uses; a hyphen variant is accepted
                 # for hand-edited configs.
@@ -2191,9 +2165,6 @@ def list_authenticated_providers(
             if _pair_key[0] and _pair_key[1] and _pair_key in _section3_emitted_pairs:
                 continue
             # Skip if a built-in row (sections 1/2/2b) already represents this
-            # endpoint. Fixes #16970: a user-defined "my-dashscope" pointing at
-            # https://coding-intl.dashscope.aliyuncs.com/v1 duplicates the
-            # built-in alibaba-coding-plan row whenever DASHSCOPE_API_KEY is
             # set. The built-in row carries the curated model list, correct
             # auth wiring, and canonical slug — keep it and hide the shadow.
             _grp_url_norm = _pair_key[1]

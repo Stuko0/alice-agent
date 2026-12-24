@@ -70,12 +70,6 @@ ALICE_OVERLAYS: Dict[str, AliceOverlay] = {
         base_url_override="https://api.x.ai/v1",
         base_url_env_var="XAI_BASE_URL",
     ),
-    "qwen-oauth": AliceOverlay(
-        transport="openai_chat",
-        auth_type="oauth_external",
-        base_url_override="https://portal.qwen.ai/v1",
-        base_url_env_var="ALICE_QWEN_BASE_URL",
-    ),
     "lmstudio": AliceOverlay(
         transport="openai_chat",
         auth_type="api_key",
@@ -96,46 +90,6 @@ ALICE_OVERLAYS: Dict[str, AliceOverlay] = {
     "anthropic": AliceOverlay(
         transport="anthropic_messages",
         extra_env_vars=("ANTHROPIC_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"),
-    ),
-    "zai": AliceOverlay(
-        transport="openai_chat",
-        extra_env_vars=("GLM_API_KEY", "ZAI_API_KEY", "Z_AI_API_KEY"),
-        base_url_env_var="GLM_BASE_URL",
-    ),
-    "kimi-for-coding": AliceOverlay(
-        transport="openai_chat",
-        base_url_env_var="KIMI_BASE_URL",
-    ),
-    "stepfun": AliceOverlay(
-        transport="openai_chat",
-        extra_env_vars=("STEPFUN_API_KEY",),
-        base_url_override="https://api.stepfun.ai/step_plan/v1",
-        base_url_env_var="STEPFUN_BASE_URL",
-    ),
-    "minimax": AliceOverlay(
-        transport="anthropic_messages",
-        base_url_env_var="MINIMAX_BASE_URL",
-    ),
-    "minimax-oauth": AliceOverlay(
-        transport="anthropic_messages",
-        auth_type="oauth_external",
-        base_url_override="https://api.minimax.io/anthropic",
-    ),
-    "minimax-cn": AliceOverlay(
-        transport="anthropic_messages",
-        base_url_env_var="MINIMAX_CN_BASE_URL",
-    ),
-    "deepseek": AliceOverlay(
-        transport="openai_chat",
-        base_url_env_var="DEEPSEEK_BASE_URL",
-    ),
-    "alibaba": AliceOverlay(
-        transport="openai_chat",
-        base_url_env_var="DASHSCOPE_BASE_URL",
-    ),
-    "alibaba-coding-plan": AliceOverlay(
-        transport="openai_chat",
-        base_url_env_var="ALIBABA_CODING_PLAN_BASE_URL",
     ),
     "opencode": AliceOverlay(
         transport="openai_chat",
@@ -172,24 +126,10 @@ ALICE_OVERLAYS: Dict[str, AliceOverlay] = {
         base_url_override="https://integrate.api.nvidia.com/v1",
         base_url_env_var="NVIDIA_BASE_URL",
     ),
-    "xiaomi": AliceOverlay(
-        transport="openai_chat",
-        base_url_env_var="XIAOMI_BASE_URL",
-    ),
-    "tencent-tokenhub": AliceOverlay(
-        transport="openai_chat",
-        base_url_env_var="TOKENHUB_BASE_URL",
-    ),
     "arcee": AliceOverlay(
         transport="openai_chat",
         base_url_override="https://api.arcee.ai/api/v1",
         base_url_env_var="ARCEE_BASE_URL",
-    ),
-    "gmi": AliceOverlay(
-        transport="openai_chat",
-        extra_env_vars=("GMI_API_KEY",),
-        base_url_override="https://api.gmi-serving.com/v1",
-        base_url_env_var="GMI_BASE_URL",
     ),
     "ollama-cloud": AliceOverlay(
         transport="openai_chat",
@@ -236,11 +176,8 @@ ALIASES: Dict[str, str] = {
     # openrouter
     "openai": "openrouter",     # bare "openai" → route through aggregator
 
-    # zai
-    "glm": "zai",
     "z-ai": "zai",
     "z.ai": "zai",
-    "zhipu": "zai",
 
     # xai
     "x-ai": "xai",
@@ -257,19 +194,9 @@ ALIASES: Dict[str, str] = {
     "build-nvidia": "nvidia",
     "nemotron": "nvidia",
 
-    # kimi-for-coding (models.dev ID)
-    "kimi": "kimi-for-coding",
-    "kimi-coding": "kimi-for-coding",
-    "kimi-coding-cn": "kimi-for-coding",
-    "moonshot": "kimi-for-coding",
 
-    # stepfun
     "step": "stepfun",
-    "stepfun-coding-plan": "stepfun",
 
-    # minimax-cn
-    "minimax-china": "minimax-cn",
-    "minimax_cn": "minimax-cn",
 
     # anthropic
     "claude": "anthropic",
@@ -293,17 +220,9 @@ ALIASES: Dict[str, str] = {
     "kilo-code": "kilo",
     "kilo-gateway": "kilo",
 
-    # deepseek
     "deep-seek": "deepseek",
 
-    # alibaba
-    "dashscope": "alibaba",
     "aliyun": "alibaba",
-    "qwen": "alibaba",
-    "alibaba-cloud": "alibaba",
-    "alibaba_coding": "alibaba-coding-plan",
-    "alibaba-coding": "alibaba-coding-plan",
-    "alibaba_coding_plan": "alibaba-coding-plan",
 
     # huggingface
     "hf": "huggingface",
@@ -314,15 +233,7 @@ ALIASES: Dict[str, str] = {
     "novita-ai": "novita",
     "novitaai": "novita",
 
-    # xiaomi
-    "mimo": "xiaomi",
-    "xiaomi-mimo": "xiaomi",
 
-    # tencent
-    "tencent": "tencent-tokenhub",
-    "tokenhub": "tencent-tokenhub",
-    "tencent-cloud": "tencent-tokenhub",
-    "tencentmaas": "tencent-tokenhub",
 
     # bedrock
     "aws": "bedrock",
@@ -334,9 +245,6 @@ ALIASES: Dict[str, str] = {
     "arcee-ai": "arcee",
     "arceeai": "arcee",
 
-    # gmi
-    "gmi-cloud": "gmi",
-    "gmicloud": "gmi",
 
     # Local server aliases → virtual "local" concept (resolved via user config)
     "lmstudio": "lmstudio",
@@ -358,10 +266,6 @@ _LABEL_OVERRIDES: Dict[str, str] = {
     "moa": "Mixture of Agents",
     "openai-codex": "OpenAI Codex",
     "copilot-acp": "GitHub Copilot ACP",
-    "stepfun": "StepFun Step Plan",
-    "xiaomi": "Xiaomi MiMo",
-    "gmi": "GMI Cloud",
-    "tencent-tokenhub": "Tencent TokenHub",
     "lmstudio": "LM Studio",
     "local": "Local endpoint",
     "bedrock": "AWS Bedrock",
@@ -491,13 +395,11 @@ def is_aggregator(provider: str) -> bool:
 
 # Flat-namespace resellers (e.g. opencode-go, opencode-zen) are flagged
 # ``is_aggregator=True`` because their live ``/v1/models`` returns bare model
-# IDs ("deepseek-v4-flash") rather than ``vendor/model`` routing slugs — the
 # model-switch resolver relies on that flag to search their flat catalog
 # (see model_switch.py step d). But they are NOT routing aggregators: every
 # model they list is a first-party model served under their own subscription,
 # not a passthrough route to another provider's endpoint. The picker dedup
 # (build_models_payload) must treat them differently from true routers like
-# OpenRouter — a reseller's first-party "minimax-m3" must never be stripped
 # just because a user's custom proxy also happens to serve a same-named model.
 _FLAT_NAMESPACE_RESELLERS: frozenset[str] = frozenset({
     # Use normalized provider IDs: normalize_provider("opencode-zen") -> "opencode".
@@ -535,7 +437,6 @@ def determine_api_mode(provider: str, base_url: str = "") -> str:
     pdef = get_provider(provider)
     if pdef is not None:
         # Even for known providers, check URL heuristics for special endpoints
-        # (e.g. kimi /coding endpoint needs anthropic_messages even on 'custom')
         if base_url:
             url_lower = base_url.rstrip("/").lower()
             if "api.kimi.com/coding" in url_lower:

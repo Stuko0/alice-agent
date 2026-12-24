@@ -126,12 +126,12 @@ class TestAtomicJsonWrite:
 
     def test_unicode_content(self, tmp_path):
         target = tmp_path / "unicode.json"
-        data = {"emoji": "🎉", "japanese": "日本語"}
+        data = {"emoji": "🎉", "japanese": "ｈＷＷ"}
         atomic_json_write(target, data)
 
         result = json.loads(target.read_text(encoding="utf-8"))
         assert result["emoji"] == "🎉"
-        assert result["japanese"] == "日本語"
+        assert result["japanese"] == "ｈＷＷ"
 
     def test_mode_does_not_crash_without_fchmod(self, tmp_path):
         """Regression: os.fchmod is Unix-only and absent on Windows. Passing a

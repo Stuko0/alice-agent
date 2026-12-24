@@ -1483,18 +1483,18 @@ class TestCuaDriverSessionReconnect:
 class TestCaptureAppFilterNoMatch:
     """capture(app=X) must not silently fall back to the frontmost window
     when X matches nothing — on a non-English macOS, list_windows returns
-    localized app names (e.g. "計算機"), so an English `app="Calculator"`
+    localized app names (e.g. "Ｃｘｊ"), so an English `app="Calculator"`
     legitimately matches nothing and the caller needs to retry with the
     localized name. The old code silently captured the frontmost window
     (e.g. a menu-bar utility), giving the agent wrong UI elements.
     """
 
     def test_app_filter_no_match_returns_empty_capture_with_diagnostic(self):
-        # Simulates a localized macOS where Calculator's app_name is "計算機".
+        # Simulates a localized macOS where Calculator's app_name is "Ｃｘｊ".
         windows = [
             {"app_name": "Fuwari", "pid": 100, "window_id": 1,
              "is_on_screen": True, "title": "menu bar", "z_index": 0},
-            {"app_name": "計算機", "pid": 200, "window_id": 2,
+            {"app_name": "Ｃｘｊ", "pid": 200, "window_id": 2,
              "is_on_screen": True, "title": "Calculator", "z_index": 1},
         ]
         backend = _make_cua_backend_with_windows(windows)
@@ -1516,7 +1516,7 @@ class TestCaptureAppFilterNoMatch:
         windows = [
             {"app_name": "Fuwari", "pid": 100, "window_id": 1,
              "is_on_screen": True, "title": "menu bar", "z_index": 0},
-            {"app_name": "計算機", "pid": 200, "window_id": 2,
+            {"app_name": "Ｃｘｊ", "pid": 200, "window_id": 2,
              "is_on_screen": True, "title": "Calculator", "z_index": 1},
         ]
         backend = _make_cua_backend_with_windows(windows)
@@ -1524,11 +1524,11 @@ class TestCaptureAppFilterNoMatch:
         backend._session.call_tool.side_effect = [
             {"data": "", "images": [], "isError": False,
              "structuredContent": {"windows": windows}},
-            {"data": '✅ 計算機 — 0 elements\n', "images": [], "isError": False,
+            {"data": '✅ Ｃｘｊ — 0 elements\n', "images": [], "isError": False,
              "structuredContent": None},
         ]
 
-        cap = backend.capture(mode="ax", app="計算機")
+        cap = backend.capture(mode="ax", app="Ｃｘｊ")
 
         assert backend._active_pid == 200
         assert backend._active_window_id == 2
@@ -1563,7 +1563,7 @@ class TestFocusAppFilterNoMatch:
         windows = [
             {"app_name": "Fuwari", "pid": 100, "window_id": 1,
              "is_on_screen": True, "title": "menu bar", "z_index": 0},
-            {"app_name": "計算機", "pid": 200, "window_id": 2,
+            {"app_name": "Ｃｘｊ", "pid": 200, "window_id": 2,
              "is_on_screen": True, "title": "Calculator", "z_index": 1},
         ]
         backend = _make_cua_backend_with_windows(windows)
@@ -1580,12 +1580,12 @@ class TestFocusAppFilterNoMatch:
         windows = [
             {"app_name": "Fuwari", "pid": 100, "window_id": 1,
              "is_on_screen": True, "title": "menu bar", "z_index": 0},
-            {"app_name": "計算機", "pid": 200, "window_id": 2,
+            {"app_name": "Ｃｘｊ", "pid": 200, "window_id": 2,
              "is_on_screen": True, "title": "Calculator", "z_index": 1},
         ]
         backend = _make_cua_backend_with_windows(windows)
 
-        res = backend.focus_app("計算機")
+        res = backend.focus_app("Ｃｘｊ")
 
         assert res.ok is True
         assert backend._active_pid == 200

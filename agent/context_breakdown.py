@@ -94,7 +94,16 @@ def compute_session_context_breakdown(
     from agent.model_metadata import estimate_messages_tokens_rough
     from agent.system_prompt import build_system_prompt_parts
 
-    parts = build_system_prompt_parts(agent)
+    # The prompt is built once per session and cached byte-for-byte. Reuse
+    # its layers instead of re-reading AGENTS.md, the skill index and git
+    # metadata just to render a token-usage breakdown.
+    parts = getattr(agent, "_cached_system_prompt_parts", None)
+    if (
+        not isinstance(parts, dict)
+        or not all(isinstance(parts.get(k), str) for k in ("stable", "context", "volatile"))
+        or not isinstance(getattr(agent, "_cached_system_prompt", None), str)
+    ):
+        parts = build_system_prompt_parts(agent)
     stable = parts.get("stable", "") or ""
     context = parts.get("context", "") or ""
     volatile = parts.get("volatile", "") or ""

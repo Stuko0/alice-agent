@@ -44,28 +44,10 @@ def test_copilot_no_duplicate_entries():
 
 # -- kimi-for-coding alias in auth.py ----------------------------------------
 
-def test_kimi_for_coding_alias():
-    """resolve_provider('kimi-for-coding') should return 'kimi-coding'."""
-    from alice_cli.auth import resolve_provider
-
-    result = resolve_provider("kimi-for-coding")
-    assert result == "kimi-coding"
 
 
 # -- Generic slug mismatch providers -----------------------------------------
 
-@patch.dict(os.environ, {"KIMI_API_KEY": "fake-key"}, clear=False)
-def test_kimi_for_coding_overlay_uses_alice_slug():
-    """kimi-for-coding overlay should resolve to slug='kimi-coding'."""
-    providers = list_authenticated_providers(current_provider="kimi-coding")
-
-    kimi = next((p for p in providers if p["slug"] == "kimi-coding"), None)
-    assert kimi is not None, "kimi-coding should appear when KIMI_API_KEY is set"
-    assert kimi["is_current"] is True
-
-    # Must NOT appear under the models.dev key
-    kimi_mdev = next((p for p in providers if p["slug"] == "kimi-for-coding"), None)
-    assert kimi_mdev is None, "kimi-for-coding slug should not appear (resolved to kimi-coding)"
 
 
 @patch.dict(os.environ, {"KILOCODE_API_KEY": "fake-key"}, clear=False)

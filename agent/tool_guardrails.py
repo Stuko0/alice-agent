@@ -38,6 +38,10 @@ IDEMPOTENT_TOOL_NAMES = frozenset(
     }
 )
 
+# Tools whose whole point is polling: the same call with the same output is a
+# legitimate "still waiting", not a loop. Exempt from the identical-repeat halt.
+POLLING_TOOL_NAMES = frozenset({"process"})
+
 MUTATING_TOOL_NAMES = frozenset(
     {
         "terminal",
@@ -77,6 +81,13 @@ class ToolCallGuardrailConfig:
     same_tool_failure_halt_after: int = 8
     no_progress_warn_after: int = 2
     no_progress_block_after: int = 5
+    # Identical repeat (same tool + args + same successful result) for tools the
+    # idempotent branch does not cover. Always enforced (not gated by
+    # hard_stop_enabled): repeating a call that already returned the same thing
+    # cannot make progress, and one real session did it 135 times.
+    identical_repeat_warn_after: int = 2
+    identical_repeat_block_after: int = 4
+    polling_tools: frozenset[str] = field(default_factory=lambda: POLLING_TOOL_NAMES)
     idempotent_tools: frozenset[str] = field(default_factory=lambda: IDEMPOTENT_TOOL_NAMES)
     mutating_tools: frozenset[str] = field(default_factory=lambda: MUTATING_TOOL_NAMES)
 
@@ -120,6 +131,14 @@ class ToolCallGuardrailConfig:
             no_progress_block_after=_positive_int(
                 hard_stop_after.get("idempotent_no_progress", data.get("no_progress_block_after")),
                 defaults.no_progress_block_after,
+            ),
+            identical_repeat_warn_after=_positive_int(
+                warn_after.get("identical_repeat", data.get("identical_repeat_warn_after")),
+                defaults.identical_repeat_warn_after,
+            ),
+            identical_repeat_block_after=_positive_int(
+                hard_stop_after.get("identical_repeat", data.get("identical_repeat_block_after")),
+                defaults.identical_repeat_block_after,
             ),
         )
 
@@ -232,6 +251,7 @@ class ToolCallGuardrailController:
         self._exact_failure_counts: dict[ToolCallSignature, int] = {}
         self._same_tool_failure_counts: dict[str, int] = {}
         self._no_progress: dict[ToolCallSignature, tuple[str, int]] = {}
+        self._identical_repeats: dict[ToolCallSignature, tuple[str, int]] = {}
         self._halt_decision: ToolGuardrailDecision | None = None
 
     @property
@@ -347,11 +367,54 @@ class ToolCallGuardrailController:
         self._exact_failure_counts.pop(signature, None)
         self._same_tool_failure_counts.pop(tool_name, None)
 
+        result_hash = _result_hash(result)
+
         if not self._is_idempotent(tool_name):
             self._no_progress.pop(signature, None)
-            return ToolGuardrailDecision(tool_name=tool_name, signature=signature)
 
-        result_hash = _result_hash(result)
+            # Identical repeat guard: a mutating/unknown tool that returns the
+            # same output for the same args is not making progress, no matter
+            # what it claims to do. Polling tools are exempt (a quiet poll is
+            # the expected result).
+            if tool_name in self.config.polling_tools:
+                return ToolGuardrailDecision(tool_name=tool_name, signature=signature)
+
+            previous_repeat = self._identical_repeats.get(signature)
+            repeat = previous_repeat[1] + 1 if previous_repeat and previous_repeat[0] == result_hash else 1
+
+            self._identical_repeats[signature] = (result_hash, repeat)
+
+            if repeat >= self.config.identical_repeat_block_after:
+                decision = ToolGuardrailDecision(
+                    action="halt",
+                    code="identical_repeat_halt",
+                    message=(
+                        f"Stopped {tool_name}: the same call returned the same result "
+                        f"{repeat} times. It cannot make progress by repeating. Stop, "
+                        "and either change the approach or hand off to the user."
+                    ),
+                    tool_name=tool_name,
+                    count=repeat,
+                    signature=signature,
+                )
+                self._halt_decision = decision
+                return decision
+            if self.config.warnings_enabled and repeat >= self.config.identical_repeat_warn_after:
+                return ToolGuardrailDecision(
+                    action="warn",
+                    code="identical_repeat_warning",
+                    message=(
+                        f"{tool_name} returned the same result {repeat} times with identical "
+                        "arguments. Do not repeat it unchanged; change the approach or hand off."
+                    ),
+                    tool_name=tool_name,
+                    count=repeat,
+                    signature=signature,
+                )
+
+            return ToolGuardrailDecision(tool_name=tool_name, count=repeat, signature=signature)
+
+        self._identical_repeats.pop(signature, None)
         previous = self._no_progress.get(signature)
         repeat_count = 1
         if previous is not None and previous[0] == result_hash:

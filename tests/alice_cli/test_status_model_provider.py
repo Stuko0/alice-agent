@@ -60,6 +60,28 @@ def test_show_status_displays_legacy_string_model_and_custom_endpoint(monkeypatc
     assert "Provider:     Custom endpoint" in out
 
 
+def test_show_status_reports_local_isolation_and_disabled_checkpoints(monkeypatch, capsys, tmp_path):
+    from alice_cli import status as status_mod
+
+    _patch_common_status_deps(monkeypatch, status_mod, tmp_path)
+    monkeypatch.delenv("TERMINAL_ENV", raising=False)
+    monkeypatch.delenv("ALICE_TUI_CHECKPOINTS", raising=False)
+    monkeypatch.setattr(
+        status_mod,
+        "load_config",
+        lambda: {"checkpoints": {"enabled": False}, "terminal": {"backend": "local"}},
+        raising=False,
+    )
+    monkeypatch.setattr(status_mod, "resolve_requested_provider", lambda requested=None: "auto", raising=False)
+    monkeypatch.setattr(status_mod, "resolve_provider", lambda requested=None, **kwargs: "openrouter", raising=False)
+
+    status_mod.show_status(SimpleNamespace(all=False, deep=False))
+
+    out = capsys.readouterr().out
+    assert "Isolation:    none (commands run directly on this host)" in out
+    assert "disabled (/rollback unavailable)" in out
+
+
 def test_show_status_reports_empty_lmstudio_listing_as_reachable(monkeypatch, capsys, tmp_path):
     from alice_cli import status as status_mod
 

@@ -29,7 +29,7 @@ class TestGenerateTitle:
         mock_response.choices[0].message.content = "Some Title"
 
         with patch("agent.title_generator.call_llm", return_value=mock_response) as llm:
-            generate_title("質問です", "回答です")
+            generate_title("Ｍｚです", "ＩＩです")
 
         system_prompt = llm.call_args.kwargs["messages"][0]["content"]
         assert "same language the user is writing in" in system_prompt

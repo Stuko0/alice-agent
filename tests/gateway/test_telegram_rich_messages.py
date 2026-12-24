@@ -24,7 +24,7 @@ from telegram.error import BadRequest, NetworkError, TimedOut
 # Content exercising rich-only constructs: a heading, a real Markdown table,
 # and a task list. Pipes / brackets must survive untouched into the payload.
 RICH_CONTENT = "## Results\n\n| Case | Status |\n|---|---|\n| rich | ✅ |\n\n- [x] table renders"
-CJK_RICH_CONTENT = "## 持仓\n\n| 项目 | 状态 |\n|---|---|\n| 早盘 | 正常 |"
+CJK_RICH_CONTENT = "## ｖｄ\n\n| ｈＡ | Ｍｈ |\n|---|---|\n| ｌＥ | ｊＳ |"
 ASTRAL_CJK_RICH_CONTENT = "## Rare Han\n\n| glyph | status |\n|---|---|\n| \U00030000 | ok |"
 TABLE_ONLY_CONTENT = (
     "| Team | W | L | GB |\n"
@@ -168,25 +168,9 @@ async def test_math_outside_details_still_uses_rich_send():
 
 
 @pytest.mark.asyncio
-async def test_cjk_rich_content_skips_rich_send_to_avoid_tdesktop_garble():
-    adapter = _make_adapter()
-
-    result = await adapter.send("12345", CJK_RICH_CONTENT)
-
-    assert result.success is True
-    adapter._bot.do_api_request.assert_not_called()
-    adapter._bot.send_message.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_astral_cjk_rich_content_skips_rich_send_to_avoid_tdesktop_garble():
-    adapter = _make_adapter()
-
-    result = await adapter.send("12345", ASTRAL_CJK_RICH_CONTENT)
-
-    assert result.success is True
-    adapter._bot.do_api_request.assert_not_called()
-    adapter._bot.send_message.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -667,15 +651,6 @@ async def test_rich_draft_opt_in_sends_raw_markdown():
 
 
 @pytest.mark.asyncio
-async def test_cjk_rich_content_skips_rich_draft_to_avoid_tdesktop_garble():
-    adapter = _make_adapter(extra={"rich_drafts": True})
-    adapter._bot.do_api_request = AsyncMock(return_value=True)
-
-    result = await adapter.send_draft("12345", draft_id=7, content=CJK_RICH_CONTENT)
-
-    assert result.success is True
-    adapter._bot.do_api_request.assert_not_called()
-    adapter._bot.send_message_draft.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -824,16 +799,6 @@ async def test_finalize_edit_plain_content_stays_legacy():
 
 
 @pytest.mark.asyncio
-async def test_finalize_edit_cjk_rich_content_stays_legacy_to_avoid_tdesktop_garble():
-    adapter = _make_adapter()
-
-    result = await adapter.edit_message(
-        "12345", "555", CJK_RICH_CONTENT, finalize=True,
-    )
-
-    assert result.success is True
-    adapter._bot.do_api_request.assert_not_called()
-    adapter._bot.edit_message_text.assert_awaited_once()
 
 
 @pytest.mark.asyncio

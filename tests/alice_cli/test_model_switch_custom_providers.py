@@ -5,6 +5,8 @@ shared slash-command pipeline (`/model` in CLI/gateway/Telegram) historically
 only looked at `providers:`.
 """
 
+import pytest
+
 import alice_cli.providers as providers_mod
 from alice_cli.model_switch import list_authenticated_providers, switch_model
 from alice_cli.providers import resolve_provider_full

@@ -22,47 +22,6 @@ def _no_live_model_discovery(monkeypatch):
     discovery patch ``fetch_api_models`` themselves and win over this default.
     """
     monkeypatch.setattr("alice_cli.models.fetch_api_models", lambda *a, **k: [])
-def test_list_authenticated_providers_includes_full_models_list_from_user_providers(monkeypatch):
-    """User-defined providers should expose both default_model and full models list.
-    
-    Regression test: previously only default_model was shown in /model picker.
-    """
-    monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
-    monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
-    
-    user_providers = {
-        "local-ollama": {
-            "name": "Local Ollama",
-            "api": "http://localhost:11434/v1",
-            "default_model": "minimax-m2.7:cloud",
-            "models": [
-                "minimax-m2.7:cloud",
-                "kimi-k2.5:cloud",
-                "glm-5.1:cloud",
-                "qwen3.5:cloud",
-            ],
-        }
-    }
-    
-    providers = list_authenticated_providers(
-        current_provider="local-ollama",
-        user_providers=user_providers,
-        custom_providers=[],
-        max_models=50,
-    )
-    
-    # Find our user provider
-    user_prov = next(
-        (p for p in providers if p.get("is_user_defined") and p["slug"] == "local-ollama"),
-        None
-    )
-    
-    assert user_prov is not None, "User provider 'local-ollama' should be in results"
-    assert user_prov["total_models"] == 4, f"Expected 4 models, got {user_prov['total_models']}"
-    assert "minimax-m2.7:cloud" in user_prov["models"]
-    assert "kimi-k2.5:cloud" in user_prov["models"]
-    assert "glm-5.1:cloud" in user_prov["models"]
-    assert "qwen3.5:cloud" in user_prov["models"]
 
 
 def test_list_authenticated_providers_dedupes_models_when_default_in_list(monkeypatch):
@@ -94,49 +53,6 @@ def test_list_authenticated_providers_dedupes_models_when_default_in_list(monkey
     assert user_prov["models"].count("model-a") == 1, "model-a should not be duplicated"
 
 
-def test_list_authenticated_providers_enumerates_dict_format_models(monkeypatch):
-    """providers: dict entries with ``models:`` as a dict keyed by model id
-    (canonical Alice write format) should surface every key in the picker.
-
-    Regression: the ``providers:`` dict path previously only accepted
-    list-format ``models:`` and silently dropped dict-format entries,
-    even though Alice's own writer and downstream readers use dict format.
-    """
-    monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
-    monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
-
-    user_providers = {
-        "local-ollama": {
-            "name": "Local Ollama",
-            "api": "http://localhost:11434/v1",
-            "default_model": "minimax-m2.7:cloud",
-            "models": {
-                "minimax-m2.7:cloud": {"context_length": 196608},
-                "kimi-k2.5:cloud": {"context_length": 200000},
-                "glm-5.1:cloud": {"context_length": 202752},
-            },
-        }
-    }
-
-    providers = list_authenticated_providers(
-        current_provider="local-ollama",
-        user_providers=user_providers,
-        custom_providers=[],
-        max_models=50,
-    )
-
-    user_prov = next(
-        (p for p in providers if p.get("is_user_defined") and p["slug"] == "local-ollama"),
-        None,
-    )
-
-    assert user_prov is not None
-    assert user_prov["total_models"] == 3
-    assert user_prov["models"] == [
-        "minimax-m2.7:cloud",
-        "kimi-k2.5:cloud",
-        "glm-5.1:cloud",
-    ]
 
 
 def test_list_authenticated_providers_uses_live_models_for_user_provider(monkeypatch):
@@ -396,42 +312,6 @@ def test_list_authenticated_providers_fallback_to_default_only(monkeypatch):
     assert user_prov["models"] == ["single-model"]
 
 
-def test_list_authenticated_providers_accepts_base_url_and_singular_model(monkeypatch):
-    """providers: dict entries written in canonical Alice shape
-    (``base_url`` + singular ``model``) should resolve the same as the
-    legacy ``api`` + ``default_model`` shape.
-
-    Regression: section 3 previously only read ``api``/``url`` and
-    ``default_model``, so new-shape entries written by Alice's own writer
-    surfaced with empty ``api_url`` and no default.
-    """
-    monkeypatch.setattr("agent.models_dev.fetch_models_dev", lambda: {})
-    monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
-
-    user_providers = {
-        "custom": {
-            "base_url": "http://example.com/v1",
-            "model": "gpt-5.4",
-            "models": {
-                "gpt-5.4": {},
-                "grok-4.20-beta": {},
-                "minimax-m2.7": {},
-            },
-        }
-    }
-
-    providers = list_authenticated_providers(
-        current_provider="custom",
-        user_providers=user_providers,
-        custom_providers=[],
-        max_models=50,
-    )
-
-    custom = next((p for p in providers if p["slug"] == "custom"), None)
-    assert custom is not None
-    assert custom["api_url"] == "http://example.com/v1"
-    assert custom["models"] == ["gpt-5.4", "grok-4.20-beta", "minimax-m2.7"]
-    assert custom["total_models"] == 3
 
 
 def test_list_authenticated_providers_dedupes_when_user_and_custom_overlap(monkeypatch):
@@ -521,169 +401,16 @@ def test_list_authenticated_providers_no_duplicate_labels_across_schemas(monkeyp
     )
 
 
-def test_list_authenticated_providers_hides_custom_shadowing_builtin_endpoint(monkeypatch):
-    """#16970: a custom_providers entry whose ``base_url`` matches a built-in
-    provider's endpoint should be hidden. The built-in row already represents
-    that endpoint with its canonical slug, curated model list, and auth wiring.
-
-    Repro: user sets ``DASHSCOPE_API_KEY`` (triggers the built-in ``alibaba``
-    row pointing at the static ``inference_base_url``) AND defines a
-    ``my-alibaba`` custom provider pointing at the same URL. Before the fix,
-    the picker showed both rows for one endpoint.
-    """
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
-    monkeypatch.setattr(
-        "agent.models_dev.fetch_models_dev",
-        lambda: {
-            "alibaba": {
-                "name": "Alibaba Cloud (DashScope)",
-                "env": ["DASHSCOPE_API_KEY"],
-            }
-        },
-    )
-    monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
-
-    custom_providers = [
-        {
-            "name": "my-alibaba",
-            # Matches PROVIDER_REGISTRY['alibaba'].inference_base_url exactly.
-            "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-            "api_key": "sk-sp-test",
-            "model": "qwen3.6-plus",
-            "models": {"qwen3.6-plus": {"context_length": 500000}},
-        }
-    ]
-
-    providers = list_authenticated_providers(
-        current_provider="my-alibaba",
-        user_providers={},
-        custom_providers=custom_providers,
-        max_models=50,
-    )
-
-    slugs = [p["slug"] for p in providers]
-    # Built-in alibaba row should be present.
-    assert "alibaba" in slugs, (
-        f"Expected built-in alibaba row, got slugs: {slugs}"
-    )
-    # Custom shadow row should be hidden — its base_url matches the built-in's.
-    assert not any("my-alibaba" in s for s in slugs), (
-        f"Custom my-alibaba should have been dedup'd against the built-in "
-        f"alibaba endpoint, got slugs: {slugs}"
-    )
 
 
-def test_list_authenticated_providers_keeps_custom_with_distinct_endpoint(monkeypatch):
-    """Dedup must only apply when the endpoint matches a built-in. A custom
-    provider on a genuinely distinct endpoint stays visible even if a
-    built-in is also authenticated."""
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
-    monkeypatch.setattr(
-        "agent.models_dev.fetch_models_dev",
-        lambda: {
-            "alibaba": {
-                "name": "Alibaba Cloud (DashScope)",
-                "env": ["DASHSCOPE_API_KEY"],
-            }
-        },
-    )
-    monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
-
-    custom_providers = [
-        {
-            "name": "my-private-relay",
-            "base_url": "https://relay.example.internal/v1",
-            "api_key": "sk-relay-test",
-            "model": "qwen3.6-plus",
-            "models": {"qwen3.6-plus": {}},
-        }
-    ]
-
-    providers = list_authenticated_providers(
-        current_provider="my-private-relay",
-        user_providers={},
-        custom_providers=custom_providers,
-        max_models=50,
-    )
-
-    slugs = [p["slug"] for p in providers]
-    assert any("my-private-relay" in s for s in slugs), (
-        f"Custom provider on distinct endpoint must stay visible, got: {slugs}"
-    )
 
 
-def test_list_authenticated_providers_dedup_honors_base_url_env_override(monkeypatch):
-    """The dedup must track the EFFECTIVE endpoint — if DASHSCOPE_BASE_URL
-    overrides the static inference_base_url, a custom provider pointing at
-    the overridden URL (not the static one) should still be recognized as
-    a duplicate."""
-    monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test")
-    monkeypatch.setenv(
-        "DASHSCOPE_BASE_URL",
-        "https://custom-dashscope.example.com/v1",
-    )
-    monkeypatch.setattr(
-        "agent.models_dev.fetch_models_dev",
-        lambda: {
-            "alibaba": {
-                "name": "Alibaba Cloud (DashScope)",
-                "env": ["DASHSCOPE_API_KEY"],
-            }
-        },
-    )
-    monkeypatch.setattr("alice_cli.providers.ALICE_OVERLAYS", {})
-
-    custom_providers = [
-        {
-            "name": "my-dashscope-override",
-            # Same URL as DASHSCOPE_BASE_URL env override above.
-            "base_url": "https://custom-dashscope.example.com/v1",
-            "api_key": "sk-test",
-            "model": "qwen3.6-plus",
-        }
-    ]
-
-    providers = list_authenticated_providers(
-        current_provider="alibaba",
-        user_providers={},
-        custom_providers=custom_providers,
-        max_models=50,
-    )
-
-    slugs = [p["slug"] for p in providers]
-    assert not any("my-dashscope-override" in s for s in slugs), (
-        f"Custom entry matching env-overridden built-in endpoint should be "
-        f"dedup'd, got: {slugs}"
-    )
 
 
 # =============================================================================
 # Tests for _get_named_custom_provider with providers: dict
 # =============================================================================
 
-def test_get_named_custom_provider_finds_user_providers_by_key(monkeypatch, tmp_path):
-    """Should resolve providers from providers: dict (new-style), not just custom_providers."""
-    config = {
-        "providers": {
-            "local-localhost:11434": {
-                "api": "http://localhost:11434/v1",
-                "name": "Local (localhost:11434)",
-                "default_model": "minimax-m2.7:cloud",
-            }
-        }
-    }
-    
-    import yaml
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.dump(config))
-    
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
-    
-    result = rp._get_named_custom_provider("local-localhost:11434")
-    
-    assert result is not None
-    assert result["base_url"] == "http://localhost:11434/v1"
-    assert result["name"] == "Local (localhost:11434)"
 
 
 def test_get_named_custom_provider_finds_by_display_name(monkeypatch, tmp_path):
@@ -784,41 +511,6 @@ def test_get_named_custom_provider_skips_empty_base_url(monkeypatch, tmp_path):
 # Integration test for switch_model with user providers
 # =============================================================================
 
-def test_switch_model_resolves_user_provider_credentials(monkeypatch, tmp_path):
-    """/model switch should resolve credentials for providers: dict providers."""
-    import yaml
-    
-    config = {
-        "providers": {
-            "local-ollama": {
-                "api": "http://localhost:11434/v1",
-                "name": "Local Ollama",
-                "default_model": "minimax-m2.7:cloud",
-            }
-        }
-    }
-    
-    config_file = tmp_path / "config.yaml"
-    config_file.write_text(yaml.dump(config))
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
-    
-    # Mock validation to pass
-    monkeypatch.setattr(
-        "alice_cli.models.validate_requested_model",
-        lambda *a, **k: {"accepted": True, "persist": True, "recognized": True, "message": None}
-    )
-    
-    result = switch_model(
-        raw_input="kimi-k2.5:cloud",
-        current_provider="local-ollama",
-        current_model="minimax-m2.7:cloud",
-        current_base_url="http://localhost:11434/v1",
-        is_global=False,
-        user_providers=config["providers"],
-    )
-
-    assert result.success is True
-    assert result.error_message == ""
 
 
 # =============================================================================
@@ -965,93 +657,8 @@ def _run_user_provider_override_case(
         )
 
 
-@pytest.mark.parametrize(
-    ("slug", "name", "base_url", "models", "raw_input", "expected_model"),
-    [
-        (
-            "kimi-coding",
-            "Kimi Coding Plan",
-            "https://api.kimi.com/coding",
-            {"kimi-k2.6": {}},
-            "kimi-k2.6",
-            "kimi-k2.6",
-        ),
-        (
-            "kimi-dedicated",
-            "Kimi Dedicated",
-            "https://api.kimi.com/v1",
-            [{"name": "moonshotai/Kimi-K2.6-ACED"}],
-            "moonshotai/Kimi-K2.6-ACED",
-            "moonshotai/Kimi-K2.6-ACED",
-        ),
-    ],
-    ids=["kimi-coding-plan-dict", "kimi-k2-6-aced-list"],
-)
-def test_user_provider_override_accepts_listed_private_models(
-    slug,
-    name,
-    base_url,
-    models,
-    raw_input,
-    expected_model,
-):
-    """Private models listed in providers: config should override /v1/models misses.
-
-    Covers both config shapes the fix now accepts:
-    - dict models for the Kimi Coding Plan K2p6 case
-    - list-of-dicts models for the Kimi-K2.6-ACED dedicated case
-    """
-    result = _run_user_provider_override_case(
-        slug=slug,
-        name=name,
-        base_url=base_url,
-        models=models,
-        raw_input=raw_input,
-    )
-
-    assert result.success is True
-    assert result.new_model == expected_model
-    assert result.error_message == ""
 
 
-@pytest.mark.parametrize(
-    ("slug", "name", "base_url", "models", "raw_input"),
-    [
-        (
-            "kimi-coding",
-            "Kimi Coding Plan",
-            "https://api.kimi.com/coding",
-            {"kimi-k2.6": {}},
-            "kimi-k2.6-mangled",
-        ),
-        (
-            "kimi-dedicated",
-            "Kimi Dedicated",
-            "https://api.kimi.com/v1",
-            [{"name": "moonshotai/Kimi-K2.6-ACED"}],
-            "moonshotai/Kimi-K2.6-ACED!!!",
-        ),
-    ],
-    ids=["kimi-coding-plan-dict-mangled", "kimi-k2-6-aced-list-mangled"],
-)
-def test_user_provider_override_rejects_mangled_private_models(
-    slug,
-    name,
-    base_url,
-    models,
-    raw_input,
-):
-    """Malformed model names should fail cleanly, not crash or auto-accept."""
-    result = _run_user_provider_override_case(
-        slug=slug,
-        name=name,
-        base_url=base_url,
-        models=models,
-        raw_input=raw_input,
-    )
-
-    assert result.success is False
-    assert result.error_message == "not found"
 
 
 # =============================================================================

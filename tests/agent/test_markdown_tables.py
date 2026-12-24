@@ -39,7 +39,7 @@ def _column_offsets(line: str) -> list[int]:
 
 def test_split_strips_outer_pipes_and_trims():
     assert split_table_row("| a | b | c |") == ["a", "b", "c"]
-    assert split_table_row("|配置|状态|") == ["配置", "状态"]
+    assert split_table_row("|ｒＳ|Ｍｈ|") == ["ｒＳ", "Ｍｈ"]
     assert split_table_row("a | b | c") == ["a", "b", "c"]
 
 
@@ -78,11 +78,11 @@ def test_cjk_table_pipes_align_across_rows():
     # Model-emitted (under-padded for CJK) input.
     src = dedent(
         """\
-        | 配置 | Config | 论文 (%) | 复现 (%) | 差值 | 状态 |
+        | ｒＳ | Config | Ｕｒ (%) | ｖＣ (%) | ＷＡ | Ｍｈ |
         |------|--------|---------|---------|------|------|
-        | Vicuna (report) | dense | 79.30 | 未完成 | - | × |
+        | Vicuna (report) | dense | 79.30 | ＵＫＯ | - | × |
         | ChatGLM | chat | 37.60 | 37.82 | +0.22 | ✓ |
-        | 通义千问 | qwen | (无) | 报错 | - | × |
+        | ＷｖｖＧ | qwen | (Ｃ) | ｈｂ | - | × |
         """
     )
 
@@ -102,11 +102,11 @@ def test_cjk_table_pipes_align_across_rows():
 def test_emoji_with_cjk_table_aligns():
     src = dedent(
         """\
-        | 模型 | 状态 | 备注 |
+        | ｚｚ | Ｍｈ | ｐＩ |
         |------|------|------|
-        | 千问 | ✅ | 通过 |
-        | Claude | ✅ | 推理强 |
-        | 文心一言 | ❌ | 报错 |
+        | ｖＧ | ✅ | Ｗｒ |
+        | Claude | ✅ | ＧＫＱ |
+        | ｒｘＡＵ | ❌ | ｈｂ |
         """
     )
 
@@ -139,9 +139,9 @@ def test_passes_non_table_lines_through_around_a_table():
         """\
         Here is a comparison:
 
-        | 模型 | 状态 |
+        | ｚｚ | Ｍｈ |
         |------|------|
-        | 千问 | 通过 |
+        | ｖＧ | Ｗｒ |
 
         And some prose after.
         """
@@ -242,18 +242,18 @@ def test_overflow_falls_back_to_vertical_for_cjk_too():
 
     src = dedent(
         """\
-        | 模型 | 描述 | 备注 |
+        | ｚｚ | ｔＧ | ｐＩ |
         |------|------|------|
-        | 千问 | 一个相当长的描述用于把列宽撑得超过可用终端宽度从而触发竖排回退 | 通过 |
-        | 文心 | 短 | × |
+        | ｖＧ | ＡＱＫｐｚＹｔＧＯＭＧｈｈｆｆｌｒｌＯＩｌｈＹＹＵＵｈＭＫＩＷ | Ｗｒ |
+        | ｒｘ | ｖ | × |
         """
     )
 
     out = realign_markdown_tables(src, available_width=50)
 
     assert "|" not in out
-    assert "模型: 千问" in out
-    assert "模型: 文心" in out
+    assert "ｚｚ: ｖＧ" in out
+    assert "ｚｚ: ｒｘ" in out
     for line in out.split("\n"):
         assert wcswidth(line) <= 50, f"line wider than budget: {line!r}"
 
@@ -280,9 +280,9 @@ def test_multiple_tables_in_one_text():
         """\
         First:
 
-        | 配置 | 值 |
+        | ｒＳ | Ａ |
         |------|----|
-        | 通义 | 1 |
+        | Ｗｖ | 1 |
 
         Second:
 

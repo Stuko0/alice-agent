@@ -124,9 +124,14 @@ def preprocess_context_references(
     except RuntimeError:
         loop = None
     if loop and loop.is_running():
-        import concurrent.futures
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            return pool.submit(asyncio.run, coro).result()
+        # Blocking `.result()` on a fresh pool froze the caller's event loop
+        # (and every other session on it) for the whole preprocessing time.
+        # Callers running on a loop must use the _async variant.
+        coro.close()
+        raise RuntimeError(
+            "preprocess_context_references() called from a running event loop; "
+            "use preprocess_context_references_async() instead"
+        )
     return asyncio.run(coro)
 
 

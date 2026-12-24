@@ -8,13 +8,17 @@ Handles loading and validating configuration for:
 - Delivery preferences
 """
 
+import copy
 import logging
 import os
 import json
+from functools import lru_cache
 from pathlib import Path
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any, Callable
 from enum import Enum
+
+import yaml
 
 from alice_cli.config import get_alice_home
 from utils import env_int, is_truthy_value
@@ -781,6 +785,28 @@ class GatewayConfig:
         return "public"
 
 
+@lru_cache(maxsize=2)
+def _parse_config_yaml(path: str, mtime_ns: int, size: int) -> dict:
+    """Parse config.yaml with libyaml and memoize on mtime/size.
+
+    The dashboard polls /api/status every 10s; this loader used to run the
+    pure-Python SafeLoader on every call (~39 ms for a 15 KB config) directly
+    on uvicorn's event loop.  Returns an isolated dict so callers can mutate.
+    """
+    loader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+    with open(path, encoding="utf-8") as f:
+        return yaml.load(f, Loader=loader) or {}
+
+
+def _load_yaml_cached(path) -> dict:
+    try:
+        stat = path.stat()
+        data = _parse_config_yaml(str(path), stat.st_mtime_ns, stat.st_size)
+        return copy.deepcopy(data)
+    except OSError:
+        return {}
+
+
 def load_gateway_config() -> GatewayConfig:
     """
     Load gateway configuration from multiple sources.
@@ -813,8 +839,7 @@ def load_gateway_config() -> GatewayConfig:
         import yaml
         config_yaml_path = _home / "config.yaml"
         if config_yaml_path.exists():
-            with open(config_yaml_path, encoding="utf-8") as f:
-                yaml_cfg = yaml.safe_load(f) or {}
+            yaml_cfg = _load_yaml_cached(config_yaml_path)
 
             # Managed scope: overlay administrator-pinned values so the gateway
             # honors them too. This loader builds its own dict instead of going

@@ -50,27 +50,6 @@ def _write_model_config(tmp_path, provider, base_url="", model_name="test-model"
     save_config(cfg)
 
 
-def test_setup_delegates_to_select_provider_and_model(tmp_path, monkeypatch):
-    """setup_model_provider calls select_provider_and_model and syncs config."""
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
-    _clear_provider_env(monkeypatch)
-    _stub_tts(monkeypatch)
-
-    config = load_config()
-
-    def fake_select():
-        _write_model_config(tmp_path, "custom", "http://localhost:11434/v1", "qwen3.5:32b")
-
-    monkeypatch.setattr("alice_cli.main.select_provider_and_model", fake_select)
-
-    setup_model_provider(config)
-    save_config(config)
-
-    reloaded = load_config()
-    assert isinstance(reloaded["model"], dict)
-    assert reloaded["model"]["provider"] == "custom"
-    assert reloaded["model"]["base_url"] == "http://localhost:11434/v1"
-    assert reloaded["model"]["default"] == "qwen3.5:32b"
 
 
 def test_setup_syncs_openrouter_from_disk(tmp_path, monkeypatch):

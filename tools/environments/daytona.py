@@ -28,6 +28,9 @@ logger = logging.getLogger(__name__)
 
 
 class DaytonaEnvironment(BaseEnvironment):
+    isolated: bool = True
+    host_write_access: bool = False
+    network_access: bool = True
     """Daytona cloud sandbox execution backend.
 
     Spawn-per-call via _ThreadedProcessHandle wrapping blocking SDK calls.

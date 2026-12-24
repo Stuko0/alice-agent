@@ -345,13 +345,43 @@ def _build_skill_message(
     return "\n".join(parts)
 
 
+_SKILL_SCAN_CACHE: dict = {}
+
+
+def _skill_scan_manifest() -> tuple:
+    """Stat-only fingerprint of the skill tree (no file reads)."""
+    try:
+        from tools.skills_tool import SKILLS_DIR
+        from agent.skill_utils import get_external_skills_dirs, iter_skill_index_files
+
+        dirs = ([SKILLS_DIR] if SKILLS_DIR.exists() else []) + list(get_external_skills_dirs())
+        files = []
+        for d in dirs:
+            for f in iter_skill_index_files(d, "SKILL.md"):
+                st = f.stat()
+                files.append((str(f), st.st_mtime_ns, st.st_size))
+        return (_resolve_skill_commands_platform(), tuple(files))
+    except Exception:
+        return (_resolve_skill_commands_platform(), ())
+
+
 def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
     """Scan ~/.alice/skills/ and return a mapping of /command -> skill info.
+
+    A stat-only manifest avoids re-reading and re-parsing hundreds of
+    SKILL.md bodies when nothing changed (slash popovers and /skills list
+    call this repeatedly).  A genuine edit changes mtime and forces a scan.
 
     Returns:
         Dict mapping "/skill-name" to {name, description, skill_md_path, skill_dir}.
     """
     global _skill_commands, _skill_commands_platform
+    manifest = _skill_scan_manifest()
+    cached = _SKILL_SCAN_CACHE.get(manifest)
+    if cached is not None:
+        _skill_commands = dict(cached)
+        _skill_commands_platform = _resolve_skill_commands_platform()
+        return _skill_commands
     _skill_commands_platform = _resolve_skill_commands_platform()
     _skill_commands = {}
     try:
@@ -412,6 +442,9 @@ def scan_skill_commands() -> Dict[str, Dict[str, Any]]:
                     continue
     except Exception:
         pass
+    if len(_SKILL_SCAN_CACHE) > 4:
+        _SKILL_SCAN_CACHE.clear()
+    _SKILL_SCAN_CACHE[manifest] = dict(_skill_commands)
     return _skill_commands
 
 

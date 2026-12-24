@@ -126,34 +126,6 @@ class TestPartialTagsAcrossDeltas:
         )
 
 
-class TestTheMiniMaxScenario:
-    """The exact pattern run_agent per-delta regex strip breaks."""
-
-    def test_minimax_split_open(self) -> None:
-        """delta1='<think>', delta2='Let me check', delta3='</think>done'."""
-        s = StreamingThinkScrubber()
-        out = _drive(s, ["<think>", "Let me check their config", "</think>", "done"])
-        assert out == "done"
-
-    def test_minimax_split_open_with_trailing_content(self) -> None:
-        """Reasoning then closes and hands off to final content."""
-        s = StreamingThinkScrubber()
-        out = _drive(
-            s,
-            [
-                "<think>",
-                "The user wants to know if thinking is on",
-                "</think>",
-                "\n\nshow_reasoning: false — thinking is OFF.",
-            ],
-        )
-        assert out == "\n\nshow_reasoning: false — thinking is OFF."
-
-    def test_minimax_unterminated_reasoning_at_end(self) -> None:
-        """Unclosed reasoning at stream end is dropped entirely."""
-        s = StreamingThinkScrubber()
-        out = _drive(s, ["<think>", "The user wants", " to know something"])
-        assert out == ""
 
 
 class TestResetAndReentry:

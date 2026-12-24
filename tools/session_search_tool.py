@@ -496,6 +496,27 @@ def _title_match_result(
     return entry
 
 
+def _rerank_discovery(
+    rows: List[Dict[str, Any]], query: str
+) -> List[Dict[str, Any]]:
+    """Optional hybrid re-rank of FTS rows (A3.2/A7.2).
+
+    With no embedding provider registered (the default) the FTS5 order is
+    untouched; a failing embedder also falls back to it.
+    """
+    try:
+        from agent.hybrid_retrieval import get_embedding_provider, rerank_rows
+
+        embedder = get_embedding_provider()
+
+        if embedder is not None and rows:
+            return rerank_rows(rows, query, embed=embedder, id_key="id", text_key="snippet")
+    except Exception:  # noqa: BLE001 - retrieval must never fail on the optional path
+        pass
+
+    return rows
+
+
 def _discover(
     db,
     query: str,
@@ -529,6 +550,8 @@ def _discover(
     # top `limit` results (#19434). Stable — preserves BM25/recency order
     # within each class.
     raw_results = _order_for_recall(raw_results)
+
+    raw_results = _rerank_discovery(raw_results, query)
 
     if not raw_results and not title_result:
         return json.dumps({

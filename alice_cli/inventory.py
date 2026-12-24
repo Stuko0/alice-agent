@@ -194,7 +194,6 @@ def build_models_payload(
                 # opencode-zen) serve every listed model as a first-party model,
                 # so their rows must keep models that a user's proxy happens to
                 # share a name with — otherwise a subscription provider's own
-                # catalog (minimax-m3, glm-5, deepseek-v4-flash, ...) is silently
                 # gutted in the picker. (#47077)
                 if not _is_routing_aggregator(slug):
                     continue

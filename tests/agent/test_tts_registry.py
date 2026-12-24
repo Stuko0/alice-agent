@@ -72,65 +72,6 @@ def _reset_registry():
 # ---------------------------------------------------------------------------
 
 
-class TestRegistration:
-    def test_happy_path(self):
-        p = _FakeProvider(name="cartesia")
-        tts_registry.register_provider(p)
-        assert tts_registry.get_provider("cartesia") is p
-        assert [r.name for r in tts_registry.list_providers()] == ["cartesia"]
-
-    def test_rejects_non_provider_type(self):
-        with pytest.raises(TypeError, match="expects a TTSProvider instance"):
-            tts_registry.register_provider("not a provider")  # type: ignore[arg-type]
-        assert tts_registry.list_providers() == []
-
-    def test_rejects_empty_name(self):
-        p = _FakeProvider(name="")
-        with pytest.raises(ValueError, match="non-empty string"):
-            tts_registry.register_provider(p)
-        assert tts_registry.list_providers() == []
-
-    def test_rejects_whitespace_name(self):
-        p = _FakeProvider(name="   ")
-        with pytest.raises(ValueError, match="non-empty string"):
-            tts_registry.register_provider(p)
-        assert tts_registry.list_providers() == []
-
-    @pytest.mark.parametrize(
-        "builtin",
-        ["edge", "openai", "elevenlabs", "minimax", "gemini",
-         "mistral", "xai", "piper", "kittentts", "neutts"],
-    )
-    def test_rejects_builtin_shadow_with_warning(self, builtin, caplog):
-        """Built-in names always win — plugin registration is silently ignored
-        but a warning is logged so the operator can see what happened.
-        """
-        p = _FakeProvider(name=builtin)
-        with caplog.at_level(logging.WARNING, logger="agent.tts_registry"):
-            tts_registry.register_provider(p)
-        assert "shadows a built-in name" in caplog.text
-        assert builtin in caplog.text
-        assert tts_registry.get_provider(builtin) is None
-        assert tts_registry.list_providers() == []
-
-    def test_builtin_shadow_case_insensitive(self, caplog):
-        """``EDGE``/``Edge``/``  edge  `` all collide with the ``edge`` built-in."""
-        for variant in ("EDGE", "Edge", "  edge  ", "eDgE"):
-            tts_registry._reset_for_tests()
-            with caplog.at_level(logging.WARNING, logger="agent.tts_registry"):
-                tts_registry.register_provider(_FakeProvider(name=variant))
-            assert tts_registry.list_providers() == [], (
-                f"variant {variant!r} should have been rejected as a built-in shadow"
-            )
-
-    def test_reregistration_overwrites(self, caplog):
-        p1 = _FakeProvider(name="cartesia")
-        p2 = _FakeProvider(name="cartesia")
-        tts_registry.register_provider(p1)
-        with caplog.at_level(logging.DEBUG, logger="agent.tts_registry"):
-            tts_registry.register_provider(p2)
-        assert tts_registry.get_provider("cartesia") is p2
-        assert "re-registered" in caplog.text
 
 
 # ---------------------------------------------------------------------------

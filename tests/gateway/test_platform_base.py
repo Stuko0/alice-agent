@@ -1559,7 +1559,7 @@ class TestUtf16Len:
 
     def test_bmp_cjk(self):
         # CJK ideographs in the BMP are 1 code unit each
-        assert utf16_len("你好") == 2
+        assert utf16_len("Ｏｄ") == 2
 
     def test_emoji_surrogate_pair(self):
         # 😀 (U+1F600) is outside BMP → 2 UTF-16 code units
@@ -1654,7 +1654,7 @@ class TestTruncateMessageUtf16:
 
     def test_all_content_preserved(self):
         """Splitting with utf16_len must not lose content."""
-        words = ["emoji😀", "music🎵", "cjk你好", "plain"] * 100
+        words = ["emoji😀", "music🎵", "cjkＯｄ", "plain"] * 100
         msg = " ".join(words)
         chunks = BasePlatformAdapter.truncate_message(msg, 200, len_fn=utf16_len)
         reassembled = " ".join(chunks)

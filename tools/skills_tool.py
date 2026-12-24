@@ -1448,6 +1448,35 @@ def skill_view(
                     exc_info=True,
                 )
 
+        # Register OAuth connections declared by skills (e.g.
+        # ``required_connections: [google]``). We mount the connection's
+        # credential file into remote backends and flag setup_needed when the
+        # user has not authorized it yet; tokens are never exposed to the model.
+        required_connections_raw = frontmatter.get("required_connections", [])
+        if not isinstance(required_connections_raw, list):
+            required_connections_raw = []
+        if required_connections_raw:
+            try:
+                from agent.oauth_connections import ConnectionStore
+                from tools.credential_files import register_credential_file
+
+                for conn in required_connections_raw:
+                    conn = str(conn).strip()
+                    if not conn:
+                        continue
+                    store = ConnectionStore(conn)
+                    register_credential_file(
+                        str(store.path.relative_to(get_alice_home()))
+                    )
+                    if not store.status()["authorized"]:
+                        setup_needed = True
+            except Exception:
+                logger.debug(
+                    "Could not register required_connections for skill %s",
+                    skill_name,
+                    exc_info=True,
+                )
+
         rendered_content = content
         if preprocess:
             try:

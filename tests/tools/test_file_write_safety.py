@@ -257,7 +257,7 @@ class TestAtomicWrite:
 
     def test_special_chars_roundtrip(self, ops, tmp_path: Path):
         target = tmp_path / "special.txt"
-        tricky = "q 'single' \"double\" $VAR `cmd` \\back\nünïcödé 日本語\n"
+        tricky = "q 'single' \"double\" $VAR `cmd` \\back\nünïcödé ｈＷＷ\n"
         res = ops.write_file(str(target), tricky)
         assert res.error is None, res.error
         assert target.read_text(encoding="utf-8") == tricky

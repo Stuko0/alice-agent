@@ -19,7 +19,6 @@ from typing import Any, Dict, Mapping
 # so future external secret providers fail closed at the disk boundary.
 _PERSISTABLE_PROVIDER_SOURCES = frozenset({
     ("anthropic", "alice_pkce"),
-    ("minimax-oauth", "oauth"),
     ("openai-codex", "device_code"),
     ("xai-oauth", "loopback_pkce"),
 })

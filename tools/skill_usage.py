@@ -546,6 +546,11 @@ def _empty_record() -> Dict[str, Any]:
         "last_outcome": None,
         "last_outcome_at": None,
         "last_outcome_note": None,
+        # Version history (A1.1): one entry per content-changing write, with
+        # the parent hash and the outcomes observed while that version was
+        # current. The latest entry is the live artifact.
+        "versions": [],
+        "current_version": None,
         "created_at": _now_iso(),
         "state": STATE_ACTIVE,
         "pinned": False,
@@ -740,8 +745,86 @@ def record_outcome(skill_name: str, outcome: str, note: Optional[str] = None) ->
         rec["last_outcome_at"] = _now_iso()
         if note:
             rec["last_outcome_note"] = str(note).strip()[:_OUTCOME_NOTE_MAX]
+        # Attribute the observation to the version that was current when the
+        # skill was used, so a bad version can be told apart from a good one.
+        versions = rec.get("versions")
+        if isinstance(versions, list) and versions and isinstance(versions[-1], dict):
+            counter = {"helped": "helped", "hurt": "hurt"}.get(value, "neutral")
+            versions[-1][counter] = int(versions[-1].get(counter) or 0) + 1
 
     return _mutate(skill_name, _apply, require_curation_eligible=True)
+
+
+# Keep the version history bounded; older entries are dropped from the head.
+MAX_SKILL_VERSIONS = 50
+
+
+def record_skill_version(
+    skill_name: str,
+    version_hash: str,
+    *,
+    action: str = "patch",
+    parent: Optional[str] = None,
+) -> bool:
+    """Append a version to the skill's history (A1.1).
+
+    Called after every content-changing write. The parent is the previous
+    version's hash unless given explicitly; re-writing identical content is a
+    no-op (no duplicate version). Outcome counters start at zero and are
+    incremented by :func:`record_outcome` while this version is current.
+    """
+    if not skill_name or not version_hash:
+        return False
+
+    def _apply(rec: Dict[str, Any]) -> None:
+        versions = rec.get("versions")
+        if not isinstance(versions, list):
+            versions = []
+        latest = versions[-1] if versions and isinstance(versions[-1], dict) else None
+        if latest and latest.get("hash") == version_hash:
+            return
+        versions.append(
+            {
+                "hash": version_hash,
+                "parent": parent if parent is not None else (latest.get("hash") if latest else None),
+                "at": _now_iso(),
+                "action": str(action or "patch"),
+                "helped": 0,
+                "hurt": 0,
+                "neutral": 0,
+            }
+        )
+        rec["versions"] = versions[-MAX_SKILL_VERSIONS:]
+        rec["current_version"] = version_hash
+
+    return _mutate(skill_name, _apply)
+
+
+def version_summary(record: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Comparable per-version view: hash, parent, outcome counts and rate."""
+    versions = record.get("versions")
+    if not isinstance(versions, list):
+        return []
+    out: List[Dict[str, Any]] = []
+    for entry in versions:
+        if not isinstance(entry, dict):
+            continue
+        helped = int(entry.get("helped") or 0)
+        hurt = int(entry.get("hurt") or 0)
+        evaluated = helped + hurt
+        out.append(
+            {
+                "hash": entry.get("hash"),
+                "parent": entry.get("parent"),
+                "action": entry.get("action"),
+                "at": entry.get("at"),
+                "helped": helped,
+                "hurt": hurt,
+                "neutral": int(entry.get("neutral") or 0),
+                "rate": (helped / evaluated) if evaluated else None,
+            }
+        )
+    return out
 
 
 def mark_agent_created(skill_name: str) -> None:

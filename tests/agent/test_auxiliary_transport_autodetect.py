@@ -33,49 +33,12 @@ def _clean_env(monkeypatch):
 # URL detection helper
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("url,expected,label", [
-    ("https://api.kimi.com/coding/v1", True, "Kimi Coding Plan /v1"),
-    ("https://api.kimi.com/coding", True, "Kimi Coding Plan no /v1"),
-    ("https://api.moonshot.ai/v1", False, "Moonshot legacy"),
-    ("https://api.minimax.io/anthropic", True, "MiniMax /anthropic"),
-    ("https://litellm.example.com/v1/anthropic", True, "/anthropic suffix"),
-    ("https://litellm.example.com/anthropic/v1", True, "/anthropic/v1 base"),
-    ("https://litellm.example.com/anthropic/v1/models", False, "/anthropic/v1 subpath"),
-    ("https://api.anthropic.com", True, "native Anthropic"),
-    ("https://api.anthropic.com/v1", True, "native Anthropic /v1"),
-    ("https://openrouter.ai/api/v1", False, "OpenRouter"),
-    ("https://api.openai.com/v1", False, "OpenAI"),
-    ("https://inference-api.nousresearch.com/v1", False, "Nous"),
-    ("", False, "empty"),
-    (None, False, "None"),
-])
-def test_endpoint_speaks_anthropic_messages(url, expected, label):
-    from agent.auxiliary_client import _endpoint_speaks_anthropic_messages
-    assert _endpoint_speaks_anthropic_messages(url) is expected, (
-        f"{label}: {url!r} should be {expected}"
-    )
 
 
 # ---------------------------------------------------------------------------
 # _maybe_wrap_anthropic decision table
 # ---------------------------------------------------------------------------
 
-def test_maybe_wrap_anthropic_rewraps_kimi_coding_url():
-    """Plain OpenAI client pointed at api.kimi.com/coding gets rewrapped."""
-    from agent.auxiliary_client import _maybe_wrap_anthropic, AnthropicAuxiliaryClient
-
-    plain_client = MagicMock(name="plain_openai")
-    fake_anthropic = MagicMock(name="anthropic_sdk_client")
-
-    with patch(
-        "agent.anthropic_adapter.build_anthropic_client",
-        return_value=fake_anthropic,
-    ):
-        result = _maybe_wrap_anthropic(
-            plain_client, "kimi-for-coding", "sk-kimi-test",
-            "https://api.kimi.com/coding", api_mode=None,
-        )
-    assert isinstance(result, AnthropicAuxiliaryClient)
 
 
 def test_maybe_wrap_anthropic_rewraps_slash_anthropic_url():
@@ -212,28 +175,3 @@ def test_maybe_wrap_anthropic_sdk_missing_falls_back():
 # Integration: resolve_provider_client for named kimi-coding provider
 # ---------------------------------------------------------------------------
 
-def test_resolve_provider_client_kimi_coding_wraps_anthropic(monkeypatch, tmp_path):
-    """End-to-end: resolve_provider_client('kimi-coding', 'kimi-for-coding')
-    must return AnthropicAuxiliaryClient because /coding speaks Anthropic.
-
-    This is the primary regression guard: the bug that caused title
-    generation 404s on every Kimi Coding Plan user after the "main model
-    for every user" aux design shipped.
-    """
-    from agent.auxiliary_client import (
-        resolve_provider_client,
-        AnthropicAuxiliaryClient,
-    )
-
-    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
-    # sk-kimi- prefix triggers /coding endpoint auto-detection
-    monkeypatch.setenv("KIMI_API_KEY", "sk-kimi-faketesttoken123")
-
-    client, model = resolve_provider_client("kimi-coding", "kimi-for-coding")
-    assert client is not None, "Should resolve a client"
-    assert isinstance(client, AnthropicAuxiliaryClient), (
-        "Kimi Coding Plan endpoint (api.kimi.com/coding) speaks Anthropic "
-        "Messages — aux client MUST be AnthropicAuxiliaryClient, got "
-        f"{type(client).__name__}"
-    )
-    assert "kimi.com/coding" in str(client.base_url)

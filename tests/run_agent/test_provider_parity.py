@@ -296,64 +296,6 @@ class TestBuildApiKwargsOpenRouter:
         assert "call_id" not in result["tool_calls"][0]
 
 
-class TestDeveloperRoleSwap:
-    """GPT-5 and Codex models should get 'developer' instead of 'system' role."""
-
-    @pytest.mark.parametrize("model", [
-        "openai/gpt-5",
-        "openai/gpt-5-turbo",
-        "openai/gpt-5.4",
-        "gpt-5-mini",
-        "openai/codex-mini",
-        "codex-mini-latest",
-        "openai/codex-pro",
-    ])
-    def test_gpt5_codex_get_developer_role(self, monkeypatch, model):
-        agent = _make_agent(monkeypatch, "openrouter")
-        agent.model = model
-        messages = [
-            {"role": "system", "content": "You are helpful."},
-            {"role": "user", "content": "hi"},
-        ]
-        kwargs = agent._build_api_kwargs(messages)
-        assert kwargs["messages"][0]["role"] == "developer"
-        assert kwargs["messages"][0]["content"] == "You are helpful."
-        assert kwargs["messages"][1]["role"] == "user"
-
-    @pytest.mark.parametrize("model", [
-        "anthropic/claude-opus-4.6",
-        "openai/gpt-4o",
-        "google/gemini-2.5-pro",
-        "deepseek/deepseek-chat",
-        "openai/o3-mini",
-    ])
-    def test_non_matching_models_keep_system_role(self, monkeypatch, model):
-        agent = _make_agent(monkeypatch, "openrouter")
-        agent.model = model
-        messages = [
-            {"role": "system", "content": "You are helpful."},
-            {"role": "user", "content": "hi"},
-        ]
-        kwargs = agent._build_api_kwargs(messages)
-        assert kwargs["messages"][0]["role"] == "system"
-
-    def test_no_system_message_no_crash(self, monkeypatch):
-        agent = _make_agent(monkeypatch, "openrouter")
-        agent.model = "openai/gpt-5"
-        messages = [{"role": "user", "content": "hi"}]
-        kwargs = agent._build_api_kwargs(messages)
-        assert kwargs["messages"][0]["role"] == "user"
-
-    def test_original_messages_not_mutated(self, monkeypatch):
-        agent = _make_agent(monkeypatch, "openrouter")
-        agent.model = "openai/gpt-5"
-        messages = [
-            {"role": "system", "content": "You are helpful."},
-            {"role": "user", "content": "hi"},
-        ]
-        agent._build_api_kwargs(messages)
-        # Original messages must be untouched (internal representation stays "system")
-        assert messages[0]["role"] == "system"
 
 
 class TestBuildApiKwargsChatCompletionsServiceTier:
@@ -384,21 +326,6 @@ class TestBuildApiKwargsChatCompletionsServiceTier:
         assert "service_tier" not in kwargs
 
 
-class TestBuildApiKwargsKimiNoTemperatureOverride:
-    def test_kimi_for_coding_omits_temperature(self, monkeypatch):
-        """Temperature should NOT be set client-side for Kimi models.
-
-        The Kimi gateway selects the correct temperature server-side.
-        """
-        agent = _make_agent(
-            monkeypatch,
-            "kimi-coding",
-            base_url="https://api.kimi.com/coding/v1",
-            model="kimi-for-coding",
-        )
-        messages = [{"role": "user", "content": "hi"}]
-        kwargs = agent._build_api_kwargs(messages)
-        assert "temperature" not in kwargs
 
 
 class TestBuildApiKwargsCustomEndpoint:

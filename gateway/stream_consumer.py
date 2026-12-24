@@ -371,7 +371,6 @@ class GatewayStreamConsumer:
         self._queue.put(_DONE)
 
     # ── Think-block filtering ────────────────────────────────────────
-    # Models like MiniMax emit inline <think>...</think> blocks in their
     # content.  The CLI's _stream_delta suppresses these via a state
     # machine; we do the same here so gateway users never see raw
     # reasoning tags.  The agent also strips them from the final

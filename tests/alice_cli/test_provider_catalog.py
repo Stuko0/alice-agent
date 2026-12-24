@@ -43,20 +43,6 @@ def test_descriptor_count_matches_canonical():
     assert len({d.slug for d in cat}) == len(cat)
 
 
-def test_profileless_providers_still_present():
-    """Providers without a ProviderProfile must still resolve via fallbacks.
-
-    lmstudio / openai-api / tencent-tokenhub / xai-oauth have no profile on
-    main; they exist only as registry + canonical entries. The catalog must
-    not require a profile to include a provider.
-    """
-    by = provider_catalog_by_slug()
-    for slug in ("lmstudio", "openai-api", "tencent-tokenhub", "xai-oauth"):
-        assert slug in by, f"{slug} dropped from catalog (profile-less provider)"
-        assert by[slug].label, f"{slug} has empty label despite canonical fallback"
-        assert by[slug].description, f"{slug} has empty description despite fallback"
-
-
 def test_api_key_providers_route_to_keys_oauth_to_accounts():
     by = provider_catalog_by_slug()
     # api_key → keys

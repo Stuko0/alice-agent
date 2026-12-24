@@ -1826,6 +1826,8 @@ class SlashCommandCompleter(Completer):
                 display_meta=meta,
             )
 
+    _personalities_cache: tuple = (0.0, {})
+
     @staticmethod
     def _personality_completions(sub_text: str, sub_lower: str):
         """Yield completions for /personality from configured personalities."""
@@ -1834,9 +1836,16 @@ class SlashCommandCompleter(Completer):
             # agent.personalities via the CLI config (which ships the built-ins).
             # load_config()'s schema has no agent.personalities, so the completer
             # used to come back empty even with personalities available.
-            from cli import load_cli_config
+            # Cache briefly: this runs on every keystroke in the completer
+            # thread and load_cli_config() re-reads/merges the whole YAML.
+            cached_at, personalities = SlashCommandCompleter._personalities_cache
+            if time.monotonic() - cached_at > 5.0:
+                from cli import load_cli_config
 
-            personalities = (load_cli_config().get("agent") or {}).get("personalities", {}) or {}
+                personalities = (load_cli_config().get("agent") or {}).get("personalities", {}) or {}
+                SlashCommandCompleter._personalities_cache = (
+                    time.monotonic(), personalities
+                )
             if "none".startswith(sub_lower) and "none" != sub_lower:
                 yield Completion(
                     "none",

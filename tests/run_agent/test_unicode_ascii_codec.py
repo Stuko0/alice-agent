@@ -28,7 +28,7 @@ class TestStripNonAscii:
         assert _strip_non_ascii("test 🤖 done") == "test  done"
 
     def test_chinese_chars(self):
-        assert _strip_non_ascii("你好world") == "world"
+        assert _strip_non_ascii("Ｏｄworld") == "world"
 
     def test_empty_string(self):
         assert _strip_non_ascii("") == ""
@@ -89,7 +89,7 @@ class TestSanitizeMessagesNonAscii:
     def test_multiple_messages(self):
         messages = [
             {"role": "system", "content": "🌹 System prompt"},
-            {"role": "user", "content": "Hello 你好"},
+            {"role": "user", "content": "Hello Ｏｄ"},
             {"role": "assistant", "content": "Hi there!"},
         ]
         assert _sanitize_messages_non_ascii(messages) is True
@@ -131,7 +131,7 @@ class TestSurrogateVsAsciiSanitization:
 
     def test_ascii_codec_strips_all_non_ascii(self):
         """ASCII codec case: all non-ASCII is stripped, not replaced."""
-        messages = [{"role": "user", "content": "test 🌹🤖你好 end"}]
+        messages = [{"role": "user", "content": "test 🌹🤖Ｏｄ end"}]
         assert _sanitize_messages_non_ascii(messages) is True
         # All non-ASCII chars removed; spaces around them collapse
         assert messages[0]["content"] == "test  end"

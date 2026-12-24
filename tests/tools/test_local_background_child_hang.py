@@ -103,9 +103,9 @@ class TestBackgroundChildDoesNotHang:
 
     def test_utf8_output_decoded_correctly(self, local_env):
         """Multibyte UTF-8 chunks must decode cleanly under select-based reads."""
-        result = local_env.execute("echo 日本語 café résumé", timeout=5)
+        result = local_env.execute("echo ｈＷＷ café résumé", timeout=5)
         assert result["returncode"] == 0
-        assert "日本語" in result["output"]
+        assert "ｈＷＷ" in result["output"]
         assert "café" in result["output"]
         assert "résumé" in result["output"]
 
@@ -116,7 +116,7 @@ class TestBackgroundChildDoesNotHang:
         of the fix where a strict ``bytes.decode('utf-8')`` on each raw chunk
         wiped the entire buffer as soon as any chunk split a multi-byte char.
         """
-        # 10000 "日" chars = 30000 bytes — guaranteed to cross multiple 4096
+        # 10000 "ｈ" chars = 30000 bytes — guaranteed to cross multiple 4096
         # read boundaries, and most boundaries will land in the middle of the
         # 3-byte UTF-8 encoding of U+65E5.
         cmd = (
