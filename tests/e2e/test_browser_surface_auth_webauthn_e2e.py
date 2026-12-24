@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
 import threading
 import time
@@ -32,7 +33,15 @@ def _cli_available() -> bool:
         return False
 
 
-pytestmark = pytest.mark.skipif(not _cli_available(), reason="agent-browser CLI not installed")
+pytestmark = [
+    pytest.mark.skipif(not _cli_available(), reason="agent-browser CLI not installed"),
+    pytest.mark.skipif(
+        sys.platform == "linux"
+        and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+        and os.environ.get("ALICE_E2E_BROWSER_SURFACE") != "1",
+        reason="needs a headed Chromium surface; set ALICE_E2E_BROWSER_SURFACE=1 to force on headless",
+    ),
+]
 
 
 AUTH_PAGE = (
