@@ -11,7 +11,7 @@
   "license": "MIT",
   "distribution": {
     "uvx": {
-      "package": "alice-agent[acp]==0.26.5",
+      "package": "alice-agent[acp]==1.0.0",
       "args": [
         "alice-acp"
       ]

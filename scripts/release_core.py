@@ -166,10 +166,14 @@ def update_version_files(root: Path, version: str, *, update_uv_lock: bool = Tru
 
     acp = root / VERSION_FILES[3]
     if acp.exists():
-        data = json.loads(acp.read_text(encoding="utf-8"))
-        if data.get("version") != version:
-            data["version"] = version
-            acp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        text = acp.read_text(encoding="utf-8")
+        data = json.loads(text)
+        data["version"] = version
+        if isinstance(data.get("distribution"), dict) and isinstance(data["distribution"].get("uvx"), dict):
+            data["distribution"]["uvx"]["package"] = f"alice-agent[acp]=={version}"
+        new = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
+        if new != text:
+            acp.write_text(new, encoding="utf-8")
             changed.append(VERSION_FILES[3])
 
     if update_uv_lock and (root / "uv.lock").exists():

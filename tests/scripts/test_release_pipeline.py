@@ -28,7 +28,9 @@ def repo(tmp_path):
     (root / "apps" / "desktop").mkdir(parents=True)
     (root / "apps" / "desktop" / "package.json").write_text('{"name": "desktop", "version": "0.26.5"}\n')
     (root / "acp_registry").mkdir()
-    (root / "acp_registry" / "agent.json").write_text('{"version": "0.26.5"}\n')
+    (root / "acp_registry" / "agent.json").write_text(
+        json.dumps({"version": "0.26.5", "distribution": {"uvx": {"package": "alice-agent[acp]==0.26.5"}}}) + "\n"
+    )
     _git(root, "add", ".")
     _git(root, "commit", "-qm", "chore: initial")
     _git(root, "tag", "-a", "v0.26.5", "-m", "Alice Agent v0.26.5")
@@ -69,6 +71,8 @@ def test_version_lockstep_and_atomic_update(repo):
     assert len(changed) == 4
     ok, sources = release_core.validate_version_lockstep(repo)
     assert ok and all(v == "0.27.0" for v in sources.values())
+    acp = json.loads((repo / "acp_registry" / "agent.json").read_text())
+    assert acp["distribution"]["uvx"]["package"] == "alice-agent[acp]==0.27.0"
 
 
 def test_drift_detected(repo):
