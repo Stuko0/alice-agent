@@ -133,7 +133,7 @@ def test_release_workflow_wiring():
     assert "scripts/release_prepare.py" in content
     assert "gh release create" in content
     assert "./.github/workflows/build-cli-linux.yml" in content
-    assert "./.github/workflows/upload_to_pypi.yml" in content
+    assert "gh workflow run upload_to_pypi.yml" in content
     pypi = (wf / "upload_to_pypi.yml").read_text(encoding="utf-8")
     assert "calver" not in pypi.lower() and "v20*" not in pypi
     assert "workflow_call" in pypi
@@ -213,9 +213,10 @@ def test_no_duplicate_tag_publish_triggers():
     assert {
         "build-cli-linux.yml",
         "build-desktop-windows.yml",
-        "upload_to_pypi.yml",
         "docker.yml",
     } <= called
+    # PyPI is dispatched directly (not workflow_call) for OIDC trusted publishing.
+    assert "gh workflow run upload_to_pypi.yml" in (wf / "release.yml").read_text(encoding="utf-8")
 
 
 def test_called_workflow_permissions_are_granted():

@@ -173,13 +173,38 @@ jobs:
     name: PyPI package
     needs: prepare
     if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
     permissions:
-      contents: write
-      id-token: write
-    uses: ./.github/workflows/upload_to_pypi.yml
-    with:
-      tag: ${{ needs.prepare.outputs.tag }}
-    secrets: inherit
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      # PyPI Trusted Publishing rejects OIDC claims from reusable workflows,
+      # so dispatch upload_to_pypi.yml directly (publisher registered for that
+      # workflow file) and wait for it before checksumming the release assets.
+      - name: Dispatch PyPI publish
+        run: gh workflow run upload_to_pypi.yml -f confirm_tag="$TAG"
+
+      - name: Wait for PyPI publish
+        run: |
+          for i in $(seq 1 60); do
+            run_id=$(gh run list --workflow=upload_to_pypi.yml --event=workflow_dispatch \
+              --json databaseId,displayTitle,status --jq \
+              --arg tag "$TAG" '.[] | select(.displayTitle | contains($tag)) | .databaseId' | head -1)
+            if [ -n "$run_id" ]; then
+              state=$(gh run view "$run_id" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
+              echo "PyPI run $run_id: $state"
+              case "$state" in
+                completed\ success) exit 0 ;;
+                completed\ *) echo "::error::PyPI publish failed: $state"; exit 1 ;;
+              esac
+            fi
+            sleep 10
+          done
+          echo "::error::Timed out waiting for PyPI publish"
+          exit 1
 
   publish-docker:
     name: Docker image

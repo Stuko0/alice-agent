@@ -118,7 +118,7 @@ jobs:
   sign:
     name: Sign and attach to GitHub Release
     # Called by release.yml with an explicit tag (or manual dispatch with confirm_tag).
-    if: inputs.tag != ''
+    if: inputs.tag != '' || inputs.confirm_tag != ''
     needs: publish
     runs-on: ubuntu-latest
     permissions:
