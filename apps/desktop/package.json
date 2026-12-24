@@ -2,7 +2,7 @@
   "name": "alice",
   "productName": "Alice",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Native desktop shell for Alice Agent.",
   "author": "Arquant",
   "type": "module",
