@@ -1003,6 +1003,15 @@ Releases are cut through the **Release (SemVer)** GitHub Actions workflow
 4. Fans out to CLI, Windows desktop, and PyPI artifact builds, then publishes
    `SHA256SUMS`, a CycloneDX `sbom.cdx.json`, and a build-provenance attestation.
 
+PyPI Trusted Publishing is configured on pypi.org for the repository owner
+`Stuko0`, workflow `.github/workflows/upload_to_pypi.yml`, environment `pypi`.
+If the repository was transferred (e.g. from `arquant-admin/NewAlice`), update
+the trusted publisher on PyPI to the new owner, otherwise OIDC exchange fails
+with `invalid-publisher`; after updating it, run
+`gh workflow run upload_to_pypi.yml -f confirm_tag=vX.Y.Z` to publish the
+distfiles. A PyPI failure does not block the GitHub Release assets, checksums
+or SBOM.
+
 Run it from GitHub Actions → **Release (SemVer)** → *Run workflow*, or locally
 preview with `python3 scripts/release_prepare.py --bump auto` /
 `python3 scripts/release.py --bump minor`. Do not push tags manually; the

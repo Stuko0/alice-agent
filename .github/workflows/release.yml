@@ -173,6 +173,10 @@ jobs:
     name: PyPI package
     needs: prepare
     if: ${{ !inputs.dry_run }}
+    # PyPI Trusted Publishing requires a publisher registered for this exact
+    # GitHub owner/repo + workflow + environment (manual PyPI-side setting).
+    # A publisher mismatch must not block GitHub Release assets/SBOM.
+    continue-on-error: true
     runs-on: ubuntu-latest
     permissions:
       contents: read
