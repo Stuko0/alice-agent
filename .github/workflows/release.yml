@@ -181,18 +181,23 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       TAG: ${{ needs.prepare.outputs.tag }}
     steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
       # PyPI Trusted Publishing rejects OIDC claims from reusable workflows,
       # so dispatch upload_to_pypi.yml directly (publisher registered for that
       # workflow file) and wait for it before checksumming the release assets.
       - name: Dispatch PyPI publish
-        run: gh workflow run upload_to_pypi.yml -f confirm_tag="$TAG"
+        run: |
+          date -u +%Y-%m-%dT%H:%M:%SZ > /tmp/pypi_started_at
+          gh workflow run upload_to_pypi.yml -f confirm_tag="$TAG"
 
       - name: Wait for PyPI publish
         run: |
+          start=$(cat /tmp/pypi_started_at)
           for i in $(seq 1 60); do
-            run_id=$(gh run list --workflow=upload_to_pypi.yml --event=workflow_dispatch \
-              --json databaseId,displayTitle,status --jq \
-              --arg tag "$TAG" '.[] | select(.displayTitle | contains($tag)) | .databaseId' | head -1)
+            run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=workflow_dispatch&per_page=20" \
+              --jq --arg s "$start" --arg w "Publish to PyPI" \
+              '.workflow_runs[] | select(.name == $w and .created_at >= $s) | .id' | head -1)
             if [ -n "$run_id" ]; then
               state=$(gh run view "$run_id" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
               echo "PyPI run $run_id: $state"
