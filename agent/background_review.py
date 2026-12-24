@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from agent.thread_scoped_output import thread_scoped_silence
@@ -43,7 +44,72 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 
-def _resolve_review_runtime(agent: Any) -> Dict[str, Any]:
+@dataclass(frozen=True)
+class ReviewDecision:
+    """What (if anything) this turn is worth reviewing (A2.1)."""
+
+    memory: bool
+    reasons: tuple
+    skills: bool
+    # A correction or a failure is where a strong model pays for itself; a
+    # routine interval review runs on the cheap auxiliary model (A9.2).
+    high_stakes: bool = False
+
+
+def decide_background_review(
+    *,
+    failed: bool = False,
+    interrupted: bool = False,
+    loaded_skill_names: tuple = (),
+    memory_interval_due: bool = False,
+    repeated_calls: int = 0,
+    skill_interval_due: bool = False,
+    tool_errors: int = 0,
+    user_correction: bool = False,
+) -> ReviewDecision:
+    """Gate the review fork on turn content, not just on a counter.
+
+    The fork replays the conversation with a model, so a routine turn with
+    nothing new teaches nothing and only costs tokens. Any of these opens the
+    relevant review: the user corrected something, the turn failed or was
+    interrupted, a skill was actually loaded, tools errored, the same call
+    repeated, or a configured interval came due.
+    """
+    reasons: list = []
+    memory = False
+    skills = False
+
+    if user_correction:
+        reasons.append("user_correction")
+        memory = skills = True
+    if failed or interrupted:
+        reasons.append("failed_turn")
+        skills = True
+    if loaded_skill_names:
+        reasons.append("skill_loaded")
+        skills = True
+    if tool_errors:
+        reasons.append("tool_errors")
+        skills = True
+    if repeated_calls:
+        reasons.append("repeated_calls")
+        skills = True
+    if skill_interval_due:
+        reasons.append("skill_interval")
+        skills = True
+    if memory_interval_due:
+        reasons.append("memory_interval")
+        memory = True
+
+    return ReviewDecision(
+        memory=memory,
+        reasons=tuple(reasons),
+        skills=skills,
+        high_stakes=bool(user_correction or failed or interrupted),
+    )
+
+
+def _resolve_review_runtime(agent: Any, *, high_stakes: bool = False) -> Dict[str, Any]:
     """Resolve provider/model/credentials for the review fork.
 
     Default (auto / unset / same as parent): inherit the parent's live runtime
@@ -76,7 +142,23 @@ def _resolve_review_runtime(agent: Any) -> Dict[str, Any]:
     task_base_url = (str(task.get("base_url", "")).strip() or None)
     task_api_key = (str(task.get("api_key", "")).strip() or None)
     if not (task_provider and task_provider != "auto" and task_model):
-        return parent
+        if high_stakes:
+            # A correction/failure is the one place quality beats price: use
+            # the main model (warm cache) instead of the cheap auxiliary one.
+            return parent
+        # A2.1: with nothing pinned, prefer the provider's cheap auxiliary
+        # model. The fork is cold on a different model either way, so it
+        # replays a digest (see _digest_history) instead of the full
+        # transcript: cheaper per review than a full replay on the main model.
+        try:
+            from agent.auxiliary_client import _get_aux_model_for_provider
+
+            aux_model = _get_aux_model_for_provider(agent.provider or "")
+        except Exception:  # noqa: BLE001 - fall back to the main model
+            aux_model = ""
+        if not aux_model or aux_model == (agent.model or ""):
+            return parent
+        task_provider, task_model = agent.provider or "", aux_model
     if task_provider == (agent.provider or "") and task_model == (agent.model or ""):
         return parent  # same model/provider as parent -> not routed
     try:
@@ -257,7 +339,7 @@ _SKILL_REVIEW_PROMPT = (
     "DELTA over rewrite — this is HOW to capture a lesson. For an "
     "agent-created skill the default capture is "
     "skill_manage(action=\"add_lesson\", name=\"<skill>\", content=\"<one "
-    "line: what this session taught about doing this class of task>\"). It "
+    "line: what this session taught about doing this class of task>\", evidence=\"<what proved it: test output, tool result, file:line>\"). Evidence is REQUIRED; unproven lessons are pruned later. It "
     "appends a dated bullet under the skill's `## Lessons` section and "
     "leaves the rest of the file untouched. Use patch for a targeted fix to "
     "the Procedure, triggers, or frontmatter, and edit only for a genuine "
@@ -370,7 +452,9 @@ _COMBINED_REVIEW_PROMPT = (
     "(2), or (3).\n\n"
     "Delta over rewrite: capture a lesson with "
     "skill_manage(action=\"add_lesson\", name=\"<skill>\", content=\"<one "
-    "line of what this session taught>\") — it appends a dated bullet under "
+    "line of what this session taught>\", evidence=\"<what proved it>\") — "
+    "evidence is required; a lesson seen twice becomes [verified] and "
+    "unverified ones are pruned after N sessions. It appends a dated bullet under "
     "`## Lessons` and leaves the rest of the file intact. Rewriting the body "
     "to add a lesson silently drops earlier lessons; use patch for a "
     "targeted fix and edit only for a real restructuring. Load the skill "
@@ -639,6 +723,7 @@ def _run_review_in_thread(
     agent: Any,
     messages_snapshot: List[Dict],
     prompt: str,
+    high_stakes: bool = False,
 ) -> None:
     """Worker function executed in the background-review daemon thread.
 
@@ -691,7 +776,7 @@ def _run_review_in_thread(
             # set auxiliary.background_review.{provider,model} to a different
             # model — that model's runtime (routed=True). The codex_app_server
             # -> codex_responses downgrade is applied inside the resolver.
-            _rt = _resolve_review_runtime(agent)
+            _rt = _resolve_review_runtime(agent, high_stakes=high_stakes)
             _routed = bool(_rt.get("routed"))
             # skip_memory=True keeps the review fork from
             # touching external memory plugins (honcho, mem0,
@@ -926,6 +1011,7 @@ def spawn_background_review_thread(
     messages_snapshot: List[Dict],
     review_memory: bool = False,
     review_skills: bool = False,
+    high_stakes: bool = False,
 ):
     """Build the review thread target and prompt for a background review.
 
@@ -944,7 +1030,7 @@ def spawn_background_review_thread(
         prompt = getattr(agent, "_SKILL_REVIEW_PROMPT", _SKILL_REVIEW_PROMPT)
 
     def _target() -> None:
-        _run_review_in_thread(agent, messages_snapshot, prompt)
+        _run_review_in_thread(agent, messages_snapshot, prompt, high_stakes=high_stakes)
 
     return _target, prompt
 
