@@ -42,6 +42,21 @@ export default defineConfig({
     postcss: { plugins: [] }
   },
   build: {
+    // The generated index.html preloaded ~2.1 MB across 63 chunks, most of
+    // them large Shiki grammars / diagram code that is only needed after a
+    // code block is actually rendered. Keep small critical chunks preloaded
+    // and let the browser discover big ones on demand. Requires a rebuild of
+    // apps/desktop/dist (and desktop-wails' embedded copy) to take effect.
+    modulePreload: {
+      resolveDependencies: (filename, deps) =>
+        deps.filter(dep => {
+          try {
+            return fs.statSync(path.resolve(path.dirname(filename), dep)).size <= 120_000
+          } catch {
+            return true
+          }
+        })
+    },
     // Keep desktop packaging stable: Shiki ships many dynamic chunks by
     // default, and electron-builder can OOM scanning thousands of files.
     // Collapsing to a single chunk is intentional, so the renderer bundle is

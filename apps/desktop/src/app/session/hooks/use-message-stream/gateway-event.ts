@@ -1,7 +1,12 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { type MutableRefObject, useCallback } from 'react'
+import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 
 import { writeAgentTerminalChunk } from '@/app/right-sidebar/terminal/agent-terminal-stream'
+import {
+  $workbenchStateRequest,
+  agentWorkbenchClose,
+  agentWorkbenchShow
+} from '@/app/workbench/workbench-governor'
 import { readActiveTerminal } from '@/app/right-sidebar/terminal/buffer'
 import { closeAgentTerminalByProc } from '@/app/right-sidebar/terminal/terminals'
 import { translateNow } from '@/i18n'
@@ -20,7 +25,7 @@ import { dispatchNativeNotification } from '@/store/native-notifications'
 import { notify } from '@/store/notifications'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { followActiveSessionCwd } from '@/store/projects'
-import { clearAllPrompts, setApprovalRequest, setAskpassRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
+import { clearAllPrompts, clearSecretRequest, clearSudoRequest, setApprovalRequest, setAskpassRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
 import {
   $currentCwd,
   setCurrentBranch,
@@ -72,6 +77,21 @@ interface GatewayEventDeps {
   ) => void
 }
 
+// Tool progress is cosmetic and can arrive in bursts (every partial output
+// chunk of a long-running tool). Coalesce it instead of running a full
+// transcript mutation per event; start/complete stay immediate.
+const TOOL_PROGRESS_COALESCE_MS = 100
+
+function toolEventKey(payload: GatewayEventPayload | undefined): string {
+  return (
+    payload?.tool_call_id ||
+    payload?.tool_id ||
+    payload?.id ||
+    payload?.name ||
+    ''
+  )
+}
+
 /** The gateway-event dispatcher, extracted from useMessageStream. */
 export function useGatewayEventHandler(deps: GatewayEventDeps) {
   const {
@@ -90,6 +110,47 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
     updateSessionState,
     upsertToolCall
   } = deps
+
+  const pendingToolEventsRef = useRef(
+    new Map<string, { payload: GatewayEventPayload; sessionId: string; type: string }>()
+  )
+  const toolEventTimerRef = useRef<number | null>(null)
+  const upsertToolCallRef = useRef(upsertToolCall)
+
+  useEffect(() => {
+    upsertToolCallRef.current = upsertToolCall
+  }, [upsertToolCall])
+
+  const flushPendingToolEvents = useCallback(() => {
+    toolEventTimerRef.current = null
+    const pending = pendingToolEventsRef.current
+
+    pendingToolEventsRef.current = new Map()
+
+    for (const item of pending.values()) {
+      upsertToolCallRef.current(item.sessionId, item.payload, 'running', item.type)
+    }
+  }, [])
+
+  const queueToolEvent = useCallback(
+    (key: string, item: { payload: GatewayEventPayload; sessionId: string; type: string }) => {
+      pendingToolEventsRef.current.set(key, item)
+
+      if (toolEventTimerRef.current === null) {
+        toolEventTimerRef.current = window.setTimeout(flushPendingToolEvents, TOOL_PROGRESS_COALESCE_MS)
+      }
+    },
+    [flushPendingToolEvents]
+  )
+
+  useEffect(
+    () => () => {
+      if (toolEventTimerRef.current !== null) {
+        window.clearTimeout(toolEventTimerRef.current)
+      }
+    },
+    []
+  )
 
   return useCallback(
     (event: RpcEvent) => {
@@ -344,6 +405,18 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           return
         }
 
+        const key = toolEventKey(payload)
+
+        if (event.type !== 'tool.start') {
+          // Progress/generating: fold into the next 100ms batch. The last
+          // payload per tool wins.
+          queueToolEvent(key, { payload: payload as GatewayEventPayload, sessionId, type: event.type })
+
+          return
+        }
+
+        // A start supersedes any queued progress for the same tool.
+        pendingToolEventsRef.current.delete(key)
         flushQueuedDeltas(sessionId)
         upsertToolCall(sessionId, toTodoPayload(payload) ?? payload, 'running', event.type)
 
@@ -356,6 +429,8 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
 
       } else if (event.type === 'tool.complete') {
         if (sessionId) {
+          // The final payload supersedes any queued progress for this tool.
+          pendingToolEventsRef.current.delete(toolEventKey(payload))
           flushQueuedDeltas(sessionId)
           upsertToolCall(sessionId, toTodoPayload(payload) ?? payload, 'complete', event.type)
 
@@ -424,6 +499,27 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
             event.type === 'subagent.spawn_requested' || event.type === 'subagent.start',
             event.type
           )
+        }
+      } else if (event.type === 'workbench.show' || event.type === 'workbench.close') {
+        // Presentation requests from the agent. The governor decides whether
+        // focus actually moves; it never touches the layout directly.
+        const target = typeof payload?.target === 'string' ? payload.target : ''
+
+        if (event.type === 'workbench.show') {
+          agentWorkbenchShow({
+            activate: payload?.activate !== false,
+            mode: payload?.mode === 'preview' ? 'preview' : 'keep',
+            target
+          })
+        } else {
+          agentWorkbenchClose(target)
+        }
+      } else if (event.type === 'workbench.state.request') {
+        // The shell answers with `workbench.state.respond` (it owns the store).
+        const requestId = typeof payload?.request_id === 'string' ? payload.request_id : ''
+
+        if (requestId) {
+          $workbenchStateRequest.set(requestId)
         }
       } else if (event.type === 'clarify.request') {
         // Surface the clarify tool's overlay. The Python side is blocked on
@@ -540,6 +636,18 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
             sessionId,
             title: translateNow('notifications.native.inputTitle')
           })
+        }
+      } else if (event.type === 'prompt.cancelled') {
+        // The backend stopped waiting for a blocking prompt (timeout or
+        // interrupt), so any later answer would fail with "no pending …
+        // request". Dismiss the matching dialog by request id; the keyed
+        // stores no-op when a newer request already replaced it.
+        const requestId = typeof payload?.request_id === 'string' ? payload.request_id : ''
+
+        if (requestId) {
+          clearSudoRequest(undefined, requestId)
+          clearSecretRequest(undefined, requestId)
+          clearClarifyRequest(requestId)
         }
       } else if (event.type === 'git.askpass.request') {
         // Git credential prompt (HTTPS password, SSH passphrase, username).

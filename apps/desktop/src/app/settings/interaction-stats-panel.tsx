@@ -4,10 +4,12 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import {
   clearInteractionSamples,
+  enableInteractionTelemetryCapture,
   exportInteractionSamplesJson,
   interactionSamples,
   isInteractionTelemetryEnabled,
-  summarizeInteractionSamples
+  summarizeInteractionSamples,
+  surfaceFrameStats
 } from '@/lib/interaction-telemetry'
 
 /**
@@ -20,15 +22,17 @@ export function InteractionStatsPanel() {
   const copy = t.settings.interactionStats
   const [version, setVersion] = useState(0)
 
+  const active = isInteractionTelemetryEnabled()
+
   useEffect(() => {
-    if (!isInteractionTelemetryEnabled()) {
+    if (!active) {
       return
     }
 
     const id = window.setInterval(() => setVersion(value => value + 1), 1500)
 
     return () => window.clearInterval(id)
-  }, [])
+  }, [active])
 
   const rows = useMemo(
     () => summarizeInteractionSamples(interactionSamples()),
@@ -37,8 +41,34 @@ export function InteractionStatsPanel() {
     [version]
   )
 
-  if (!isInteractionTelemetryEnabled()) {
-    return null
+  const surface = useMemo(
+    () => surfaceFrameStats(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [version]
+  )
+
+  if (!active) {
+    // Packaged builds start with capture off (zero overhead). The opt-in keeps
+    // the baseline capturable from the real Wails shell without `wails dev`.
+    return (
+      <div className="grid gap-2 rounded-lg border border-(--ui-stroke-tertiary) p-3" data-slot="interaction-stats">
+        <div className="text-xs font-medium">{copy.title}</div>
+        <p className="text-[0.7rem] text-muted-foreground">{copy.description}</p>
+        <div>
+          <Button
+            onClick={() => {
+              enableInteractionTelemetryCapture()
+              setVersion(value => value + 1)
+            }}
+            size="xs"
+            type="button"
+            variant="text"
+          >
+            {copy.enable}
+          </Button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -97,6 +127,19 @@ export function InteractionStatsPanel() {
           </tbody>
         </table>
       )}
+
+      <div className="flex flex-wrap gap-x-3 font-mono text-[0.7rem] text-muted-foreground" data-slot="surface-frame-stats">
+        <span className="text-xs font-medium text-foreground">{copy.surfaceTitle}</span>
+        <span>
+          {copy.surfaceReceived} {surface.received}
+        </span>
+        <span>
+          {copy.surfacePainted} {surface.painted}
+        </span>
+        <span>
+          {copy.surfaceDropped} {surface.dropped}
+        </span>
+      </div>
     </div>
   )
 }

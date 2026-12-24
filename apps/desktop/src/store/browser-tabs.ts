@@ -1,5 +1,6 @@
 import { atom } from 'nanostores'
 
+import { startInteraction } from '@/lib/interaction-telemetry'
 import { persistentAtom } from '@/lib/persisted'
 import { persistedKey } from '@/lib/persisted-keys'
 
@@ -271,8 +272,12 @@ export function upsertBrowserTab(
 
 export function activateBrowserTab(id: string): void {
   if ($browserTabs.get().some(tab => tab.id === id)) {
+    // Dev-only latency sample for the interaction harness.
+    const stopTiming = startInteraction('browser-tab-switch')
+
     $activeBrowserTabId.set(id)
     openBrowserTabInWorkbench(id, true)
+    stopTiming({ paint: true })
   }
 }
 

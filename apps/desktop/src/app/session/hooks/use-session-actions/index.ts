@@ -63,6 +63,7 @@ import {
   applyRuntimeInfo,
   applyStoredSessionPreviewRuntimeInfo,
   type BranchMessage,
+  canPrefetchBeforeProfileSwap,
   chatMessageArraysEquivalent,
   isSessionGoneError,
   patchSessionWorkspace,
@@ -388,6 +389,22 @@ export function useSessionActions({
         return
       }
 
+      const watchWindow = isWatchWindow()
+
+      // Safe overlap: when the gateway already serves this session's profile,
+      // the swap below is a no-op, so the (dominant) transcript prefetch does
+      // not need to wait for it. A different profile must wait for the swap, or
+      // it would read the wrong home.
+      const earlyPrefetch = canPrefetchBeforeProfileSwap(
+        $activeGatewayProfile.get(),
+        sessionProfile,
+        watchWindow
+      )
+        ? getSessionMessages(storedSessionId, sessionProfile, TRANSCRIPT_PREFETCH_LIMIT, abortController.signal)
+        : null
+
+      earlyPrefetch?.catch(() => undefined)
+
       await ensureGatewayProfile(sessionProfile)
 
       // Re-check after the profile-resolve / gateway-swap awaits above: the
@@ -507,9 +524,11 @@ export function useSessionActions({
         // the resume conversion below is skipped entirely), so an uncapped
         // 2MB+ history dominated switch latency. Older scroll-back still loads
         // via the resume RPC fallback when the prefetch comes back empty.
-        const prefetchPromise = watchWindow
-          ? null
-          : getSessionMessages(storedSessionId, sessionProfile, TRANSCRIPT_PREFETCH_LIMIT, abortController.signal)
+        const prefetchPromise =
+          earlyPrefetch ??
+          (watchWindow
+            ? null
+            : getSessionMessages(storedSessionId, sessionProfile, TRANSCRIPT_PREFETCH_LIMIT, abortController.signal))
 
         const resumePromise = requestGateway<SessionResumeResponse>('session.resume', {
           session_id: storedSessionId,

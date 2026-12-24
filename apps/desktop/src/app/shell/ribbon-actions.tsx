@@ -18,7 +18,7 @@ const ACTION_BUTTON =
 
 /**
  * The handful of controls worth keeping in the reading view, styled to
- * disappear into the ribbon: Hysteria, agents and cron.
+ * disappear into the ribbon: Auto-approve, agents and cron.
  *
  * The old IDE-style statusbar carried far more (git review, terminal, browser
  * tabs, command center, version badges) — those now live in the titlebar / rail
@@ -70,7 +70,7 @@ export function RibbonActions() {
     <div className="flex items-center gap-0.5">
       <Tip label={yoloActive ? copy.yoloOn : copy.yoloOff}>
         <button
-          aria-label="Hysteria"
+          aria-label="Auto-approve"
           aria-pressed={yoloActive}
           className={cn(ACTION_BUTTON, yoloActive && 'text-(--theme-midground)')}
           data-ribbon-action="hysteria"

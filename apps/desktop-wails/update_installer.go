@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -127,18 +128,69 @@ func installerAsset(release githubRelease) (installerURL, checksumURL string, ok
 	return installerURL, checksumURL, installerURL != ""
 }
 
+var errReleaseNotModified = errors.New("release metadata unchanged")
+
+var (
+	releaseETagMu    sync.Mutex
+	releaseETagCache = map[string]string{}
+	releaseCache     = map[string]githubRelease{}
+)
+
+// rateLimitSleep is a var so tests can exercise the 403 backoff without
+// actually waiting. GitHub publishes Retry-After (seconds) or an epoch in
+// X-RateLimit-Reset; we cap the wait so a background check never hangs.
+var rateLimitSleep = time.Sleep
+
+const maxRateLimitWait = 30 * time.Second
+
+func releaseRetryDelay(resp *http.Response) time.Duration {
+	if raw := strings.TrimSpace(resp.Header.Get("Retry-After")); raw != "" {
+		if seconds, err := strconv.Atoi(raw); err == nil && seconds > 0 {
+			d := time.Duration(seconds) * time.Second
+			if d > maxRateLimitWait {
+				return maxRateLimitWait
+			}
+			return d
+		}
+	}
+	if raw := strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")); raw != "" {
+		if epoch, err := strconv.ParseInt(raw, 10, 64); err == nil {
+			seconds := epoch - time.Now().Unix()
+			if seconds > 0 {
+				d := time.Duration(seconds) * time.Second
+				if d > maxRateLimitWait {
+					return maxRateLimitWait
+				}
+				return d
+			}
+		}
+	}
+	return 2 * time.Second
+}
+
 // fetchLatestRelease queries the GitHub API. Unauthenticated (public repo);
-// rate limits surface as a clear error the UI shows.
+// conditional requests keep the background poller well inside the 60 req/h
+// anonymous rate limit. A 403 retries once after the published delay.
 func fetchLatestRelease(client *http.Client) (githubRelease, error) {
+	return fetchLatestReleaseAttempt(client, 0)
+}
+
+func fetchLatestReleaseAttempt(client *http.Client, attempt int) (githubRelease, error) {
 	var release githubRelease
 
-	req, err := http.NewRequest(http.MethodGet, desktopReleaseAPI+"/repos/"+desktopReleaseRepo+"/releases/latest", nil)
+	url := desktopReleaseAPI + "/repos/" + desktopReleaseRepo + "/releases/latest"
+	req, err := http.NewRequest(http.MethodGet, url, nil)
 	if err != nil {
 		return release, err
 	}
 
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "alice-desktop-updater")
+	releaseETagMu.Lock()
+	if etag := releaseETagCache[url]; etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	releaseETagMu.Unlock()
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -146,16 +198,44 @@ func fetchLatestRelease(client *http.Client) (githubRelease, error) {
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusNotModified {
+		releaseETagMu.Lock()
+		cached, ok := releaseCache[url]
+		releaseETagMu.Unlock()
+		if ok {
+			return cached, nil
+		}
+		return release, errReleaseNotModified
+	}
+
+	if resp.StatusCode == http.StatusForbidden {
+		if attempt == 0 {
+			delay := releaseRetryDelay(resp)
+			resp.Body.Close()
+			rateLimitSleep(delay)
+			return fetchLatestReleaseAttempt(client, 1)
+		}
+		return release, fmt.Errorf("release check rate-limited by GitHub — try again later")
+	}
+
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 
 		return release, fmt.Errorf("release check failed: HTTP %d %s", resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+	if etag := resp.Header.Get("ETag"); etag != "" {
+		releaseETagMu.Lock()
+		releaseETagCache[url] = etag
+		releaseETagMu.Unlock()
 	}
 
 	decoded, err := decodeRelease(io.LimitReader(resp.Body, 4<<20))
 	if err != nil {
 		return release, fmt.Errorf("release check failed: %w", err)
 	}
+	releaseETagMu.Lock()
+	releaseCache[url] = decoded
+	releaseETagMu.Unlock()
 
 	return decoded, nil
 }
@@ -579,21 +659,38 @@ func updateErrorCode(err error) string {
 // Extracted from applyInstallerUpdate so the whole download/verify stage can be
 // exercised against a real HTTP server.
 func downloadVerifiedInstaller(client *http.Client, installerURL, checksumURL, dest string, onProgress func(done, total int64)) error {
+	return ensureVerifiedInstaller(client, installerURL, checksumURL, dest, onProgress, "")
+}
+
+// ensureVerifiedInstaller reuses a staged installer when its digest already
+// matches the release checksum. A failed/interrupted apply leaves the verified
+// file in the temp dir; the next check must not re-download the whole payload.
+func ensureVerifiedInstaller(client *http.Client, installerURL, checksumURL, dest string, onProgress func(done, total int64), expected string) error {
+	if checksumURL != "" && expected == "" {
+		fetched, err := fetchChecksum(client, checksumURL)
+		if err != nil {
+			return &updateStageError{code: "checksum-fetch-failed", err: err}
+		}
+		expected = fetched
+	}
+
+	if expected != "" {
+		if actual, err := sha256File(dest); err == nil && strings.EqualFold(expected, actual) {
+			if onProgress != nil {
+				onProgress(1, 1) // reused file: report a single completed frame
+			}
+			return nil
+		}
+	}
+
 	if err := downloadFile(client, installerURL, dest, onProgress); err != nil {
 		_ = os.Remove(dest)
 
 		return &updateStageError{code: "download-failed", err: err}
 	}
 
-	if checksumURL == "" {
+	if expected == "" {
 		return nil
-	}
-
-	expected, err := fetchChecksum(client, checksumURL)
-	if err != nil {
-		_ = os.Remove(dest)
-
-		return &updateStageError{code: "checksum-fetch-failed", err: err}
 	}
 
 	actual, err := sha256File(dest)

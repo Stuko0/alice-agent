@@ -333,21 +333,18 @@ export function createSurfaceController(options: SurfaceControllerOptions) {
      */
     async healthCheck(): Promise<void> {
       try {
-        const result = await request<{
-          available?: boolean
-          stream_port?: number
-          stream_url?: string
-        }>('browser.surface', { viewport: status.viewport })
+        // Status only: no subprocesses, no viewport re-apply. `browser.surface`
+        // used to be called here every 10s and shelled out to agent-browser.
+        const result = await request<{ active?: boolean; stream_port?: number }>(
+          'browser.surface.status',
+          {}
+        )
 
-        const streamUrl = String(result?.stream_url || '')
         const streamPort = Number(result?.stream_port || 0)
 
-        if (!result?.available || !streamUrl) {
-          return
-        }
-
-        if (streamPort && streamPort !== status.streamPort) {
-          status = { ...status, streamPort, streamUrl }
+        if (result?.active && streamPort && streamPort !== status.streamPort) {
+          // The proxy stream URL is stable; only the upstream port moves.
+          status = { ...status, streamPort }
           reconnect()
         }
       } catch {

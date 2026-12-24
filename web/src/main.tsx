@@ -12,6 +12,16 @@ import { ALICE_BASE_PATH } from "./lib/api";
 // can access React, components, etc. immediately.
 exposePluginSDK();
 
+// PWA: register the service worker so the dashboard can be installed and
+// opened offline. Safe to fail (dev server, unsupported browsers).
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker
+      .register(`${ALICE_BASE_PATH || ""}/sw.js`.replace("//", "/"))
+      .catch(() => undefined);
+  });
+}
+
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter basename={ALICE_BASE_PATH || undefined}>
     <I18nProvider>

@@ -124,16 +124,8 @@ describe('settings helpers', () => {
       expect(providerGroup('OPENROUTER_API_KEY')).toBe('OpenRouter')
     })
 
-    it('prefers the longest matching prefix so CN/regional buckets win', () => {
-      // MINIMAX_CN_ must beat the generic MINIMAX_ prefix.
-      expect(providerGroup('MINIMAX_CN_API_KEY')).toBe('MiniMax (China)')
-      expect(providerGroup('MINIMAX_API_KEY')).toBe('MiniMax')
-      // KIMI_CN_ likewise must beat KIMI_.
-      expect(providerGroup('KIMI_CN_API_KEY')).toBe('Kimi (China)')
-      expect(providerGroup('KIMI_API_KEY')).toBe('Kimi / Moonshot')
-      // ALICE_QWEN_ shares the ALICE_ stem with other integrations.
-      expect(providerGroup('ALICE_QWEN_BASE_URL')).toBe('DashScope (Qwen)')
-      expect(providerGroup('GEMINI_API_KEY')).toBe('Gemini')
+    it('prefers the longest matching prefix so specific groups win', () => {
+      expect(providerGroup('ARCEEAI_API_KEY')).toBe('Arcee AI')
     })
 
     it('falls back to "Other" for un-grouped env vars', () => {

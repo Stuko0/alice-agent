@@ -24,17 +24,26 @@ function LegacySessionRedirect() {
  */
 export function MainPaneRoutes({
   chat,
+  chatInert = false,
   chatVisible,
   pages
 }: {
   chat: ReactNode
+  /** True while an overlay card covers the chat: keep it painted (instant
+   *  close) but out of the tab order and the pointer path. */
+  chatInert?: boolean
   /** Overlay routes keep the chat painted underneath their opaque card. */
   chatVisible: boolean
   pages: { artifacts: ReactNode; messaging: ReactNode; skills: ReactNode }
 }) {
   return (
     <>
-      <div className={chatVisible ? 'contents' : 'hidden'} data-slot="chat-host">
+      <div
+        aria-hidden={chatInert || undefined}
+        className={chatVisible ? 'contents' : 'hidden'}
+        data-slot="chat-host"
+        inert={chatInert || undefined}
+      >
         {chat}
       </div>
       <Routes>

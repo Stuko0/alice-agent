@@ -28,20 +28,20 @@ describe('model visibility', () => {
 
     const visible = effectiveVisibleKeys(stored, [
       provider('copilot', ['claude-sonnet-4.6']),
-      provider('local-ollama', ['qwen3:latest', 'llama3.2:latest'])
+      provider('local-ollama', ['llama3.3:latest', 'llama3.2:latest'])
     ])
 
     expect(visible.has(modelVisibilityKey('copilot', 'claude-sonnet-4.6'))).toBe(true)
-    expect(visible.has(modelVisibilityKey('local-ollama', 'qwen3:latest'))).toBe(true)
+    expect(visible.has(modelVisibilityKey('local-ollama', 'llama3.3:latest'))).toBe(true)
     expect(visible.has(modelVisibilityKey('local-ollama', 'llama3.2:latest'))).toBe(true)
   })
 
   it('does not re-add models from a provider that already has stored choices', () => {
-    const stored = new Set([modelVisibilityKey('local-ollama', 'qwen3:latest')])
+    const stored = new Set([modelVisibilityKey('local-ollama', 'llama3.3:latest')])
 
-    const visible = effectiveVisibleKeys(stored, [provider('local-ollama', ['qwen3:latest', 'llama3.2:latest'])])
+    const visible = effectiveVisibleKeys(stored, [provider('local-ollama', ['llama3.3:latest', 'llama3.2:latest'])])
 
-    expect(visible.has(modelVisibilityKey('local-ollama', 'qwen3:latest'))).toBe(true)
+    expect(visible.has(modelVisibilityKey('local-ollama', 'llama3.3:latest'))).toBe(true)
     expect(visible.has(modelVisibilityKey('local-ollama', 'llama3.2:latest'))).toBe(false)
   })
 
@@ -51,7 +51,7 @@ describe('model visibility', () => {
 
     const visible = effectiveVisibleKeys(stored, [
       provider('nous', ['alice-3-llama-3.1-70b', 'alice-3-llama-3.1-8b']),
-      provider('ollama', ['qwen3:latest'])
+      provider('ollama', ['llama3.3:latest'])
     ])
 
     expect(visible.has(modelVisibilityKey('nous', 'alice-3-llama-3.1-70b'))).toBe(false)
@@ -59,12 +59,12 @@ describe('model visibility', () => {
     // Sentinel itself is stripped from the result.
     expect(visible.has(emptyProviderSentinelKey('nous'))).toBe(false)
     // Other providers still get defaults.
-    expect(visible.has(modelVisibilityKey('ollama', 'qwen3:latest'))).toBe(true)
+    expect(visible.has(modelVisibilityKey('ollama', 'llama3.3:latest'))).toBe(true)
   })
 
   it('restores model when toggling on after hiding all', () => {
     // Simulates: user hid all "nous" models, then toggles one back on.
-    const stored = new Set([emptyProviderSentinelKey('nous'), modelVisibilityKey('ollama', 'qwen3:latest')])
+    const stored = new Set([emptyProviderSentinelKey('nous'), modelVisibilityKey('ollama', 'llama3.3:latest')])
 
     // After toggle: sentinel removed, one model added.
     const afterToggle = new Set(stored)
@@ -73,7 +73,7 @@ describe('model visibility', () => {
 
     const visible = effectiveVisibleKeys(afterToggle, [
       provider('nous', ['alice-3-llama-3.1-70b', 'alice-3-llama-3.1-8b']),
-      provider('ollama', ['qwen3:latest'])
+      provider('ollama', ['llama3.3:latest'])
     ])
 
     expect(visible.has(modelVisibilityKey('nous', 'alice-3-llama-3.1-70b'))).toBe(true)
@@ -100,13 +100,13 @@ describe('model visibility', () => {
 
   it('resolveVisibleKeys preserves sentinels that effectiveVisibleKeys strips', () => {
     const stored = new Set([emptyProviderSentinelKey('nous')])
-    const providers = [provider('nous', ['alice-x', 'alice-y']), provider('ollama', ['qwen3:latest'])]
+    const providers = [provider('nous', ['alice-x', 'alice-y']), provider('ollama', ['llama3.3:latest'])]
 
     const resolved = resolveVisibleKeys(stored, providers)
     expect(resolved.has(emptyProviderSentinelKey('nous'))).toBe(true)
     expect(resolved.has(modelVisibilityKey('nous', 'alice-x'))).toBe(false)
     // Un-customized providers still expand to their defaults.
-    expect(resolved.has(modelVisibilityKey('ollama', 'qwen3:latest'))).toBe(true)
+    expect(resolved.has(modelVisibilityKey('ollama', 'llama3.3:latest'))).toBe(true)
 
     // Display variant drops the sentinel.
     expect(effectiveVisibleKeys(stored, providers).has(emptyProviderSentinelKey('nous'))).toBe(false)

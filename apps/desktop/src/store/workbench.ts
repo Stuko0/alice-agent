@@ -37,6 +37,7 @@
  */
 import { atom, computed, type ReadableAtom } from 'nanostores'
 
+import { startInteraction } from '@/lib/interaction-telemetry'
 import { Codecs, persistentAtom } from '@/lib/persisted'
 import { persistedKey } from '@/lib/persisted-keys'
 import { readKey, writeKey } from '@/lib/storage'
@@ -569,13 +570,18 @@ export function dropWorkbenchTabKey(key: WorkbenchTabKey): void {
 }
 
 export function toggleWorkbench(tab: CoreWorkbenchTab): void {
+  // Dev-only latency sample for the interaction harness (click → paint).
+  const stopTiming = startInteraction('workbench-toggle')
+
   if ($workbenchOpen.get() && $workbenchActiveTab.get() === tab) {
     closeWorkbench()
+    stopTiming({ paint: true })
 
     return
   }
 
   selectWorkbenchTab(tab)
+  stopTiming({ paint: true })
 }
 
 export function isWorkbenchTabOpen(tab: CoreWorkbenchTab): boolean {

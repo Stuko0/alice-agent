@@ -570,7 +570,7 @@ export type GatewayEvent =
       type: 'tool.args'
     }
   | {
-      payload: { args_text?: string; context?: string; name?: string; tool_id: string; todos?: unknown[] }
+      payload: { args_text?: string; context?: string; name?: string; parallel_group?: string; tool_id: string; todos?: unknown[] }
       session_id?: string
       type: 'tool.start'
     }
@@ -580,6 +580,7 @@ export type GatewayEvent =
         error?: string
         inline_diff?: string
         name?: string
+        parallel_group?: string
         result_text?: string
         summary?: string
         tool_id: string
@@ -600,6 +601,11 @@ export type GatewayEvent =
     }
   | { payload: { request_id: string }; session_id?: string; type: 'sudo.request' }
   | { payload: { env_var: string; prompt: string; request_id: string }; session_id?: string; type: 'secret.request' }
+  | {
+      payload: { prompt?: string; reason?: string; request_id: string }
+      session_id?: string
+      type: 'prompt.cancelled'
+    }
   | { payload: { task_id: string; text: string }; session_id?: string; type: 'background.complete' }
   | { payload?: { text?: string }; session_id?: string; type: 'review.summary' }
   | { payload: SubagentEventPayload; session_id?: string; type: 'subagent.spawn_requested' }

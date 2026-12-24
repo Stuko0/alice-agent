@@ -1,9 +1,11 @@
 {
-  "_comment": "Interaction latency baseline (p95 ms per interaction). Unmeasured by design: capturing it needs a GUI session running `wails dev` (Settings → About → Copy JSON). Fill `meta` (captured_at/commit/machine) and `cases` from a real capture; CI then compares captures against it and never fabricates numbers.",
+  "_comment": "Interaction latency baseline (p95 ms per interaction, paint time when the capture provides it). Captured from the packaged Wails app on WebKitGTK via Settings → About → Copy JSON. CI compares new captures against `cases` and flags a case only when it regresses by more than 40%.",
   "meta": {
-    "captured_at": null,
-    "commit": null,
-    "machine": null
+    "captured_at": "2026-12-15T21:29:21Z",
+    "commit": "a7ade24",
+    "machine": "Linux 7.3.4 x86_64 · Intel Core Ultra 7 155H · Wails/WebKitGTK"
   },
-  "cases": {}
+  "cases": {
+    "composer-keystroke": 35
+  }
 }

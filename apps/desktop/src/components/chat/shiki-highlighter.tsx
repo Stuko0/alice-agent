@@ -16,6 +16,7 @@ import { ExpandableBlock } from '@/components/chat/expandable-block'
 import { CopyButton } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
 import { codiconForLanguage, isLikelyProseCodeBlock, sanitizeLanguageTag } from '@/lib/markdown-code'
+import { DARK_THEME_COLOR_REPLACEMENTS, DARK_THEME_NAME } from '@/lib/shiki-dim'
 
 /**
  * Streamdown's code adapter renders header + body as inline siblings, so we
@@ -43,8 +44,10 @@ export const SHIKI_THEME = { dark: 'github-dark-dimmed', light: 'github-light-de
  * (`#57606a`, ~6.4:1). Dark mode (`#8b949e`, ~6.1:1) already reads fine, so we
  * leave it untouched. Keyed per theme name so the bump only applies in light.
  */
-const SHIKI_COLOR_REPLACEMENTS: Record<string, Record<string, string>> = {
-  'github-light-default': { '#6e7781': '#57606a' }
+export const SHIKI_COLOR_REPLACEMENTS: Record<string, Record<string, string>> = {
+  'github-light-default': { '#6e7781': '#57606a' },
+  // Baked-in equivalent of the old `.dark .shiki` CSS filter (see shiki-dim.ts).
+  [DARK_THEME_NAME]: DARK_THEME_COLOR_REPLACEMENTS
 }
 
 const MAX_HIGHLIGHT_CHARS = 150_000

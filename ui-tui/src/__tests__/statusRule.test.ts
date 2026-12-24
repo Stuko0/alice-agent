@@ -24,10 +24,10 @@ describe('statusRuleWidths', () => {
   })
 
   it('budgets the cwd segment by display width, not utf-16 length', () => {
-    const widths = statusRuleWidths(30, '目录/分支')
+    const widths = statusRuleWidths(30, 'Ａｒ/Ｑｈ')
 
     expect(widths.leftWidth + widths.separatorWidth + widths.rightWidth).toBeLessThanOrEqual(30)
-    expect(widths.rightWidth).toBeGreaterThan('目录/分支'.length)
+    expect(widths.rightWidth).toBeGreaterThan('Ａｒ/Ｑｈ'.length)
   })
 
   it('reserves the high-priority left content so the cwd/branch yields first', () => {

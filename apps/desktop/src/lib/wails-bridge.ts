@@ -285,7 +285,9 @@ export function initWailsBridge(): void {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           // Use the Go proxy to avoid WebKit CORS/origin issues
-          const result = await App.ProxyApi({
+          // Raw variant embeds the backend JSON in the Wails envelope, so
+          // the renderer no longer decodes a string-escaped body a second time.
+          const result = await App.ProxyApiRaw({
             path: req.path,
             method: req.method || 'GET',
             body: req.body ? JSON.stringify(req.body) : '',
@@ -295,7 +297,7 @@ export function initWailsBridge(): void {
             throw new Error(`API ${req.path} failed: ${result.status} ${describeApiFailure(result.body)}`);
           }
 
-          return JSON.parse(result.body);
+          return typeof result.body === 'string' ? JSON.parse(result.body) : result.body;
         } catch (err) {
           lastErr = err
 
@@ -870,12 +872,17 @@ export function initWailsBridge(): void {
         }
       },
       onData: (id, callback) => {
-        // Wails has no push/IPC streaming: poll the Go PTY buffer at ~60fps.
-        // PTYService.ReadTerminal drains and returns whatever has accumulated
-        // since the last call; empty string means no new output (not an error).
+        // The Go PTY buffer is the single source of truth: ReadTerminal drains
+        // it and returns whatever accumulated. Instead of polling that buffer at
+        // 60 Hz over the Wails bridge, the Go side emits `alice:pty:activity`
+        // whenever bytes land, and we drain once per animation frame. Idle
+        // terminals cost zero IPC; a 1 s safety poll covers a missed event.
         let stopped = false;
+        let raf = 0;
 
-        const poll = async () => {
+        const drain = async () => {
+          raf = 0;
+
           if (stopped) {return;}
 
           try {
@@ -883,13 +890,54 @@ export function initWailsBridge(): void {
 
             if (data) {callback(data);}
           } catch {
-            // Session disposed — stop polling silently; onExit will fire.
+            // Session disposed — stop silently; onExit will fire.
+            stopped = true;
+          }
+        };
+
+        const schedule = () => {
+          if (!stopped && !raf) {raf = window.requestAnimationFrame(() => {void drain();});}
+        };
+
+        const runtimeObj = typeof window !== 'undefined' ? (window as any).runtime : undefined;
+
+        if (runtimeObj?.EventsOn) {
+          const off = runtimeObj.EventsOn('alice:pty:activity', (payload: any) => {
+            if (String(payload ?? '') === id) {schedule();}
+          });
+
+          // Drain anything already buffered before the subscription existed.
+          schedule();
+
+          const fallback = window.setInterval(schedule, 1000);
+
+          return () => {
+            stopped = true;
+            window.clearInterval(fallback);
+
+            if (typeof off === 'function') {off();} else {runtimeObj.EventsOff?.('alice:pty:activity');}
+
+            if (raf) {window.cancelAnimationFrame(raf);}
+          };
+        }
+
+        // Older embed without the event API: keep the original polling loop.
+        let idle = false;
+
+        const poll = async () => {
+          if (stopped) {return;}
+
+          try {
+            const data = await PTYService.ReadTerminal(id);
+
+            if (data) {callback(data);} else {idle = true;}
+          } catch {
             stopped = true;
 
             return;
           }
 
-          if (!stopped) {setTimeout(poll, 16);}
+          if (!stopped) {setTimeout(poll, idle ? 32 : 16);}
         };
 
         void poll();
@@ -897,17 +945,25 @@ export function initWailsBridge(): void {
         return () => { stopped = true; };
       },
       onExit: (id, callback) => {
-        // Poll until ReadTerminal throws (session disposed by DisposeTerminal
-        // after the shell exits). 200ms is fast enough for UX, cheap enough
-        // that dozens of terminals don't overwhelm the Go side.
+        // Poll liveness, NOT the output buffer: the old poller called
+        // ReadTerminal and discarded the data, stealing output from onData.
+        // Go disposes the session when the shell exits, so HasTerminal is a
+        // cheap non-destructive signal (and stops the timer after disposal).
         let stopped = false;
 
         const poll = async () => {
           if (stopped) {return;}
 
           try {
-            await PTYService.ReadTerminal(id);
-            setTimeout(poll, 200);
+            const alive = await PTYService.HasTerminal(id);
+            if (!alive) {
+              stopped = true;
+              callback();
+              return;
+            }
+            const hidden = typeof document !== 'undefined' && document.hidden
+
+            setTimeout(poll, hidden ? 1000 : 200);
           } catch {
             if (!stopped) {
               stopped = true;
@@ -1015,6 +1071,8 @@ export function initWailsBridge(): void {
       apply: async (opts) => UpdateService.Apply(opts || {}),
       getBranch: async () => UpdateService.GetBranch(),
       setBranch: async (name) => UpdateService.SetBranch(name),
+      getSettings: async () => UpdateService.GetSettings(),
+      setSettings: async (settings) => UpdateService.SetSettings(settings),
       onProgress: (listener) => {
         // Wails v2 runtime events: subscribe to the Go-emitted progress stream.
         // Falls back to a no-op when the runtime isn't ready yet (renderer

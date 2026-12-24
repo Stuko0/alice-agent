@@ -5,7 +5,8 @@ import { triggerHaptic } from '@/lib/haptics'
 import { cn } from '@/lib/utils'
 
 import {
-  activeTimelineIndex,
+  activeIndexAtScroll,
+  contentRelativeOffsets,
   deriveTimelineEntries,
   type TimelineEntry,
   type TimelineSourceMessage
@@ -183,31 +184,55 @@ export const ThreadTimeline: FC = () => {
     }
 
     let raf = 0
+    let measureTimer = 0
+    // Content-relative tops, measured off the scroll path. A scroll frame then
+    // only reads scrollTop (no forced layout, no querySelector per entry).
+    let contentOffsets: (number | null)[] = []
 
-    const compute = () => {
-      raf = 0
-
-      const top = viewport.getBoundingClientRect().top
-
-      const offsets = entries.map(entry => {
-        const node = viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(entry.id)}"]`)
-
-        return node ? node.getBoundingClientRect().top - top : null
-      })
-
-      const next = activeTimelineIndex(offsets)
+    const apply = () => {
+      const next = activeIndexAtScroll(contentOffsets, viewport.scrollTop)
 
       setActiveIndex(prev => (prev === next ? prev : next))
     }
 
-    const onScroll = () => {
-      if (!raf) {
-        raf = requestAnimationFrame(compute)
-      }
+    const measure = () => {
+      const viewportTop = viewport.getBoundingClientRect().top
+      const scrollTop = viewport.scrollTop
+      const tops = entries.map(entry => {
+        const node = viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(entry.id)}"]`)
+
+        return node ? node.getBoundingClientRect().top : null
+      })
+
+      contentOffsets = contentRelativeOffsets(tops, viewportTop, scrollTop)
+      apply()
     }
 
-    compute()
+    // Content above the viewport grows while streaming; re-measure once the
+    // scroll settles instead of on every frame.
+    const scheduleMeasure = (delay: number) => {
+      window.clearTimeout(measureTimer)
+      measureTimer = window.setTimeout(measure, delay)
+    }
+
+    const onScroll = () => {
+      if (!raf) {
+        raf = requestAnimationFrame(() => {
+          raf = 0
+          apply()
+        })
+      }
+
+      scheduleMeasure(150)
+    }
+
+    measure()
     viewport.addEventListener('scroll', onScroll, { passive: true })
+
+    const observer =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => scheduleMeasure(50))
+
+    observer?.observe(viewport)
 
     return () => {
       viewport.removeEventListener('scroll', onScroll)
@@ -215,6 +240,9 @@ export const ThreadTimeline: FC = () => {
       if (raf) {
         cancelAnimationFrame(raf)
       }
+
+      window.clearTimeout(measureTimer)
+      observer?.disconnect()
     }
   }, [entries])
 

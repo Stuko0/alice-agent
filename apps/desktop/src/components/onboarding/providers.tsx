@@ -12,8 +12,6 @@ const PROVIDER_DISPLAY: Record<string, { order: number; title: string }> = {
   // OAuth-first providers
   'xai-oauth': { order: 1, title: 'xAI Grok' },
   'openai-codex': { order: 2, title: 'OpenAI OAuth (ChatGPT)' },
-  'qwen-oauth': { order: 3, title: 'Qwen Code' },
-  'minimax-oauth': { order: 4, title: 'MiniMax' },
   // API-key providers
   anthropic: { order: 5, title: 'Anthropic API Key' },
   'claude-code': { order: 6, title: 'Anthropic OAuth: Requires Extra Usage Credits' },

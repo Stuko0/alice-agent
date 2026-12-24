@@ -54,11 +54,17 @@ import { Md } from './markdown.js'
 // as still-open keeps the boundary parked behind it until the closer
 // arrives (or the stream ends and the non-streaming `<Md>` takes over,
 // at which point the renderer's fallback kicks in correctly).
-const fenceOpenAt = (s: string, end: number) => {
-  let codeOpen = false
-  let mathOpen = false
-  let mathOpener: '$$' | '\\[' | null = null
-  let i = 0
+interface FenceState {
+  codeOpen: boolean
+  mathOpen: boolean
+  mathOpener: '$$' | '\\[' | null
+}
+
+const initialFenceState = (): FenceState => ({codeOpen: false, mathOpen: false, mathOpener: null})
+
+const scanFence = (s: string, end: number, state: FenceState, from: number): FenceState => {
+  let {codeOpen, mathOpen, mathOpener} = state
+  let i = from
 
   while (i < end) {
     const nl = s.indexOf('\n', i)
@@ -98,19 +104,25 @@ const fenceOpenAt = (s: string, end: number) => {
     i = nl + 1
   }
 
-  return codeOpen || mathOpen
+  return {codeOpen, mathOpen, mathOpener}
+}
+
+const fenceOpenAt = (s: string, end: number, from = 0, state?: FenceState) => {
+  if (end <= from) {return state ? state.codeOpen || state.mathOpen : false}
+  const result = scanFence(s, end, state ? {...state} : initialFenceState(), from)
+  return result.codeOpen || result.mathOpen
 }
 
 // Find the last "\n\n" boundary before `end` that is OUTSIDE a fenced code
 // block. Returns the index AFTER the second newline (start of the next
 // block), or -1 if no safe boundary exists yet.
-export const findStableBoundary = (text: string) => {
+export const findStableBoundary = (text: string, start = 0, state?: FenceState) => {
   let idx = text.length
 
-  while (idx > 0) {
+  while (idx > start) {
     const boundary = text.lastIndexOf('\n\n', idx - 1)
 
-    if (boundary < 0) {
+    if (boundary < start) {
       return -1
     }
 
@@ -118,7 +130,7 @@ export const findStableBoundary = (text: string) => {
     // next block). Check fence balance up to that point.
     const splitAt = boundary + 2
 
-    if (!fenceOpenAt(text, splitAt)) {
+    if (!fenceOpenAt(text, splitAt, start, state)) {
       return splitAt
     }
 
@@ -137,7 +149,13 @@ export const StreamingMd = memo(function StreamingMd({ cols, compact, t, text }:
     stablePrefixRef.current = ''
   }
 
-  const boundary = findStableBoundary(text)
+  // Everything before the recorded prefix is already known safe: compute its
+  // fence state once and scan only the new tail for boundary candidates.
+  const prefixEnd = stablePrefixRef.current.length
+  const stableState = prefixEnd > 0
+    ? scanFence(text, prefixEnd, initialFenceState(), 0)
+    : initialFenceState()
+  const boundary = findStableBoundary(text, prefixEnd, stableState)
 
   // Only advance the prefix — never retreat. The boundary math looks at the
   // FULL text each call; if it returns a larger index than before, we grow

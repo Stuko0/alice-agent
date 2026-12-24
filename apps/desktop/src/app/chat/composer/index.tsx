@@ -14,6 +14,7 @@ import { useI18n } from '@/i18n'
 import { chatMessageText } from '@/lib/chat-messages'
 import { DATA_IMAGE_URL_RE } from '@/lib/embedded-images'
 import { triggerHaptic } from '@/lib/haptics'
+import { startInteraction } from '@/lib/interaction-telemetry'
 import { cn } from '@/lib/utils'
 import { $composerAttachments } from '@/store/composer'
 import { browseBackward, browseForward, deriveUserHistory, isBrowsingHistory } from '@/store/composer-input-history'
@@ -270,6 +271,23 @@ export function ChatBar({
   // flushes to one per paint is lossless.
   const flushRafRef = useRef<number | undefined>(undefined)
 
+  // Trigger detection walks the caret range and runs regexes, so a burst of
+  // keystrokes must not run it once per key: coalesce to a trailing refresh.
+  // The popover only needs the final query after the burst settles.
+  const TRIGGER_REFRESH_DEBOUNCE_MS = 80
+  const triggerRefreshTimerRef = useRef<number | undefined>(undefined)
+
+  const scheduleTriggerRefresh = () => {
+    if (triggerRefreshTimerRef.current !== undefined) {
+      window.clearTimeout(triggerRefreshTimerRef.current)
+    }
+
+    triggerRefreshTimerRef.current = window.setTimeout(() => {
+      triggerRefreshTimerRef.current = undefined
+      refreshTrigger()
+    }, TRIGGER_REFRESH_DEBOUNCE_MS)
+  }
+
   const flushEditorToDraft = (editor: HTMLDivElement) => {
     if (flushRafRef.current !== undefined) {
       window.cancelAnimationFrame(flushRafRef.current)
@@ -285,7 +303,7 @@ export function ChatBar({
       setComposerText(nextDraft)
     }
 
-    window.setTimeout(refreshTrigger, 0)
+    scheduleTriggerRefresh()
   }
 
   // Coalesce the high-frequency input/paste flushes to one per frame. Immediate
@@ -296,9 +314,15 @@ export function ChatBar({
       return
     }
 
+    // Dev-only telemetry: keystroke → flush → next paint. Shows up in the
+    // interaction panel next to the click samples, so typing latency is
+    // measured instead of guessed at.
+    const stopTiming = startInteraction('composer-keystroke')
+
     flushRafRef.current = window.requestAnimationFrame(() => {
       flushRafRef.current = undefined
       flushEditorToDraft(editor)
+      stopTiming({ paint: true })
     })
   }
 
@@ -306,6 +330,10 @@ export function ChatBar({
     () => () => {
       if (flushRafRef.current !== undefined) {
         window.cancelAnimationFrame(flushRafRef.current)
+      }
+
+      if (triggerRefreshTimerRef.current !== undefined) {
+        window.clearTimeout(triggerRefreshTimerRef.current)
       }
     },
     []
@@ -635,7 +663,7 @@ export function ChatBar({
       return
     }
 
-    window.setTimeout(refreshTrigger, 0)
+    scheduleTriggerRefresh()
   }
 
   const {
@@ -742,7 +770,7 @@ export function ChatBar({
           // carried uncommitted preedit text), and Chromium does NOT reliably
           // emit a trailing input event after compositionend on Windows IMEs.
           // Without flushing here, committed multi-character IME input (e.g.
-          // Chinese "你好", Japanese, Korean) never reaches composer state, so
+          // CJK input (Chinese, Japanese, Korean) never reaches composer state, so
           // `hasComposerPayload` stays false and the send button stays hidden
           // until an unrelated edit forces a sync (#39614).
           flushEditorToDraft(event.currentTarget)

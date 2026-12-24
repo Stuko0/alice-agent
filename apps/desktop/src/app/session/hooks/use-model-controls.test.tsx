@@ -87,8 +87,8 @@ describe('useModelControls', () => {
   })
 
   it('does not clobber the active session footer state with global model info', async () => {
-    setCurrentModel('deepseek/deepseek-v4-pro')
-    setCurrentProvider('deepseek')
+    setCurrentModel('openai/gpt-5.5')
+    setCurrentProvider('openai')
     $activeSessionId.set('runtime-1')
     vi.mocked(getGlobalModelInfo).mockResolvedValue({
       model: 'openai/gpt-5.5',
@@ -105,8 +105,8 @@ describe('useModelControls', () => {
 
     await result.current.refreshCurrentModel()
 
-    expect($currentModel.get()).toBe('deepseek/deepseek-v4-pro')
-    expect($currentProvider.get()).toBe('deepseek')
+    expect($currentModel.get()).toBe('openai/gpt-5.5')
+    expect($currentProvider.get()).toBe('openai')
   })
 
   it('routes active-session picker changes through config.set with an explicit provider', async () => {

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 
 import type { AliceGateway } from '@/alice'
 import { BootFailureOverlay } from '@/components/boot-failure-overlay'
@@ -13,22 +13,27 @@ import { RemoteDisplayBanner } from '@/components/remote-display-banner'
 import { setCurrentModel, setCurrentProvider } from '@/store/session'
 import { isSecondaryWindow } from '@/store/windows'
 
-import { AgentsView } from '../agents'
-import { CommandCenterView } from '../command-center'
 import type { CommandCenterSection } from '../command-center'
 import { CommandPalette } from '../command-palette'
-import { CronView } from '../cron'
 import { ModelPickerOverlay } from '../model-picker-overlay'
 import { ModelVisibilityOverlay } from '../model-visibility-overlay'
-import { ProfilesView } from '../profiles'
 import { FileActionDialogs } from '../right-sidebar/file-actions'
 import { RemoteFolderPicker } from '../right-sidebar/files/remote-picker'
 import { sessionRoute } from '../routes'
 import { SessionPickerOverlay } from '../session-picker-overlay'
 import { SessionSwitcher } from '../session-switcher'
-import { SettingsView } from '../settings'
-import { StarmapView } from '../starmap'
-import { UpdatesOverlay } from '../updates-overlay'
+
+// Overlay views are code-split: they used to be imported statically (while a
+// dead `lazy()` declaration in the controller suggested otherwise), which
+// forced settings/katex/starmap/agents into the initial bundle even though most
+// sessions never open them.
+const AgentsView = lazy(async () => ({ default: (await import('../agents')).AgentsView }))
+const CommandCenterView = lazy(async () => ({ default: (await import('../command-center')).CommandCenterView }))
+const CronView = lazy(async () => ({ default: (await import('../cron')).CronView }))
+const ProfilesView = lazy(async () => ({ default: (await import('../profiles')).ProfilesView }))
+const SettingsView = lazy(async () => ({ default: (await import('../settings')).SettingsView }))
+const StarmapView = lazy(async () => ({ default: (await import('../starmap')).StarmapView }))
+const UpdatesOverlay = lazy(async () => ({ default: (await import('../updates-overlay')).UpdatesOverlay }))
 
 export interface OverlaysHostProps {
   agentsOpen: boolean
@@ -118,7 +123,9 @@ export function OverlaysHost(props: OverlaysHostProps) {
       <ModelPickerOverlay gateway={gateway || undefined} onSelect={selectModel} />
       <SessionPickerOverlay onResume={resumeSession} />
       <ModelVisibilityOverlay gateway={gateway || undefined} onOpenProviders={openProviderSettings} />
-      <UpdatesOverlay />
+      <Suspense fallback={null}>
+        <UpdatesOverlay />
+      </Suspense>
       <GatewayConnectingOverlay />
       <BootFailureOverlay />
       <HelpFab onClick={() => setHelpOpen(true)} />

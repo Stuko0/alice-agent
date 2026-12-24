@@ -957,6 +957,27 @@ describe('createGatewayEventHandler', () => {
     })
   })
 
+  it('dismisses a blocking prompt when the backend cancels it', () => {
+    const onEvent = createGatewayEventHandler(buildCtx([]))
+
+    onEvent({ payload: { request_id: 'r1' }, type: 'sudo.request' } as any)
+    expect(getOverlayState().sudo).toMatchObject({ requestId: 'r1' })
+
+    // A newer request replaced the old one; the stale cancel must not clear it.
+    onEvent({ payload: { request_id: 'r2' }, type: 'sudo.request' } as any)
+    onEvent({
+      payload: { prompt: 'sudo.request', reason: 'timeout', request_id: 'r1' },
+      type: 'prompt.cancelled'
+    } as any)
+    expect(getOverlayState().sudo).toMatchObject({ requestId: 'r2' })
+
+    onEvent({
+      payload: { prompt: 'sudo.request', reason: 'timeout', request_id: 'r2' },
+      type: 'prompt.cancelled'
+    } as any)
+    expect(getOverlayState().sudo).toBeNull()
+  })
+
   it('still surfaces terminal turn failures as errors', () => {
     const appended: Msg[] = []
     const onEvent = createGatewayEventHandler(buildCtx(appended))

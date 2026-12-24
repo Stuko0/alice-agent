@@ -1191,7 +1191,52 @@ export const api = {
     fetchJSON<SkillHubScan>(
       `/api/skills/hub/scan?identifier=${encodeURIComponent(identifier)}`,
     ),
+
+  // ── Unified Store: bundles + catalog ────────────────────────────────
+  getStoreCatalog: (profile?: string) =>
+    fetchJSON<StoreCatalogResponse>(
+      `/api/store/catalog${profileQuery(profile)}`,
+    ),
+  applyStoreBundle: (preset: string, profile?: string) =>
+    fetchJSON<{ ok: boolean; applied: Record<string, unknown>; unknown: string[] }>(
+      "/api/store/bundles/apply",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preset, profile: profile || undefined }),
+      },
+    ),
+  revertStoreBundle: (preset: string, profile?: string) =>
+    fetchJSON<{ ok: boolean }>("/api/store/bundles/revert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preset, profile: profile || undefined }),
+    }),
 };
+
+export interface StoreBundle {
+  id: string;
+  label: string;
+  description: string;
+  skills: string[];
+  toolsets: string[];
+  plugins: string[];
+  mcps: string[];
+  applied: boolean;
+}
+
+export interface StoreCatalogResponse {
+  bundles: StoreBundle[];
+  plugins: HubAgentPluginRow[];
+  mcp: Array<{
+    name: string;
+    description: string;
+    transport: string;
+    needs_install: boolean;
+    installed: boolean;
+    enabled: boolean;
+  }>;
+}
 
 /** Identity payload returned by ``GET /api/auth/me`` (Phase 7).
  *
@@ -2198,7 +2243,7 @@ export interface OAuthProvider {
   id: string;
   name: string;
   /** "pkce" (browser redirect + paste code), "device_code" (show code + URL),
-   *  or "external" (delegated to a separate CLI like Claude Code or Qwen). */
+   *  or "external" (delegated to a separate CLI like Claude Code). */
   flow: "pkce" | "device_code" | "external";
   cli_command: string;
   docs_url: string;

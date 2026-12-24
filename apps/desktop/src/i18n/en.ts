@@ -451,13 +451,18 @@ export const en: Translations = {
     interactionStats: {
       clear: 'Clear',
       copy: 'Copy JSON',
-      description: 'Dev-only: p50/p95 of the interactions the performance plan targets.',
+      description: 'Latency of the interactions the performance plan targets (p50/p95).',
+      enable: 'Enable capture',
       empty: 'No interactions recorded yet.',
       name: 'Interaction',
       p50: 'p50',
       p95: 'p95',
       samples: 'n',
-      title: 'Interaction latency'
+      title: 'Interaction latency',
+      surfaceDropped: 'dropped',
+      surfacePainted: 'painted',
+      surfaceReceived: 'received',
+      surfaceTitle: 'Surface frames',
     },
     about: {
       heading: 'Alice Desktop',
@@ -483,6 +488,9 @@ export const en: Translations = {
       automaticUpdates: 'Automatic updates',
       automaticUpdatesDesc:
         'Alice checks for updates automatically in the background and lets you know when one is ready.',
+      automaticInstall: 'Install updates automatically',
+      automaticInstallDesc:
+        'When an update is available, download and install it from the app while Alice is idle. The app restarts to finish.',
       branchCommit: (branch, commit) => `Branch ${branch} · Commit ${commit}`,
       never: 'never',
       justNow: 'just now',
@@ -2067,8 +2075,8 @@ export const en: Translations = {
       openContextUsage: 'Open context usage breakdown',
       session: 'Session',
       runtimeSessionElapsed: 'Runtime session elapsed',
-      yoloOn: 'Hysteria on — auto-approving dangerous commands. Click to turn off. Shift+click toggles it globally.',
-      yoloOff: 'Hysteria off — click to auto-approve dangerous commands. Shift+click toggles it globally.',
+      yoloOn: 'Auto-approve on — auto-approving dangerous commands. Click to turn off. Shift+click toggles it globally.',
+      yoloOff: 'Auto-approve off — click to auto-approve dangerous commands. Shift+click toggles it globally.',
       modelNone: 'none',
       noModel: 'no model',
       switchModel: 'Switch model',
@@ -2464,11 +2472,11 @@ export const en: Translations = {
     desktopCommands: 'Desktop commands',
     skillCommandsAvailable: count => `${count} skill commands available.`,
     warningLine: message => `warning: ${message}`,
-    yoloArmed: 'Hysteria armed for this chat',
-    yoloOff: 'Hysteria off',
-    yoloSystem: active => `Hysteria ${active ? 'on' : 'off'} for this session`,
-    yoloTitle: 'Hysteria',
-    yoloToggleFailed: 'Could not toggle Hysteria',
+    yoloArmed: 'Auto-approve armed for this chat',
+    yoloOff: 'Auto-approve off',
+    yoloSystem: active => `Auto-approve ${active ? 'on' : 'off'} for this session`,
+    yoloTitle: 'Auto-approve',
+    yoloToggleFailed: 'Could not toggle Auto-approve',
     profileStatus: current =>
       `Profile: ${current}. Use /profile <name> or the "New session" picker to start a chat in another profile.`,
     unknownProfile: 'Unknown profile',
@@ -2531,7 +2539,11 @@ export const en: Translations = {
     boundaryTitle: 'Something broke in the interface',
     boundaryDesc: 'The view hit an unexpected error. Your chats and settings are safe.',
     reloadWindow: 'Reload window',
-    openLogs: 'Open logs'
+    openLogs: 'Open logs',
+    boundaryDetails: 'Technical details',
+    boundaryCopy: 'Copy details',
+    boundaryCopied: 'Copied',
+    boundaryComponentStack: 'Component stack'
   },
 
   ui: {

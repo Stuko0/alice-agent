@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function DisposeTerminal(arg1:string):Promise<void>;
 
+export function HasTerminal(arg1:string):Promise<boolean>;
+
 export function ReadTerminal(arg1:string):Promise<string>;
 
 export function ResizeTerminal(arg1:string,arg2:number,arg3:number):Promise<void>;

@@ -782,6 +782,26 @@ export function createGatewayEventHandler(ctx: GatewayEventHandlerContext): (ev:
         setStatus('secret input needed')
 
         return
+      case 'prompt.cancelled': {
+        // The backend stopped waiting for this prompt (timeout or interrupt);
+        // dismiss only the overlay that still owns the same request id.
+        const requestId = ev.payload.request_id
+        const overlay = getOverlayState()
+
+        if (overlay.clarify?.requestId === requestId) {
+          patchOverlayState({ clarify: null })
+        }
+
+        if (overlay.sudo?.requestId === requestId) {
+          patchOverlayState({ sudo: null })
+        }
+
+        if (overlay.secret?.requestId === requestId) {
+          patchOverlayState({ secret: null })
+        }
+
+        return
+      }
 
       case 'background.complete':
         dropBgTask(ev.payload.task_id)

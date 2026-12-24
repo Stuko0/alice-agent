@@ -24,6 +24,8 @@ export function PreviewStop(arg1:string):Promise<boolean>;
 
 export function ProxyApi(arg1:main.ProxyApiRequest):Promise<main.ProxyApiResponse>;
 
+export function ProxyApiRaw(arg1:main.ProxyApiRequest):Promise<main.ProxyApiRawResponse>;
+
 export function ReadFileDataUrl(arg1:string):Promise<string>;
 
 export function ReadFileText(arg1:string):Promise<main.ReadTextResult>;

@@ -2,6 +2,7 @@ import { getSession } from '@/alice'
 import { type ChatMessage, chatMessageText } from '@/lib/chat-messages'
 import { normalizePersonalityValue } from '@/lib/chat-runtime'
 import { embeddedImageUrls, textWithoutEmbeddedImages } from '@/lib/embedded-images'
+import { jsonLikeEqual } from '@/lib/json-like-equal'
 import { requestDesktopOnboarding } from '@/store/onboarding'
 import { $activeGatewayProfile, $profiles, normalizeProfileKey } from '@/store/profile'
 import {
@@ -66,7 +67,26 @@ function chatMessagesEquivalent(a: ChatMessage, b: ChatMessage): boolean {
     return false
   }
 
-  return a.parts.every((part, index) => JSON.stringify(part) === JSON.stringify(b.parts[index]))
+  return a.parts.every((part, index) => jsonLikeEqual(part, b.parts[index]))
+}
+
+/**
+ * Whether the transcript prefetch can start before `ensureGatewayProfile`.
+ *
+ * Only when the live gateway already serves the target profile (the swap is a
+ * no-op) and this isn't a watch window. Otherwise the prefetch must wait: it
+ * would read the wrong profile's home.
+ */
+export function canPrefetchBeforeProfileSwap(
+  activeProfile: string | null | undefined,
+  targetProfile: string | null | undefined,
+  watchWindow: boolean
+): boolean {
+  if (watchWindow) {
+    return false
+  }
+
+  return normalizeProfileKey(activeProfile ?? '') === normalizeProfileKey(targetProfile ?? '')
 }
 
 export function chatMessageArraysEquivalent(a: ChatMessage[], b: ChatMessage[]): boolean {

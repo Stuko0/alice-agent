@@ -6,6 +6,10 @@ export function DisposeTerminal(arg1) {
   return window['go']['main']['PTYService']['DisposeTerminal'](arg1);
 }
 
+export function HasTerminal(arg1) {
+  return window['go']['main']['PTYService']['HasTerminal'](arg1);
+}
+
 export function ReadTerminal(arg1) {
   return window['go']['main']['PTYService']['ReadTerminal'](arg1);
 }

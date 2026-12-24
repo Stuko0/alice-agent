@@ -38,6 +38,7 @@ from tui_gateway.transport import (
 logger = logging.getLogger(__name__)
 
 _alice_home_webhook = get_alice_home()
+_alice_home = _alice_home_webhook  # legacy alias used by tests/integrations
 load_alice_dotenv(
     alice_home=_alice_home_webhook, project_env=Path(__file__).parent.parent / ".env"
 )
@@ -187,7 +188,17 @@ _DETAIL_MODES = frozenset({"hidden", "collapsed", "expanded"})
 _LONG_HANDLERS = frozenset(
     {
         "browser.manage",
+        # The surface RPCs shell out to agent-browser (stream status, cdp-url,
+        # viewport). Inline on the reader thread they froze every other RPC
+        # while the browser panel was open.
+        "browser.act",
+        "browser.input",
+        "browser.surface",
+        "browser.surface.close",
         "cli.exec",
+        # commands.catalog walks every SKILL.md (~50ms with hundreds of
+        # skills) and used to run inline on the stdin reader thread.
+        "commands.catalog",
         # Completion RPCs run inline on the reader thread by default, but both
         # can block it for seconds: complete.path spawns `git ls-files` and
         # fuzzy-ranks the whole repo (slow on large repos / WSL2 mounts), and
@@ -962,6 +973,42 @@ def _emit(event: str, sid: str, payload: dict | None = None):
     if payload is not None:
         params["payload"] = payload
     write_json({"jsonrpc": "2.0", "method": "event", "params": params})
+
+
+class _DeltaCoalescer:
+    """Batch provider chunks into one JSON-RPC frame per ~16 ms.
+
+    Without this every token meant a dict allocation, json.dumps, a pipe
+    write and a flush() syscall, plus a JSON.parse + dispatch on the Node
+    side.  The Ink client already coalesces at 16 ms, so batching here
+    loses no visual fidelity.
+    """
+
+    def __init__(self, sid: str, interval: float = 0.016):
+        self.sid = sid
+        self.interval = interval
+        self._chunks: list[str] = []
+        self._lock = threading.Lock()
+        self._timer: Optional[threading.Timer] = None
+
+    def feed(self, text: str) -> None:
+        if not text:
+            return
+        with self._lock:
+            self._chunks.append(text)
+            if self._timer is None:
+                self._timer = threading.Timer(self.interval, self.flush)
+                self._timer.daemon = True
+                self._timer.start()
+
+    def flush(self) -> None:
+        with self._lock:
+            timer, self._timer = self._timer, None
+            chunks, self._chunks = self._chunks, []
+        if timer is not None:
+            timer.cancel()
+        if chunks:
+            _emit("message.delta", self.sid, {"text": "".join(chunks)})
 
 
 def _emit_approval_request(sid: str, data: dict | None) -> None:
@@ -1835,15 +1882,51 @@ def _block(event: str, sid: str, payload: dict, timeout: int = 300) -> str:
         _pending[rid] = (sid, ev)
         payload["request_id"] = rid
         _pending_prompt_payloads[rid] = (event, dict(payload))
+    answered = False
     try:
         _emit(event, sid, payload)
-        ev.wait(timeout=timeout)
+        answered = ev.wait(timeout=timeout)
     finally:
         with _prompt_lock:
             _pending.pop(rid, None)
             _pending_prompt_payloads.pop(rid, None)
+    if not answered:
+        # The wait is over but the client is still rendering the prompt. Tell
+        # it the request expired so the dialog closes instead of sending an
+        # answer into the void ("no pending password request").
+        _emit_prompt_cancelled(rid, sid, event, "timeout")
     with _prompt_lock:
         return _answers.pop(rid, "")
+
+
+def _dirty_worktree_file_count(cwd: str) -> int:
+    """Count modified/untracked files in *cwd* (read-only) for /undo notices."""
+    if not cwd:
+        return 0
+    try:
+        res = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=normal"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=3,
+            stdin=subprocess.DEVNULL,
+        )
+        if res.returncode != 0:
+            return 0
+        return len([line for line in res.stdout.splitlines() if line.strip()])
+    except Exception:
+        return 0
+
+
+def _emit_prompt_cancelled(rid: str, sid: str, prompt: str, reason: str) -> None:
+    """Best-effort ``prompt.cancelled`` for a blocking prompt that will never
+    receive a respond RPC (timeout or interrupt). Clients use it to dismiss the
+    matching dialog by ``request_id``."""
+    try:
+        _emit("prompt.cancelled", sid, {"request_id": rid, "prompt": prompt, "reason": reason})
+    except Exception:
+        logger.debug("failed to emit prompt.cancelled for %s", rid, exc_info=True)
 
 
 def _clear_pending(sid: str | None = None) -> None:
@@ -1855,11 +1938,18 @@ def _clear_pending(sid: str | None = None) -> None:
     sessions sharing the same tui_gateway process.  When *sid* is
     None, every pending prompt is released (used during shutdown).
     """
+    released = []
     with _prompt_lock:
         for rid, (owner_sid, ev) in list(_pending.items()):
             if sid is None or owner_sid == sid:
                 _answers[rid] = ""
                 ev.set()
+                event, _payload = _pending_prompt_payloads.get(rid, ("", {}))
+                released.append((rid, owner_sid, event))
+    # Clients keep rendering the prompt until told otherwise; a released
+    # request that is never answered would leave a dead dialog behind.
+    for rid, owner_sid, event in released:
+        _emit_prompt_cancelled(rid, owner_sid, event, "cancelled")
 
 
 # ── Agent factory ────────────────────────────────────────────────────
@@ -2179,7 +2269,6 @@ def _append_model_switch_marker(session: dict | None, *, model: str, provider: s
     )
     # Persist as a user message, not a system message.  The gateway appends
     # this marker after prior conversation turns, and strict OpenAI-compatible
-    # providers (vLLM, Qwen) reject system messages that are not at the
     # beginning of the API message list (#48338).
     entry = {"role": "user", "content": marker}
 
@@ -3303,11 +3392,16 @@ def _on_tool_start(sid: str, tool_call_id: str, name: str, args: dict):
             pass
         session.setdefault("tool_started_at", {})[tool_call_id] = time.time()
     if _tool_progress_enabled(sid):
+        from agent.tool_executor import current_parallel_group
+
         payload = {
             "tool_id": tool_call_id,
             "name": name,
             "context": _tool_ctx(name, args),
         }
+        _group = current_parallel_group()
+        if _group:
+            payload["parallel_group"] = _group
         if _session_verbose(sid):
             args_text = _tool_args_text(args)
             if args_text:
@@ -3317,8 +3411,42 @@ def _on_tool_start(sid: str, tool_call_id: str, name: str, args: dict):
         _emit("tool.start", sid, payload)
 
 
+def _compact_tool_args_for_event(args: dict) -> dict:
+    """Keep the event payload small.
+
+    ``write_file``/``patch`` args contain the entire file body; shipping
+    those over JSON-RPC on every tool call cost hundreds of KB per turn even
+    though the Ink client only needs a short label (and ``todos`` for the
+    todo tracker).  Large values are replaced with an inert placeholder.
+    """
+    if not isinstance(args, dict):
+        return args
+    try:
+        if len(json.dumps(args, default=str)) <= 2048:
+            return args
+    except Exception:
+        return {}
+    compact = {}
+    for key, value in args.items():
+        if key == "todos":
+            compact[key] = value
+        elif isinstance(value, str) and len(value) > 256:
+            compact[key] = value[:256] + "…"
+        elif isinstance(value, (list, dict)) and len(str(value)) > 256:
+            compact[key] = f"<{type(value).__name__} omitted>"
+        else:
+            compact[key] = value
+    return compact
+
+
 def _on_tool_complete(sid: str, tool_call_id: str, name: str, args: dict, result: str):
-    payload = {"tool_id": tool_call_id, "name": name, "args": args}
+    from agent.tool_executor import current_parallel_group
+
+    payload = {"tool_id": tool_call_id, "name": name,
+               "args": _compact_tool_args_for_event(args)}
+    _group = current_parallel_group()
+    if _group:
+        payload["parallel_group"] = _group
     session = _sessions.get(sid)
     snapshot = None
     started_at = None
@@ -3636,7 +3764,23 @@ def _agent_cbs(sid: str) -> dict:
             {k: v for k, v in (("start", start), ("count", count)) if v is not None},
             timeout=30,
         ),
+        # workbench tool (desktop GUI): show/close are fire-and-forget events;
+        # list blocks until the renderer answers with its state snapshot.
+        "workbench_callback": lambda action, target=None, mode="keep", activate=True: _workbench_callback(
+            sid, action, target, mode, activate
+        ),
     }
+
+
+def _workbench_callback(sid: str, action: str, target, mode: str, activate: bool) -> str:
+    payload = {"action": action, "target": target, "mode": mode, "activate": bool(activate)}
+
+    if action == "list":
+        return _block("workbench.state.request", sid, {}, timeout=15)
+
+    _emit(f"workbench.{action}", sid, payload)
+
+    return json.dumps({"ok": True, **payload}, ensure_ascii=False)
 
 
 def _apply_project_workspace(task_id: str, path: str, _name: str = "") -> None:
@@ -3698,7 +3842,10 @@ def _wire_callbacks(sid: str):
     from tools.skills_tool import set_secret_capture_callback
     from tools.project_tools import set_project_workspace_callback
 
-    set_sudo_password_callback(lambda: _block("sudo.request", sid, {}, timeout=120))
+    # 300s matches clarify/secret: a human may have to fetch the password from
+    # a manager or another machine. The request is also released on interrupt,
+    # so this is an upper bound, not a deadline the user must beat.
+    set_sudo_password_callback(lambda: _block("sudo.request", sid, {}, timeout=300))
     set_project_workspace_callback(_apply_project_workspace)
 
     def secret_cb(env_var, prompt, metadata=None):
@@ -4634,7 +4781,9 @@ def _paginate_history(messages: list[dict], params: dict) -> dict:
     total = len(messages)
     for index, message in enumerate(messages):
         if isinstance(message, dict):
-            message["seq"] = index
+            # SQL-paged callers already know the absolute transcript index.
+            message["seq"] = int(message.get("_page_seq", index))
+            message.pop("_page_seq", None)
 
     def _int_param(name: str):
         raw = (params or {}).get(name)
@@ -4795,6 +4944,7 @@ def _start_inflight_turn(session: dict, text: Any) -> None:
     now = time.time()
     session["inflight_turn"] = {
         "assistant": "",
+        "_chunks": [],
         "started_at": now,
         "streaming": True,
         "updated_at": now,
@@ -4808,8 +4958,11 @@ def _append_inflight_delta(session: dict, delta: Any) -> None:
         return
     turn = session.get("inflight_turn")
     if not isinstance(turn, dict):
-        turn = {"assistant": "", "streaming": True, "user": ""}
-    turn["assistant"] = f"{turn.get('assistant') or ''}{text}"
+        turn = {"assistant": "", "_chunks": [], "streaming": True, "user": ""}
+    # Append-only chunks: rebuilding the whole reply string on every delta
+    # was O(n^2) (a 200 KB answer copied ~200 MB over 2000 chunks).
+    turn.setdefault("_chunks", []).append(text)
+    turn["assistant"] = ""
     turn["streaming"] = True
     turn["updated_at"] = time.time()
     session["inflight_turn"] = turn
@@ -4901,15 +5054,20 @@ def _drain_queued_prompt(rid, sid: str, session: dict) -> bool:
     return True
 
 
-def _inflight_snapshot(session: dict) -> dict | None:
+def _inflight_snapshot(session: dict, *, preview_only: bool = False) -> dict | None:
     turn = session.get("inflight_turn")
     if not isinstance(turn, dict):
         return None
     user = str(turn.get("user") or "").strip()
-    assistant = str(turn.get("assistant") or "")
+    chunks = turn.get("_chunks")
+    assistant = "".join(chunks) if chunks else str(turn.get("assistant") or "")
     streaming = bool(turn.get("streaming"))
     if not user and not assistant and not streaming:
         return None
+    if preview_only:
+        # session.active_list polls every 1.5s and only needs the preview;
+        # materialising a full in-flight reply there was O(reply) per poll.
+        return {"assistant": assistant[:160], "streaming": streaming, "user": user[:160]}
     return {
         "assistant": assistant,
         "streaming": streaming,
@@ -5761,7 +5919,7 @@ def _session_live_item(sid: str, session: dict, current_sid: str = "") -> dict:
     agent = session.get("agent")
     history = list(session.get("history") or [])
     status = _session_live_status(sid, session)
-    inflight = _inflight_snapshot(session)
+    inflight = _inflight_snapshot(session, preview_only=True)
     preview = _message_preview(history)
     if inflight:
         preview = inflight.get("assistant") or inflight.get("user") or preview
@@ -6363,9 +6521,34 @@ def _(rid, params: dict) -> dict:
     db = _get_db()
     if db is not None and session.get("session_key"):
         try:
-            history = db.get_messages_as_conversation(
-                session["session_key"], include_ancestors=True
+            # Page in SQL when the client asks for a page; only an unpaged
+            # request materialises the whole transcript.
+            def _intp(name):
+                try:
+                    return int(params.get(name)) if params.get(name) not in (None, "") else None
+                except (TypeError, ValueError):
+                    return None
+
+            limit, after_seq, before_seq = (
+                _intp("limit"), _intp("after_seq"), _intp("before_seq")
             )
+            if limit and limit > 0 and (after_seq is not None or before_seq is not None):
+                page = db.get_conversation_page(
+                    session["session_key"], limit=limit,
+                    after_seq=after_seq, before_seq=before_seq,
+                )
+                # _paginate_history assigns absolute seq numbers; offset the
+                # page so the client's cursor semantics stay unchanged.
+                start = (after_seq + 1) if after_seq is not None else None
+                if start is None and before_seq is not None:
+                    start = 0  # seq labels are cosmetic for backward paging
+                for index, msg in enumerate(page):
+                    msg["_page_seq"] = (start or 0) + index
+                history = page
+            else:
+                history = db.get_messages_as_conversation(
+                    session["session_key"], include_ancestors=True
+                )
         except Exception:
             pass
 
@@ -6651,6 +6834,14 @@ def _(rid, params: dict) -> dict:
     should_interrupt = bool(session.get("running"))
     if should_interrupt and hasattr(session["agent"], "interrupt"):
         session["agent"].interrupt()
+    # Cancel background subagents owned by this session (scoped: other chats'
+    # workers keep running). Synchronous children are cancelled via the agent.
+    try:
+        from tools.async_delegation import interrupt_session as _cancel_delegations
+
+        _cancel_delegations(session.get("session_key", ""), "session.interrupt")
+    except Exception:
+        pass
     with session["history_lock"]:
         session["_turn_cancel_requested"] = True
         session["queued_prompt"] = None
@@ -7482,13 +7673,17 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
                 else:
                     run_message = _enrich_with_attached_images(prompt, images)
 
+            delta_coalescer = _DeltaCoalescer(sid)
+
             def _stream(delta):
                 with session["history_lock"]:
                     _append_inflight_delta(session, delta)
-                payload = {"text": delta}
+                # Rendered fragments are incremental Rich ANSI, not a delta,
+                # so that (currently unused) path must stay unbatched.
                 if streamer and (r := streamer.feed(delta)) is not None:
-                    payload["rendered"] = r
-                _emit("message.delta", sid, payload)
+                    _emit("message.delta", sid, {"text": delta, "rendered": r})
+                else:
+                    delta_coalescer.feed(delta)
 
             run_kwargs = {
                 "conversation_history": list(history),
@@ -7658,6 +7853,7 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
             rendered = render_message(raw, cols)
             if rendered:
                 payload["rendered"] = rendered
+            delta_coalescer.flush()
             with session["history_lock"]:
                 _clear_inflight_turn(session)
             _emit("message.complete", sid, payload)
@@ -8681,6 +8877,13 @@ def _(rid, params: dict) -> dict:
     return _respond(rid, params, "text")
 
 
+@method("workbench.state.respond")
+def _(rid, params: dict) -> dict:
+    # `state` is a JSON string: {open, active, pane, tabs:[{key, kind, title,
+    # pinned, agent}]}. The renderer owns the Workbench store.
+    return _respond(rid, params, "state")
+
+
 @method("sudo.respond")
 def _(rid, params: dict) -> dict:
     return _respond(rid, params, "password")
@@ -9665,6 +9868,51 @@ def _(rid, params: dict) -> dict:
         return _err(rid, 5061, str(e))
 
 
+@method("purpose.catalog")
+def _(rid, params: dict) -> dict:
+    """List purpose presets and which ones are already applied."""
+    try:
+        from alice_cli.config import load_config
+        from alice_cli.presets import applied_presets, list_presets
+
+        applied = applied_presets(load_config())
+        return _ok(
+            rid,
+            {
+                "presets": [
+                    {**preset.to_dict(), "applied": preset.id in applied}
+                    for preset in list_presets()
+                ]
+            },
+        )
+    except Exception as e:
+        return _err(rid, 5040, str(e))
+
+
+@method("purpose.apply")
+def _(rid, params: dict) -> dict:
+    """Apply one or more purpose presets (additive, reversible)."""
+    raw = params.get("presets")
+    if isinstance(raw, str):
+        ids = [raw]
+    elif isinstance(raw, list):
+        ids = [str(p) for p in raw if p]
+    else:
+        return _err(rid, 5041, "presets must be a list of preset ids")
+    if not ids:
+        return _ok(rid, {"applied": {}, "unknown": []})
+    try:
+        from alice_cli.config import load_config, save_config
+        from alice_cli.presets import apply_presets
+
+        config = load_config()
+        summary = apply_presets(config, ids, platform="cli")
+        save_config(config)
+        return _ok(rid, summary)
+    except Exception as e:
+        return _err(rid, 5042, str(e))
+
+
 @method("config.get")
 def _(rid, params: dict) -> dict:
     key = params.get("key", "")
@@ -10171,9 +10419,11 @@ def _(rid, params: dict) -> dict:
 
         skill_count = 0
         try:
-            from agent.skill_commands import scan_skill_commands
+            from agent.skill_commands import get_skill_commands
 
-            for k, info in sorted(scan_skill_commands().items()):
+            # Cached variant: scan_skill_commands() clears the cache and
+            # re-reads every SKILL.md on each palette/slash popover open.
+            for k, info in sorted(get_skill_commands().items()):
                 d = str(info.get("description", "Skill"))
                 all_pairs.append([k, d[:120] + ("…" if len(d) > 120 else "")])
                 skill_count += 1
@@ -10327,11 +10577,11 @@ def _(rid, params: dict) -> dict:
 
     try:
         from agent.skill_commands import (
-            scan_skill_commands,
+            get_skill_commands,
             build_skill_invocation_message,
         )
 
-        cmds = scan_skill_commands()
+        cmds = get_skill_commands()
         key = f"/{name}"
         if key in cmds:
             msg = build_skill_invocation_message(
@@ -10645,8 +10895,12 @@ def _(rid, params: dict) -> dict:
         turn_word = "turn" if turns_undone == 1 else "turns"
         notice = (
             f"↶ Undid {turns_undone} {turn_word} ({rewound_count} message(s)). "
-            "Edit and resubmit, or send a new message."
+            "Edit and resubmit, or send a new message. "
+            "Files were not reverted — use /rollback to restore them."
         )
+        dirty = _dirty_worktree_file_count(_session_cwd(session))
+        if dirty:
+            notice += f" {dirty} changed file(s) in the workspace right now."
         return _ok(
             rid,
             {"type": "prefill", "message": target_text, "notice": notice},

@@ -496,6 +496,41 @@ describe('PaneShell composition', () => {
 
     expect($paneStates.get().preview?.widthOverride).toBe(340)
   })
+
+  it('swallows the click synthesized at the end of a drag', () => {
+    const onClick = vi.fn()
+    const rendered = render(
+      <PaneShell>
+        <Pane id="files" maxWidth={360} minWidth={200} resizable side="left" width="240px">
+          <span data-testid="files-content">files</span>
+        </Pane>
+        <PaneMain>
+          <button onClick={onClick} type="button">
+            target
+          </button>
+        </PaneMain>
+      </PaneShell>
+    )
+
+    const paneCell = rendered.getByTestId('files-content').parentElement
+
+    if (!(paneCell instanceof HTMLElement)) {
+      throw new Error('Expected pane cell element')
+    }
+
+    mockWidth(paneCell, 240)
+    const separator = rendered.getByLabelText('Resize files')
+
+    fireEvent.pointerDown(separator, { clientX: 240, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientX: 300 })
+    fireEvent.pointerUp(window, { clientX: 300 })
+
+    // The browser can synthesize this click over whatever sits under the
+    // pointer; it must not toggle a control.
+    fireEvent.click(rendered.getByRole('button', { name: 'target' }))
+
+    expect(onClick).not.toHaveBeenCalled()
+  })
 })
 
 describe('PaneShell declarative gates (Phase 1)', () => {

@@ -8,7 +8,6 @@ import {
   $pinnedDrawers,
   closeOtherStudyDrawers,
   migrateStudyLayoutOnce,
-  openPinnedDrawersOnce,
   reconcileStudyDrawersOnce,
   toggleDrawerPin
 } from './study-layout'
@@ -97,25 +96,26 @@ describe('drawer exclusivity', () => {
     expect($workbenchOpen.get()).toBe(true)
   })
 
-  it('boot keeps only pinned drawers open', () => {
+  it('boot closes every drawer, pinned or not', () => {
     setSidebarOpen(true)
     openWorkbench('terminal')
     toggleDrawerPin('sessions')
 
     reconcileStudyDrawersOnce()
 
-    expect($paneStates.get()['chat-sidebar']?.open).toBe(true)
+    expect($paneStates.get()['chat-sidebar']?.open).toBe(false)
     expect($workbenchOpen.get()).toBe(false)
   })
 
-  it('re-opens a pinned drawer on boot', () => {
+  it('keeps the pin after boot without forcing the drawer open', () => {
     reset()
     toggleDrawerPin('workbench')
     closeWorkbench()
 
-    openPinnedDrawersOnce()
+    reconcileStudyDrawersOnce()
 
-    expect($workbenchOpen.get()).toBe(true)
+    expect($pinnedDrawers.get()).toEqual(['workbench'])
+    expect($workbenchOpen.get()).toBe(false)
   })
 
   it('pinning opens the drawer and unpinning keeps it open', () => {

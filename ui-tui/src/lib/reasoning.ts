@@ -5,12 +5,29 @@ export interface SplitReasoning {
   text: string
 }
 
+// Compiling RegExp objects on every streaming frame (10 per call) was pure
+// churn; the pattern depends only on the tag and whether it is paired.
+const _REGEX_CACHE = new Map<string, RegExp>()
+function reasoningRegex(tag: string, paired: boolean): RegExp {
+  const key = `${paired ? 'p' : 'u'}:${tag}`
+  let re = _REGEX_CACHE.get(key)
+  if (!re) {
+    re = paired
+      ? new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>\\s*`, 'gi')
+      : new RegExp(`^\\s*<${tag}>([\\s\\S]*)$`, 'i')
+    _REGEX_CACHE.set(key, re)
+  }
+  // Global regexes keep lastIndex state across replace() calls; reset it.
+  re.lastIndex = 0
+  return re
+}
+
 export function splitReasoning(input: string): SplitReasoning {
   let text = input
   const reasoning: string[] = []
 
   for (const tag of TAGS) {
-    const paired = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>\\s*`, 'gi')
+    const paired = reasoningRegex(tag, true)
     text = text.replace(paired, (_m, inner: string) => {
       const trimmed = inner.trim()
 
@@ -26,7 +43,7 @@ export function splitReasoning(input: string): SplitReasoning {
     // paragraph after it. Real unclosed reasoning blocks always lead the
     // message — that's how reasoning models stream. See test
     // "does not strip trailing prose after a stray mid-text <think> mention".
-    const unclosed = new RegExp(`^\\s*<${tag}>([\\s\\S]*)$`, 'i')
+    const unclosed = reasoningRegex(tag, false)
     text = text.replace(unclosed, (_m, inner: string) => {
       const trimmed = inner.trim()
 

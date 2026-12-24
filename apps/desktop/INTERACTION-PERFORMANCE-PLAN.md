@@ -89,7 +89,7 @@ Implementado en esta sesión (2026-11-14). Evidencia al final de la sección.
 | P1.9 auto-flip de graph | ✅ | `graphify.test.ts` (`chatViewAfterSessionChange`, 4 casos) |
 | P1.10 fuente única de paneles | ✅ | `bindPaneGate` + `pane-visibility.test.ts` (2 tests) |
 | P1.11 registro de claves | ✅ (UI state) | `lib/persisted-keys.ts` + `persisted-keys.test.ts`; 4 stores migrados (`panes`, `review`, `preview`, `right-sidebar`) |
-| P2.1 switch de sesión | ✅ | `deferToIdle` para usage, `gh`/git diferidos por `$busy`, **AbortSignal** en el prefetch (`alice.test.ts`, 2 tests) y test A→B→A que demuestra que el resultado obsoleto no se aplica |
+| P2.1 switch de sesión | ✅ (orden de resume: ver desviación 7) | `deferToIdle` para usage, `gh`/git diferidos por `$busy`, **AbortSignal** en el prefetch (`alice.test.ts`, 2 tests), test A→B→A que demuestra que el resultado obsoleto no se aplica, solape seguro del prefetch (`canPrefetchBeforeProfileSwap`, `utils.test.ts`), equivalencia estructural (`jsonLikeEqual`) y asentamiento por `ResizeObserver` |
 | P2.2 telemetría dev-only | ✅ | `interaction-telemetry.test.ts` (4) + panel dev en Ajustes → About (`interaction-stats-panel.test.tsx`, 4) + instrumentación en los 5 flujos |
 | P2.3 CI budgets | ✅ mecanismo + job; ⏳ datos | Job no bloqueante `.github/workflows/desktop-interaction-perf.yml`: self-test + `--import/--baseline` (falla >40 %) + publica el capture como artifact. `perf-baseline.json` versionado con `meta {captured_at, commit, machine}` **sin cifras** (unmeasured a propósito) y `perf-captures/README.md` con el procedimiento `wails dev` → Copy JSON |
 | D0 baseline | ✅ | ver P0.2 |
@@ -130,6 +130,17 @@ Implementado en esta sesión (2026-11-14). Evidencia al final de la sección.
 6. **D3 — alcance.** Filas + las dos secciones estáticas de más coste (`SidebarNav`,
    `RecentsHeaderAction`) están memoizadas con conteo de renders. La lista virtualizada y el árbol
    de proyectos siguen re-renderizando con el parent (su output depende de esos datos).
+7. **P2.1 — orden de `resumeSession` (decisión de diseño, cerrado).** El prefetch del transcript
+   solo puede solaparse con `ensureGatewayProfile` cuando el gateway ya sirve el perfil de la
+   sesión: `canPrefetchBeforeProfileSwap($activeGatewayProfile, sessionProfile, watchWindow)`
+   decide, y en ese caso la petición arranca antes del await y se reutiliza después
+   (`earlyPrefetch ?? getSessionMessages(...)`). Un reordenamiento completo (prefetch antes de
+   resolver el id) exige resolver contra un perfil que aún no se conoce; hacerlo bien requiere un
+   **índice de sesiones perfil-agnóstico**, es decir, un cambio de arquitectura de la capa de
+   sesiones, no un ajuste del switch. El coste restante del resume se atacó por otras vías dentro
+   del mismo item: equivalencia estructural sin `JSON.stringify` y asentamiento del scroll por
+   `ResizeObserver`. No se fuerza concurrencia adicional porque resolvería contra el home
+   equivocado.
 
 ### Bugs de lógica encontrados durante la implementación
 

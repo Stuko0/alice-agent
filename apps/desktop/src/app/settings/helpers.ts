@@ -26,8 +26,8 @@ export const withoutKey = <T>(record: Record<string, T>, key: string) => {
 
 export const redactedValue = (v: string) => (v.length <= 8 ? '••••' : `${v.slice(0, 4)}...${v.slice(-4)}`)
 
-// Longest-prefix match so a more specific group like ``MINIMAX_CN_`` is
-// chosen over its shorter parent ``MINIMAX_``. Falls back to the bucket
+// Longest-prefix match so a more specific group like ``OPENAI_API_`` is
+// chosen over its shorter parent ``OPENAI_``. Falls back to the bucket
 // "Other" used by the Keys settings view for un-grouped env vars.
 export const providerGroup = (key: string) => {
   let best: (typeof PROVIDER_GROUPS)[number] | undefined

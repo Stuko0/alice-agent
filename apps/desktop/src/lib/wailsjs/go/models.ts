@@ -236,6 +236,20 @@ export namespace main {
 	        this.body = source["body"];
 	    }
 	}
+	export class ProxyApiRawResponse {
+	    status: number;
+	    body: any;
+	
+	    static createFrom(source: any = {}) {
+	        return new ProxyApiRawResponse(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.status = source["status"];
+	        this.body = source["body"];
+	    }
+	}
 	export class ReadTextResult {
 	    path: string;
 	    text: string;
@@ -334,6 +348,22 @@ export namespace main {
 	        this.handedOff = source["handedOff"];
 	        this.error = source["error"];
 	        this.message = source["message"];
+	    }
+	}
+	export class UpdateSettings {
+	    autoCheck: boolean;
+	    autoInstall: boolean;
+	    checkIntervalMinutes: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateSettings(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.autoCheck = source["autoCheck"];
+	        this.autoInstall = source["autoInstall"];
+	        this.checkIntervalMinutes = source["checkIntervalMinutes"];
 	    }
 	}
 	export class UpdateStatus {

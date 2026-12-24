@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { useGatewayRequest } from '@/app/gateway/hooks/use-gateway-request'
+import { recordSurfaceFrame } from '@/lib/interaction-telemetry'
 import { cn } from '@/lib/utils'
 
 import { createSurfaceController, type SurfaceController, type SurfaceInputEvent } from './surface-controller'
@@ -76,14 +77,104 @@ export function SurfaceBrowserView({
   // boolean so 60fps frames never re-render the pane.
   const [painted, setPainted] = useState(false)
   const paintedRef = useRef(false)
+  // Latest undrawn frame + whether one is being decoded. Frames arrive faster
+  // than WebKitGTK can decode them; without this the Image decodes queue up and
+  // both latency and memory grow without bound.
+  const pendingFrameRef = useRef<string | null>(null)
+  const frameRafRef = useRef(0)
+  const decodingRef = useRef(false)
   const [engineUrl, setEngineUrl] = useState('')
   const viewportRef = useRef({ height: 800, width: 1280 })
+  const lastSurfaceSizeRef = useRef<{ height: number; width: number } | null>(null)
   const callbacksRef = useRef({ onError, onTitle, onUrl, onUnavailable })
 
   callbacksRef.current = { onError, onTitle, onUrl, onUnavailable }
 
   useEffect(() => {
     let cancelled = false
+
+    // Paint at most one frame per animation frame, and only the newest one:
+    // dropping intermediate frames keeps the surface live under load instead
+    // of falling behind.
+    const paintFrame = async (base64: string) => {
+      const canvas = canvasRef.current
+      const ctx = canvas?.getContext('2d')
+
+      try {
+        if (!canvas || !ctx) {
+          return
+        }
+
+        if (typeof createImageBitmap === 'function') {
+          const binary = atob(base64)
+          const bytes = new Uint8Array(binary.length)
+
+          for (let index = 0; index < binary.length; index += 1) {
+            bytes[index] = binary.charCodeAt(index)
+          }
+
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+
+          if (canvas.width !== bitmap.width) {
+            canvas.width = bitmap.width
+          }
+
+          if (canvas.height !== bitmap.height) {
+            canvas.height = bitmap.height
+          }
+
+          ctx.drawImage(bitmap, 0, 0)
+          bitmap.close()
+          recordSurfaceFrame('painted')
+
+          return
+        }
+
+        await new Promise<void>(resolve => {
+          const image = new Image()
+
+          image.onload = () => {
+            if (canvas.width !== image.width) {
+              canvas.width = image.width
+            }
+
+            if (canvas.height !== image.height) {
+              canvas.height = image.height
+            }
+
+            ctx.drawImage(image, 0, 0)
+            recordSurfaceFrame('painted')
+            resolve()
+          }
+
+          image.onerror = () => resolve()
+          image.src = `data:image/jpeg;base64,${base64}`
+        })
+      } finally {
+        decodingRef.current = false
+        scheduleFramePaint()
+      }
+    }
+
+    const scheduleFramePaint = () => {
+      if (frameRafRef.current || decodingRef.current || pendingFrameRef.current === null) {
+        return
+      }
+
+      frameRafRef.current = window.requestAnimationFrame(() => {
+        frameRafRef.current = 0
+        const frame = pendingFrameRef.current
+
+        pendingFrameRef.current = null
+
+        if (frame === null) {
+          return
+        }
+
+        decodingRef.current = true
+        void paintFrame(frame)
+      })
+    }
 
     const controller = createSurfaceController({
       onError: message => {
@@ -97,31 +188,19 @@ export function SurfaceBrowserView({
         if (!paintedRef.current) {
           paintedRef.current = true
           debugLog(`first frame ${base64.length}`)
+          setPainted(true)
         }
 
-        setPainted(true)
+        recordSurfaceFrame('received')
 
-        const canvas = canvasRef.current
-
-        if (!canvas) {
-          return
+        if (pendingFrameRef.current !== null) {
+          // The previous frame was never painted: decoding can't keep up, so
+          // it is dropped in favour of the newer one.
+          recordSurfaceFrame('dropped')
         }
 
-        const image = new Image()
-
-        image.onload = () => {
-          if (canvas.width !== image.width) {
-            canvas.width = image.width
-          }
-
-          if (canvas.height !== image.height) {
-            canvas.height = image.height
-          }
-
-          canvas.getContext('2d')?.drawImage(image, 0, 0)
-        }
-
-        image.src = `data:image/jpeg;base64,${base64}`
+        pendingFrameRef.current = base64
+        scheduleFramePaint()
       },
       onStatus: status => {
         viewportRef.current = status.viewport
@@ -180,6 +259,13 @@ export function SurfaceBrowserView({
     return () => {
       cancelled = true
       controllerRef.current = null
+      pendingFrameRef.current = null
+
+      if (frameRafRef.current) {
+        window.cancelAnimationFrame(frameRafRef.current)
+        frameRafRef.current = 0
+      }
+
       onReady?.(false)
       void controller.close()
     }
@@ -208,7 +294,18 @@ export function SurfaceBrowserView({
         const rect = host.getBoundingClientRect()
 
         if (rect.width > 200 && rect.height > 200) {
-          void controllerRef.current?.resize(Math.round(rect.width), Math.round(rect.height))
+          const width = Math.round(rect.width)
+          const height = Math.round(rect.height)
+          // Re-applying the viewport re-encodes the whole screencast, so only
+          // send a real change (drag pauses used to resend the same size).
+          const last = lastSurfaceSizeRef.current
+
+          if (last && last.width === width && last.height === height) {
+            return
+          }
+
+          lastSurfaceSizeRef.current = { height, width }
+          void controllerRef.current?.resize(width, height)
         }
       }, 250)
     }
@@ -232,7 +329,9 @@ export function SurfaceBrowserView({
     }
 
     const check = () => void controllerRef.current?.healthCheck()
-    const timer = window.setInterval(check, 10_000)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {check()}
+    }, 10_000)
     const onVisible = () => {
       if (document.visibilityState === 'visible') {check()}
     }

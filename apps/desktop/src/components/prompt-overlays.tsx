@@ -35,6 +35,13 @@ import { $secretRequest, $sudoRequest, clearSecretRequest, clearSudoRequest } fr
 // fire a second `*.respond` alongside onOpenChange (double-send) or block the
 // backdrop-dismiss path.
 
+// The backend drops a blocking prompt on timeout or interrupt. A late answer
+// then fails with "no pending <kind> request" (tui_gateway _respond): clear
+// the dialog instead of leaving it open to be retried into the void.
+function isExpiredPromptError(error: unknown): boolean {
+  return error instanceof Error && /no pending .* request/i.test(error.message)
+}
+
 function SudoDialog() {
   const { t } = useI18n()
   const copy = t.prompts
@@ -71,6 +78,11 @@ function SudoDialog() {
         clearSudoRequest(request.sessionId, request.requestId)
       } catch (error) {
         notifyError(error, copy.sudoSendFailed)
+
+        if (isExpiredPromptError(error)) {
+          clearSudoRequest(request.sessionId, request.requestId)
+        }
+
         setSubmitting(false)
       }
     },
@@ -167,6 +179,11 @@ function SecretDialog() {
         clearSecretRequest(request.sessionId, request.requestId)
       } catch (error) {
         notifyError(error, copy.secretSendFailed)
+
+        if (isExpiredPromptError(error)) {
+          clearSecretRequest(request.sessionId, request.requestId)
+        }
+
         setSubmitting(false)
       }
     },

@@ -916,9 +916,17 @@ export function useMainApp(gw: GatewayClient) {
         return
       }
 
-      return respondWith('sudo.respond', { password: pw, request_id: overlay.sudo.requestId }, () => {
+      const requestId = overlay.sudo.requestId
+
+      return respondWith('sudo.respond', { password: pw, request_id: requestId }, () => {
         patchOverlayState({ sudo: null })
         patchUiState({ status: 'running…' })
+      }).then(ok => {
+        // The request expired/cancelled while the user was typing: close the
+        // stale overlay instead of leaving a dialog that can only fail again.
+        if (!ok) {
+          patchOverlayState(state => (state.sudo?.requestId === requestId ? { ...state, sudo: null } : state))
+        }
       })
     },
     [overlay.sudo, respondWith]
@@ -930,9 +938,15 @@ export function useMainApp(gw: GatewayClient) {
         return
       }
 
-      return respondWith('secret.respond', { request_id: overlay.secret.requestId, value }, () => {
+      const requestId = overlay.secret.requestId
+
+      return respondWith('secret.respond', { request_id: requestId, value }, () => {
         patchOverlayState({ secret: null })
         patchUiState({ status: 'running…' })
+      }).then(ok => {
+        if (!ok) {
+          patchOverlayState(state => (state.secret?.requestId === requestId ? { ...state, secret: null } : state))
+        }
       })
     },
     [overlay.secret, respondWith]

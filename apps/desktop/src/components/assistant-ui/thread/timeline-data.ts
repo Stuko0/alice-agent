@@ -47,6 +47,34 @@ export function deriveTimelineEntries(messages: readonly TimelineSourceMessage[]
 }
 
 /** Last user prompt at/above the viewport top (with slack); else first rendered. */
+/**
+ * Convert viewport-relative tops into content-relative offsets.
+ *
+ * Content-relative means "distance from the top of the scrollable content",
+ * independent of scrollTop. Measured once (on entries change / resize), then a
+ * scroll frame only needs to subtract scrollTop instead of forcing layout with
+ * a getBoundingClientRect per entry.
+ */
+export function contentRelativeOffsets(
+  viewportTops: readonly (number | null)[],
+  viewportTop: number,
+  scrollTop: number
+): (number | null)[] {
+  return viewportTops.map(top => (top == null ? null : top - viewportTop + scrollTop))
+}
+
+/** Active entry for a scroll position, from cached content-relative offsets. */
+export function activeIndexAtScroll(
+  contentOffsets: readonly (number | null)[],
+  scrollTop: number,
+  slack: number = 8
+): number {
+  return activeTimelineIndex(
+    contentOffsets.map(offset => (offset == null ? null : offset - scrollTop)),
+    slack
+  )
+}
+
 export function activeTimelineIndex(offsets: readonly (number | null)[], slack: number = 8): number {
   let active = -1
   let firstRendered = -1

@@ -5,7 +5,7 @@
 // partial locales should use `defineLocale()` so missing desktop-only strings
 // fall back to English while new keys remain type-checked.
 
-export type Locale = 'en' | 'zh' | 'zh-hant' | 'ja'
+export type Locale = 'en'
 
 export type ToolTitleKey =
   | 'browser_click'
@@ -368,11 +368,16 @@ export interface Translations {
       clear: string
       copy: string
       description: string
+      enable: string
       empty: string
       name: string
       p50: string
       p95: string
       samples: string
+      surfaceDropped: string
+      surfacePainted: string
+      surfaceReceived: string
+      surfaceTitle: string
       title: string
     }
     about: {
@@ -398,6 +403,8 @@ export interface Translations {
       justNowSuffix: string
       automaticUpdates: string
       automaticUpdatesDesc: string
+      automaticInstall: string
+      automaticInstallDesc: string
       branchCommit: (branch: string, commit: string) => string
       never: string
       justNow: string
@@ -2139,6 +2146,10 @@ export interface Translations {
     boundaryDesc: string
     reloadWindow: string
     openLogs: string
+    boundaryDetails: string
+    boundaryCopy: string
+    boundaryCopied: string
+    boundaryComponentStack: string
   }
 
   ui: {

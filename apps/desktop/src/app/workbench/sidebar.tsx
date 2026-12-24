@@ -81,7 +81,10 @@ export function WorkbenchSidebar({
   collapseLabel,
   switchSideLabel,
   toggleLabel,
-  defaultNarrowOpen = true,
+  // Off by default: narrowing the pane (e.g. while dragging its sash) used to
+  // pop the tree open over the preview. The toggle in the header is still there
+  // when the user wants the tree.
+  defaultNarrowOpen = false,
   children,
   main
 }: WorkbenchSidebarProps) {

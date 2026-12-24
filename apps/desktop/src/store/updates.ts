@@ -12,12 +12,13 @@ import type {
   DesktopUpdateProgress,
   DesktopUpdateStage,
   DesktopUpdateStatus,
-  DesktopVersionInfo
+  DesktopVersionInfo,
+  UpdateSettings
 } from '@/global'
 import { translateNow } from '@/i18n'
 import { persistString, storedString } from '@/lib/storage'
 import { dismissNotification, notify } from '@/store/notifications'
-import { $connection } from '@/store/session'
+import { $awaitingResponse, $busy, $connection } from '@/store/session'
 import type { BackendUpdateCheckResponse } from '@/types/alice'
 
 export interface UpdateApplyState {
@@ -52,6 +53,50 @@ export const $updateStatus = atom<DesktopUpdateStatus | null>(null)
 export const $backendUpdateStatus = atom<DesktopUpdateStatus | null>(null)
 export const $backendUpdateApply = atom<UpdateApplyState>(IDLE)
 export const $backendUpdateChecking = atom<boolean>(false)
+
+export const DEFAULT_UPDATE_SETTINGS: UpdateSettings = {
+  autoCheck: true,
+  autoInstall: false,
+  checkIntervalMinutes: 30
+}
+export const $updateSettings = atom<UpdateSettings>(DEFAULT_UPDATE_SETTINGS)
+
+export async function loadUpdateSettings(): Promise<UpdateSettings> {
+  const bridge = window.aliceDesktop?.updates
+  if (!bridge?.getSettings) {
+    return $updateSettings.get()
+  }
+  try {
+    const settings = await bridge.getSettings()
+    const next = { ...DEFAULT_UPDATE_SETTINGS, ...settings }
+    $updateSettings.set(next)
+    return next
+  } catch {
+    return $updateSettings.get()
+  }
+}
+
+export async function saveUpdateSettings(
+  patch: Partial<UpdateSettings>
+): Promise<UpdateSettings> {
+  const next = { ...$updateSettings.get(), ...patch }
+  if (next.autoInstall) {
+    next.autoCheck = true
+  }
+  const bridge = window.aliceDesktop?.updates
+  if (bridge?.setSettings) {
+    try {
+      const saved = await bridge.setSettings(next)
+      $updateSettings.set({ ...next, ...saved })
+      return $updateSettings.get()
+    } catch {
+      // Keep the UI usable even if the Go settings file is unwritable.
+    }
+  }
+  $updateSettings.set(next)
+  refreshUpdateTimer()
+  return next
+}
 
 export type UpdateTarget = 'client' | 'backend'
 export const $updateOverlayTarget = atom<UpdateTarget>('client')
@@ -293,6 +338,40 @@ export async function checkBackendUpdates(): Promise<DesktopUpdateStatus | null>
   }
 }
 
+/**
+ * Auto-install is deliberately narrow: only an installer-managed (non-git,
+ * non-remote) client, only when the session is idle, only once per available
+ * version. Source checkouts never auto-rebuild because that changes the
+ * developer's working tree.
+ */
+async function maybeAutoInstall(status: DesktopUpdateStatus | null): Promise<void> {
+  if (!status?.updateAvailable || status.supported === false || status.error) {
+    return
+  }
+  if (status.mode !== 'installer' || isRemoteMode()) {
+    return
+  }
+  const settings = $updateSettings.get()
+  if (!settings.autoInstall || !settings.autoCheck) {
+    return
+  }
+  if ($updateApply.get().applying || $busy.get() || $awaitingResponse.get()) {
+    return
+  }
+  const key = 'alice:auto-installed-version'
+  if (storedString(key) === status.targetSha) {
+    return
+  }
+  $updateOverlayTarget.set('client')
+  $updateOverlayOpen.set(true)
+  const result = await applyUpdates()
+  // Remember the version only after a successful hand-off: a failed download
+  // must be retried on the next check instead of being snoozed forever.
+  if (result?.ok || result?.handedOff) {
+    persistString(key, status.targetSha ?? '')
+  }
+}
+
 export async function checkUpdates(): Promise<DesktopUpdateStatus | null> {
   const bridge = window.aliceDesktop?.updates
 
@@ -306,6 +385,7 @@ export async function checkUpdates(): Promise<DesktopUpdateStatus | null> {
     const status = await bridge.check()
     $updateStatus.set(status)
     maybeNotifyUpdateAvailable(status)
+    void maybeAutoInstall(status)
     void refreshDesktopVersion()
 
     return status
@@ -600,10 +680,39 @@ function ingestProgress(payload: DesktopUpdateProgress): void {
 }
 
 let pollerStarted = false
+let progressUnsub: (() => void) | null = null
 let backgroundTimer: ReturnType<typeof setInterval> | null = null
 let lastFocusAt = 0
 let connectionUnsub: (() => void) | null = null
 let lastConnectionMode: string | undefined
+
+function checkAll(): void {
+  void checkBackendUpdates()
+  // The client check is the missing half: without it the "new version" toast
+  // only fired when the user opened About and pressed "Check now".
+  if ($updateSettings.get().autoCheck) {
+    void checkUpdates()
+  }
+}
+
+function armTimer(): void {
+  if (backgroundTimer !== null) {
+    clearInterval(backgroundTimer)
+    backgroundTimer = null
+  }
+  if (!pollerStarted) {
+    return
+  }
+  backgroundTimer = setInterval(
+    checkAll,
+    $updateSettings.get().checkIntervalMinutes * 60 * 1000
+  )
+}
+
+/** Re-arm the background timer after the user changes update settings. */
+export function refreshUpdateTimer(): void {
+  armTimer()
+}
 
 /** Wire up background polling + progress streaming. Idempotent. */
 export function startUpdatePoller(): void {
@@ -618,9 +727,11 @@ export function startUpdatePoller(): void {
   }
 
   pollerStarted = true
-  void checkBackendUpdates()
+  // Load persisted settings before the first client check so an explicit
+  // autoCheck=false is honored from the very first frame.
+  void loadUpdateSettings().then(checkAll)
   void refreshDesktopVersion()
-  bridge.onProgress(ingestProgress)
+  progressUnsub = bridge.onProgress(ingestProgress)
 
   // The poller starts at mount, before the gateway connects — so the first
   // backend check above sees mode≠remote and no-ops. Re-check once the
@@ -638,12 +749,7 @@ export function startUpdatePoller(): void {
   })
 
   window.addEventListener('focus', onFocus)
-  backgroundTimer = setInterval(
-    () => {
-      void checkBackendUpdates()
-    },
-    30 * 60 * 1000
-  )
+  armTimer()
 }
 
 export function stopUpdatePoller(): void {
@@ -655,6 +761,8 @@ export function stopUpdatePoller(): void {
   connectionUnsub?.()
   connectionUnsub = null
   lastConnectionMode = undefined
+  progressUnsub?.()
+  progressUnsub = null
   window.removeEventListener('focus', onFocus)
   pollerStarted = false
 }
@@ -667,6 +775,6 @@ function onFocus() {
   }
 
   lastFocusAt = now
-  void checkBackendUpdates()
+  checkAll()
   void refreshDesktopVersion()
 }

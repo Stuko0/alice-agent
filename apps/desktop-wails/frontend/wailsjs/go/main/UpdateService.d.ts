@@ -9,6 +9,8 @@ export function Check():Promise<main.UpdateStatus>;
 
 export function GetBranch():Promise<Record<string, string>>;
 
+export function GetSettings():Promise<main.UpdateSettings>;
+
 export function GetVersion():Promise<main.DesktopVersionInfo>;
 
 export function Reinstall():Promise<main.UpdateApplyResult>;
@@ -16,3 +18,5 @@ export function Reinstall():Promise<main.UpdateApplyResult>;
 export function SetBranch(arg1:string):Promise<Record<string, string>>;
 
 export function SetContext(arg1:context.Context,arg2:string):Promise<void>;
+
+export function SetSettings(arg1:main.UpdateSettings):Promise<main.UpdateSettings>;

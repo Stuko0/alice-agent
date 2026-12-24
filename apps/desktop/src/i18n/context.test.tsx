@@ -4,9 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AliceConfigRecord } from '@/alice'
 
 import { type I18nConfigClient, I18nProvider, useI18n } from './context'
-import type { Locale } from './types'
 
-function LanguageProbe({ target = 'zh' }: { target?: Locale }) {
+function LanguageProbe({ target = 'en' }: { target?: 'en' }) {
   const { isLoadingConfig, isSavingLocale, locale, saveError, setLocale, t } = useI18n()
 
   return (
@@ -43,13 +42,13 @@ describe('I18nProvider', () => {
 
   it('normalizes an initial locale alias and switches translations', async () => {
     render(
-      <I18nProvider configClient={null} initialLocale="zh-CN">
+      <I18nProvider configClient={null} initialLocale="en-US">
         <LanguageProbe target="en" />
       </I18nProvider>
     )
 
-    expect(screen.getByTestId('locale').textContent).toBe('zh')
-    expect(screen.getByTestId('label').textContent).toBe('语言')
+    expect(screen.getByTestId('locale').textContent).toBe('en')
+    expect(screen.getByTestId('label').textContent).toBe('Language')
 
     fireEvent.click(screen.getByRole('button', { name: 'switch' }))
 
@@ -59,7 +58,7 @@ describe('I18nProvider', () => {
 
   it('loads the initial locale from display.language config', async () => {
     const configClient: I18nConfigClient = {
-      getConfig: vi.fn().mockResolvedValue({ display: { language: 'zh-Hans' } }),
+      getConfig: vi.fn().mockResolvedValue({ display: { language: 'en' } }),
       saveConfig: vi.fn()
     }
 
@@ -71,8 +70,7 @@ describe('I18nProvider', () => {
 
     await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
 
-    expect(screen.getByTestId('locale').textContent).toBe('zh')
-    expect(screen.getByTestId('label').textContent).toBe('语言')
+    expect(screen.getByTestId('locale').textContent).toBe('en')
     expect(configClient.saveConfig).not.toHaveBeenCalled()
   })
 
@@ -83,7 +81,7 @@ describe('I18nProvider', () => {
     }
 
     render(
-      <I18nProvider configClient={configClient} initialLocale="zh">
+      <I18nProvider configClient={configClient} initialLocale="ja">
         <LanguageProbe />
       </I18nProvider>
     )
@@ -95,44 +93,6 @@ describe('I18nProvider', () => {
     expect(configClient.saveConfig).not.toHaveBeenCalled()
   })
 
-  it('loads zh-hant from display.language config', async () => {
-    const configClient: I18nConfigClient = {
-      getConfig: vi.fn().mockResolvedValue({ display: { language: 'zh-TW' } }),
-      saveConfig: vi.fn()
-    }
-
-    render(
-      <I18nProvider configClient={configClient} initialLocale="zh">
-        <LanguageProbe />
-      </I18nProvider>
-    )
-
-    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
-
-    expect(screen.getByTestId('locale').textContent).toBe('zh-hant')
-    expect(screen.getByTestId('save').textContent).toBe('儲存')
-    expect(configClient.saveConfig).not.toHaveBeenCalled()
-  })
-
-  it('loads ja from display.language config', async () => {
-    const configClient: I18nConfigClient = {
-      getConfig: vi.fn().mockResolvedValue({ display: { language: 'ja-JP' } }),
-      saveConfig: vi.fn()
-    }
-
-    render(
-      <I18nProvider configClient={configClient}>
-        <LanguageProbe />
-      </I18nProvider>
-    )
-
-    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
-
-    expect(screen.getByTestId('locale').textContent).toBe('ja')
-    expect(screen.getByTestId('save').textContent).toBe('保存')
-    expect(configClient.saveConfig).not.toHaveBeenCalled()
-  })
-
   it('does not overwrite unsupported configured languages', async () => {
     const configClient: I18nConfigClient = {
       getConfig: vi.fn().mockResolvedValue({ display: { language: 'de' } }),
@@ -140,7 +100,7 @@ describe('I18nProvider', () => {
     }
 
     render(
-      <I18nProvider configClient={configClient} initialLocale="zh">
+      <I18nProvider configClient={configClient} initialLocale="en">
         <LanguageProbe />
       </I18nProvider>
     )
@@ -170,7 +130,7 @@ describe('I18nProvider', () => {
 
     render(
       <I18nProvider configClient={configClient}>
-        <LanguageProbe />
+        <LanguageProbe target="en" />
       </I18nProvider>
     )
 
@@ -179,34 +139,9 @@ describe('I18nProvider', () => {
 
     await waitFor(() => expect(saveConfig).toHaveBeenCalledTimes(1))
     expect(saveConfig).toHaveBeenCalledWith({
-      display: { language: 'zh', skin: 'slate' },
+      display: { language: 'en', skin: 'slate' },
       terminal: { cwd: '/new' }
     })
-  })
-
-  it('saves newly supported locales to display.language', async () => {
-    const saveConfig = vi.fn().mockResolvedValue({ ok: true })
-
-    const configClient: I18nConfigClient = {
-      getConfig: vi
-        .fn()
-        .mockResolvedValueOnce({ display: { language: 'en' } })
-        .mockResolvedValueOnce({ display: { language: 'en', skin: 'mono' } }),
-      saveConfig
-    }
-
-    render(
-      <I18nProvider configClient={configClient}>
-        <LanguageProbe target="ja" />
-      </I18nProvider>
-    )
-
-    await waitFor(() => expect(screen.getByTestId('loading').textContent).toBe('false'))
-    fireEvent.click(screen.getByRole('button', { name: 'switch' }))
-
-    await waitFor(() => expect(saveConfig).toHaveBeenCalledTimes(1))
-    expect(saveConfig).toHaveBeenCalledWith({ display: { language: 'ja', skin: 'mono' } })
-    expect(screen.getByTestId('locale').textContent).toBe('ja')
   })
 
   it('rolls back the visible locale when saving fails', async () => {

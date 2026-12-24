@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -813,7 +814,10 @@ func cmdEnvForBackendWithDist(pm *PythonManager, projectRoot string, backendEnv 
 		}
 	}
 	envMap["PYTHONUNBUFFERED"] = "1"
-	envMap["PYTHONDONTWRITEBYTECODE"] = "1"
+	// Do NOT set PYTHONDONTWRITEBYTECODE: the bundled runtime imports ~455
+	// modules / 13 MB on every boot, and without .pyc files (fresh installs,
+	// bundle-scripted runtimes) that means re-parsing all of them each launch.
+	// A read-only install simply skips writing the cache, so this is safe.
 
 	env := make([]string, 0, len(envMap))
 	for k, v := range envMap {
@@ -951,6 +955,22 @@ func (pm *PythonManager) StartGateway() error {
 	// and the old GUI just sat on "Starting Alice" forever. Mirrors the
 	// Electron shell's backendSupportsServe guard.
 	backendSupportsServe := func(python, root string) bool {
+		// The probe boots a whole Python interpreter just to print argparse
+		// help (~0.5-2.5s cold).  Cache the answer by runtime identity; only
+		// an upgraded/changed interpreter pays it again.
+		cachePath := filepath.Join(pm.aliceHome, "desktop-serve-support.json")
+		key := python + "|" + root
+		if st, err := os.Stat(python); err == nil {
+			key += "|" + strconv.FormatInt(st.Size(), 10) + "|" + strconv.FormatInt(st.ModTime().UnixNano(), 10)
+		}
+		if raw, err := os.ReadFile(cachePath); err == nil {
+			var cached map[string]bool
+			if json.Unmarshal(raw, &cached) == nil {
+				if supported, ok := cached[key]; ok {
+					return supported
+				}
+			}
+		}
 		// Bounded context: 15s for a cold interpreter on a spinning disk /
 		// AV-scanned Windows install to import alice_cli. Without the bound,
 		// a broken runtime that ignores `--help` and starts serving (e.g. a
@@ -964,7 +984,19 @@ func (pm *PythonManager) StartGateway() error {
 		probe.Env = cmdEnvForBackendWithDist(pm, projectRoot, backendEnv, webDist)
 		probe.Stdout = io.Discard
 		probe.Stderr = io.Discard
-		return probe.Run() == nil
+		supported := probe.Run() == nil
+		if raw, err := os.ReadFile(cachePath); err == nil {
+			var cached map[string]bool
+			if json.Unmarshal(raw, &cached) == nil {
+				cached[key] = supported
+				if out, err := json.Marshal(cached); err == nil {
+					_ = os.WriteFile(cachePath, out, 0600)
+				}
+				return supported
+			}
+		}
+		_ = os.WriteFile(cachePath, []byte(fmt.Sprintf(`{%q: %t}`, key, supported)), 0600)
+		return supported
 	}
 
 	serveArgs := []string{"-m", "alice_cli.main", "serve", "--host", "127.0.0.1", "--port", "0"}
@@ -1025,7 +1057,12 @@ func (pm *PythonManager) StartGateway() error {
 	stderrWriter := io.MultiWriter(logFile, &stderrTailWriter{pm: pm})
 	cmd.Stderr = stderrWriter
 
-	pm.portReady = make(chan struct{})
+	// Never replace the channel here: the renderer can be waiting on the
+	// constructor's channel while this long probe runs, and a replacement
+	// leaves that waiter stuck until the full health timeout (#boot-hang).
+	if pm.portReady == nil {
+		pm.portReady = make(chan struct{})
+	}
 	pm.mu.Unlock()
 
 	// Boot-progress event for the spawn step — emitted after Unlock because
@@ -1198,7 +1235,12 @@ func (pm *PythonManager) StopGateway() error {
 	}
 
 	pm.port = 0
-	pm.portReady = make(chan struct{})
+	// Clear (rather than replace) the announcement channel so StartGateway
+	// creates a fresh one for the next process.  Also clear `started`:
+	// otherwise RestartGateway's Stop→Start is a no-op and the only recovery
+	// is restarting the whole app.
+	pm.portReady = nil
+	pm.started = false
 
 	activeCmdMu.Lock()
 	cmd := activeCmd
@@ -1269,8 +1311,12 @@ func (pm *PythonManager) WaitForHealthy(timeoutSeconds int) bool {
 	timeout := time.Duration(timeoutSeconds) * time.Second
 	deadline := time.Now().Add(timeout)
 
+	// Snapshot under the lock: StartGateway/StopGateway mutate this field.
+	pm.mu.Lock()
+	portReady := pm.portReady
+	pm.mu.Unlock()
 	select {
-	case <-pm.portReady:
+	case <-portReady:
 		log.Printf("[Wails] Port announcement received")
 	case <-time.After(timeout):
 		log.Printf("[Wails] Timeout waiting for port announcement")

@@ -4,6 +4,7 @@ import type { ChatMessage } from '@/lib/chat-messages'
 import type { SessionInfo } from '@/types/alice'
 
 import {
+  canPrefetchBeforeProfileSwap,
   chatMessageArraysEquivalent,
   isSessionGoneError,
   reconcileResumeMessages,
@@ -85,5 +86,19 @@ describe('reconcileResumeMessages', () => {
 
     const [out] = reconcileResumeMessages(next, previous)
     expect(out.parts.some(p => p.type === 'reasoning')).toBe(true)
+  })
+})
+
+describe('canPrefetchBeforeProfileSwap', () => {
+  it('allows the overlap only when the gateway already serves the profile', () => {
+    expect(canPrefetchBeforeProfileSwap('default', undefined, false)).toBe(true)
+    expect(canPrefetchBeforeProfileSwap('default', 'default', false)).toBe(true)
+    expect(canPrefetchBeforeProfileSwap('work', 'work', false)).toBe(true)
+    expect(canPrefetchBeforeProfileSwap('default', 'work', false)).toBe(false)
+    expect(canPrefetchBeforeProfileSwap('work', null, false)).toBe(false)
+  })
+
+  it('never prefetches early for watch windows', () => {
+    expect(canPrefetchBeforeProfileSwap('work', 'work', true)).toBe(false)
   })
 })

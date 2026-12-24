@@ -3,7 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   INTERACTION_SAMPLE_LIMIT,
   clearInteractionSamples,
+  clearSurfaceFrameStats,
+  exportInteractionSamplesJson,
+  recordSurfaceFrame,
+  surfaceFrameStats,
+  disableInteractionTelemetryCapture,
+  enableInteractionTelemetryCapture,
   interactionSamples,
+  isInteractionTelemetryEnabled,
   recordInteraction,
   setInteractionTelemetryEnabled,
   startInteraction
@@ -16,8 +23,10 @@ describe('interaction telemetry', () => {
   })
 
   afterEach(() => {
+    disableInteractionTelemetryCapture()
     setInteractionTelemetryEnabled(true)
     clearInteractionSamples()
+    vi.unstubAllEnvs()
   })
 
   it('records a completed interaction with a duration', () => {
@@ -52,6 +61,21 @@ describe('interaction telemetry', () => {
     expect(samples[samples.length - 1].ms).toBe(INTERACTION_SAMPLE_LIMIT + 39)
   })
 
+  it('can be opted into from a production build (Settings → About)', () => {
+    vi.stubEnv('MODE', 'production')
+
+    expect(isInteractionTelemetryEnabled()).toBe(false)
+
+    enableInteractionTelemetryCapture()
+    expect(isInteractionTelemetryEnabled()).toBe(true)
+
+    recordInteraction('toggle-terminal', 8)
+    expect(interactionSamples()).toHaveLength(1)
+
+    disableInteractionTelemetryCapture()
+    expect(isInteractionTelemetryEnabled()).toBe(false)
+  })
+
   it('is a no-op when telemetry is disabled (production build)', () => {
     setInteractionTelemetryEnabled(false)
 
@@ -59,5 +83,41 @@ describe('interaction telemetry', () => {
     recordInteraction('toggle-graph', 99)
 
     expect(interactionSamples()).toHaveLength(0)
+  })
+})
+
+describe('surface frame counters', () => {
+  beforeEach(() => {
+    setInteractionTelemetryEnabled(true)
+    clearSurfaceFrameStats()
+  })
+
+  afterEach(() => {
+    clearSurfaceFrameStats()
+  })
+
+  it('counts received, painted and dropped frames', () => {
+    recordSurfaceFrame('received', 3)
+    recordSurfaceFrame('painted', 2)
+    recordSurfaceFrame('dropped')
+
+    expect(surfaceFrameStats()).toEqual({ dropped: 1, painted: 2, received: 3 })
+  })
+
+  it('rides along in the harness capture', () => {
+    recordSurfaceFrame('received', 2)
+
+    expect(JSON.parse(exportInteractionSamplesJson()).surface).toEqual({
+      dropped: 0,
+      painted: 0,
+      received: 2
+    })
+  })
+
+  it('records nothing when telemetry is disabled', () => {
+    setInteractionTelemetryEnabled(false)
+    recordSurfaceFrame('received', 5)
+
+    expect(surfaceFrameStats()).toEqual({ dropped: 0, painted: 0, received: 0 })
   })
 })

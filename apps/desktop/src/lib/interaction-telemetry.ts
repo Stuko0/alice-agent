@@ -34,9 +34,27 @@ export function setInteractionTelemetryEnabled(value: boolean): void {
   forcedOff = !value
 }
 
+// Explicit opt-in for a packaged build: the Settings → About panel offers
+// "Enable capture" so a user can record a baseline from the real Wails app
+// without running a dev server. Session-only on purpose (no steady-state cost
+// after a restart).
+let captureOverride = false
+
+export function enableInteractionTelemetryCapture(): void {
+  captureOverride = true
+}
+
+export function disableInteractionTelemetryCapture(): void {
+  captureOverride = false
+}
+
 const enabled = (): boolean => {
   if (forcedOff) {
     return false
+  }
+
+  if (captureOverride) {
+    return true
   }
 
   try {
@@ -168,7 +186,51 @@ export function summarizeInteractionSamples(samples: readonly InteractionSample[
     .sort((a, b) => a.name.localeCompare(b.name))
 }
 
+// ── Surface frame counters ──────────────────────────────────────────────────
+// The browser panel paints a screencast; the interesting numbers are how many
+// frames arrived, how many reached the canvas and how many were dropped because
+// decoding could not keep up. Counters (not samples) because each frame is one
+// event and only the ratio matters.
+
+export interface SurfaceFrameStats {
+  dropped: number
+  painted: number
+  received: number
+}
+
+const surfaceFrames: SurfaceFrameStats = { dropped: 0, painted: 0, received: 0 }
+
+const surfaceGlobal = globalThis as {
+  __aliceSurfaceStats?: Readonly<SurfaceFrameStats>
+}
+
+function publishSurface(): void {
+  if (typeof window !== 'undefined') {
+    surfaceGlobal.__aliceSurfaceStats = { ...surfaceFrames }
+  }
+}
+
+export function recordSurfaceFrame(kind: keyof SurfaceFrameStats, count = 1): void {
+  if (!enabled() || count <= 0) {
+    return
+  }
+
+  surfaceFrames[kind] += count
+  publishSurface()
+}
+
+export function surfaceFrameStats(): SurfaceFrameStats {
+  return { ...surfaceFrames }
+}
+
+export function clearSurfaceFrameStats(): void {
+  surfaceFrames.dropped = 0
+  surfaceFrames.painted = 0
+  surfaceFrames.received = 0
+  publishSurface()
+}
+
 /** JSON export for the latency harness (`measure-interactions.mjs --import`). */
 export function exportInteractionSamplesJson(): string {
-  return JSON.stringify({ samples, version: 1 })
+  return JSON.stringify({ samples, surface: surfaceFrameStats(), version: 1 })
 }

@@ -28,7 +28,7 @@ function provider(id: string, loggedIn: boolean, patch: Partial<OAuthProvider> =
     docs_url: '',
     flow: 'device_code',
     id,
-    name: id === 'xai-oauth' ? 'xAI Grok' : 'MiniMax',
+    name: 'xAI Grok',
     status: {
       logged_in: loggedIn
     },
@@ -60,7 +60,7 @@ beforeEach(() => {
   getEnvVars.mockResolvedValue({})
   disconnectOAuthProvider.mockResolvedValue({ ok: true, provider: 'xai-oauth' })
   listOAuthProviders.mockResolvedValue({
-    providers: [provider('xai-oauth', true), provider('minimax-oauth', false)]
+    providers: [provider('xai-oauth', true)]
   })
   vi.spyOn(window, 'confirm').mockReturnValue(true)
 })
@@ -100,20 +100,20 @@ describe('ProvidersSettings', () => {
   it('does not offer removal for externally managed providers', async () => {
     listOAuthProviders.mockResolvedValue({
       providers: [
-        provider('qwen-oauth', true, {
-          cli_command: 'alice auth add qwen-oauth',
-          disconnect_hint: "Use `alice auth add qwen-oauth` or that provider's CLI to remove it.",
+        provider('openai-codex', true, {
+          cli_command: 'alice auth add openai-codex',
+          disconnect_hint: "Use `alice auth add openai-codex` or that provider's CLI to remove it.",
           disconnectable: false,
           flow: 'external',
-          name: 'Qwen (via Qwen CLI)'
+          name: 'OpenAI OAuth (ChatGPT)'
         })
       ]
     })
 
     await renderProvidersSettings()
 
-    expect(await screen.findByText('Qwen Code')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Remove Qwen Code' })).toBeNull()
+    expect(await screen.findByText('OpenAI OAuth (ChatGPT)')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Remove OpenAI OAuth (ChatGPT)' })).toBeNull()
     expect(screen.getByText(/managed by its own CLI/)).toBeTruthy()
   })
 

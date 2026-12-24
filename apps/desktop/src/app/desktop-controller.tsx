@@ -98,27 +98,20 @@ import {
   closeOtherStudyDrawers,
   isDrawerPinned,
   migrateStudyLayoutOnce,
-  openPinnedDrawersOnce,
   reconcileStudyDrawersOnce,
   toggleDrawerPin
 } from './shell/study-layout'
 import type { TitlebarTool } from './shell/titlebar-controls'
 import { useGroupRegistry } from './shell/use-group-registry'
 import { WorkbenchPane, WorkbenchTabs } from './workbench'
+import { WorkbenchStateResponder } from './workbench/workbench-state-responder'
 import { WorkbenchBottomPanel } from './workbench/bottom'
 
-const AgentsView = lazy(async () => ({ default: (await import('./agents')).AgentsView }))
 const ArtifactsView = lazy(async () => ({ default: (await import('./artifacts')).ArtifactsView }))
-const CommandCenterView = lazy(async () => ({ default: (await import('./command-center')).CommandCenterView }))
-const CronView = lazy(async () => ({ default: (await import('./cron')).CronView }))
-const StarmapView = lazy(async () => ({ default: (await import('./starmap')).StarmapView }))
 const MessagingView = lazy(async () => ({ default: (await import('./messaging')).MessagingView }))
-const ProfilesView = lazy(async () => ({ default: (await import('./profiles')).ProfilesView }))
 migrateStudyLayoutOnce()
 reconcileStudyDrawersOnce()
-openPinnedDrawersOnce()
 
-const SettingsView = lazy(async () => ({ default: (await import('./settings')).SettingsView }))
 const SkillsView = lazy(async () => ({ default: (await import('./skills')).SkillsView }))
 
 // Latest cron-job sessions surfaced in the collapsed "Cron jobs" section. The
@@ -1215,7 +1208,7 @@ export function DesktopController() {
           openAtom={$sidebarOpen}
           pinned={pinnedDrawers.includes('sessions')}
           resizable
-          side="left"
+          side={sidebarSide}
           warmOnIdle
         >
           {sidebar}
@@ -1224,6 +1217,7 @@ export function DesktopController() {
       <PaneMain>
         <MainPaneRoutes
           chat={chatView}
+          chatInert={overlayOpen}
           chatVisible={chatOpen || overlayOpen}
           pages={{
             artifacts: (
@@ -1255,6 +1249,7 @@ export function DesktopController() {
       {/* One right-hand panel (left in the flipped layout) with the Review,
           Terminal, Files and Browser tabs. */}
       {workbenchPane}
+      <WorkbenchStateResponder requestGateway={requestGateway} />
     </AppShell>
   )
 }

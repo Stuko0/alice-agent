@@ -117,15 +117,16 @@ describe('WorkbenchSidebar', () => {
 
       const toggle = await screen.findByRole('button', { name: 'Show sidebar' })
 
-      // Files/Review are navigation-first: the narrow overlay opens by default.
+      // Narrow does NOT auto-open the overlay: a resize (dragging the sash)
+      // must not pop the tree over the preview. The toggle is the way in.
       expect(screen.getByText('MAIN REGION')).toBeTruthy()
-      expect(screen.getByText('SIDEBAR BODY')).toBeTruthy()
-
-      fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }))
       expect(screen.queryByText('SIDEBAR BODY')).toBeNull()
 
       fireEvent.click(toggle)
       expect(screen.getByText('SIDEBAR BODY')).toBeTruthy()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Hide sidebar' }))
+      expect(screen.queryByText('SIDEBAR BODY')).toBeNull()
     } finally {
       ;(globalThis as { ResizeObserver?: unknown }).ResizeObserver = original
     }

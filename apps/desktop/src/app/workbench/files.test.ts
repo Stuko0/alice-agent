@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
+import { $sidebarOpen, setSidebarOpen } from '@/store/layout'
+import { $workbenchOpen, closeWorkbench } from '@/store/workbench'
+
 import {
   $fileActivity,
   $missingFiles,
@@ -7,7 +10,8 @@ import {
   fileTabKey,
   fileTabPath,
   markFileActivity,
-  markFileMissing
+  markFileMissing,
+  openFileWorkbenchTab
 } from './files'
 
 describe('file tab keys', () => {
@@ -56,5 +60,21 @@ describe('file tab status', () => {
 
     expect($missingFiles.get()['/repo/a.ts']).toBeUndefined()
     expect($fileActivity.get()['/repo/a.ts']).toBeUndefined()
+  })
+})
+
+describe('opening a file tab', () => {
+  beforeEach(() => {
+    closeWorkbench()
+    setSidebarOpen(false)
+  })
+
+  it('closes the sessions drawer like any manual workbench open', () => {
+    setSidebarOpen(true)
+
+    openFileWorkbenchTab('/work/.alice/plans/plan.md')
+
+    expect($workbenchOpen.get()).toBe(true)
+    expect($sidebarOpen.get()).toBe(false)
   })
 })

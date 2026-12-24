@@ -211,6 +211,8 @@ declare global {
         apply: (opts?: DesktopUpdateApplyOptions) => Promise<DesktopUpdateApplyResult>
         getBranch: () => Promise<{ branch: string }>
         setBranch: (name: string) => Promise<{ branch: string }>
+        getSettings: () => Promise<UpdateSettings>
+        setSettings: (settings: UpdateSettings) => Promise<UpdateSettings>
         onProgress: (callback: (payload: DesktopUpdateProgress) => void) => () => void
       }
       uninstall: {
@@ -303,6 +305,12 @@ export interface DesktopUpdateCommit {
   summary: string
   author: string
   at: number
+}
+
+export interface UpdateSettings {
+  autoCheck: boolean
+  autoInstall: boolean
+  checkIntervalMinutes: number
 }
 
 export interface DesktopUpdateStatus {

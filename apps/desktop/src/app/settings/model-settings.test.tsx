@@ -48,14 +48,13 @@ beforeEach(() => {
         authenticated: true,
         capabilities: { 'alice-4': { reasoning: true, fast: true } }
       },
-      // An unconfigured api_key provider — surfaced by the full-universe payload.
       {
-        name: 'DeepSeek',
-        slug: 'deepseek',
+        name: 'Arcee AI',
+        slug: 'arcee',
         models: [],
         authenticated: false,
         auth_type: 'api_key',
-        key_env: 'DEEPSEEK_API_KEY'
+        key_env: 'ARCEE_API_KEY'
       }
     ]
   })
@@ -64,7 +63,7 @@ beforeEach(() => {
     tasks: [{ task: 'vision', provider: 'auto', model: '', base_url: '' }]
   })
   setModelAssignment.mockResolvedValue({ provider: 'openrouter', model: 'anthropic/claude-opus-4.8', gateway_tools: [] })
-  getRecommendedDefaultModel.mockResolvedValue({ provider: 'deepseek', model: 'deepseek-chat', free_tier: null })
+  getRecommendedDefaultModel.mockResolvedValue({ provider: 'openrouter', model: 'openai/gpt-5.5', free_tier: null })
   getMoaModels.mockResolvedValue(null)
   setEnvVar.mockResolvedValue({ ok: true })
   getAliceConfigRecord.mockResolvedValue({ agent: { reasoning_effort: 'medium', service_tier: 'normal' } })
@@ -98,7 +97,7 @@ describe('ModelSettings', () => {
     // provider is the unique signal of the full universe. (The "Set up …" CTA
     // is conditional on the *selected* provider, so it is not asserted here.)
     expect((await screen.findAllByText('Nous')).length).toBeGreaterThan(0)
-    expect(await screen.findByText(/DeepSeek/)).toBeTruthy()
+    expect(await screen.findByText(/Arcee AI/)).toBeTruthy()
   })
 
   it('activates an unconfigured api_key provider inline by saving its key', async () => {
@@ -109,17 +108,17 @@ describe('ModelSettings', () => {
     // Open the provider Select and pick the unconfigured provider.
     const triggers = screen.getAllByRole('combobox')
     fireEvent.click(triggers[0])
-    const deepseekOption = await screen.findByText(/DeepSeek/)
-    fireEvent.click(deepseekOption)
+    const arceeOption = await screen.findByText(/Arcee AI/)
+    fireEvent.click(arceeOption)
 
     // The inline key input appears for an api_key provider that needs setup.
-    const keyInput = await screen.findByPlaceholderText(/Paste DEEPSEEK_API_KEY/)
+    const keyInput = await screen.findByPlaceholderText(/Paste ARCEE_API_KEY/)
     fireEvent.change(keyInput, { target: { value: 'sk-test-123' } })
 
     const activate = await screen.findByRole('button', { name: /Activate/ })
     fireEvent.click(activate)
 
-    await waitFor(() => expect(setEnvVar).toHaveBeenCalledWith('DEEPSEEK_API_KEY', 'sk-test-123'))
+    await waitFor(() => expect(setEnvVar).toHaveBeenCalledWith('ARCEE_API_KEY', 'sk-test-123'))
   })
 
   it('writes the profile default speed (service_tier) when the fast switch is toggled', async () => {

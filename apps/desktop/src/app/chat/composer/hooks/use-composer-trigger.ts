@@ -45,7 +45,31 @@ export function useComposerTrigger({
   setComposerText,
   slash
 }: UseComposerTriggerOptions) {
-  const [trigger, setTrigger] = useState<TriggerState | null>(null)
+  const [trigger, setTriggerState] = useState<TriggerState | null>(null)
+  // Latest trigger outside React state, so refreshTrigger stays referentially
+  // stable (it used to depend on `trigger`, which changed on every keystroke).
+  const triggerRef = useRef<TriggerState | null>(null)
+  // Commit a trigger only when it actually differs: refreshTrigger runs after
+  // every input/keyup, and a fresh object with the same kind/query/tokenLength
+  // re-rendered the whole composer (and its popover effect) for nothing.
+  const setTrigger = useCallback((next: TriggerState | null) => {
+    const prev = triggerRef.current
+
+    if (prev === next) {return}
+
+    if (
+      prev &&
+      next &&
+      prev.kind === next.kind &&
+      prev.query === next.query &&
+      prev.tokenLength === next.tokenLength
+    ) {
+      return
+    }
+
+    triggerRef.current = next
+    setTriggerState(next)
+  }, [])
   const [triggerActive, setTriggerActive] = useState(0)
   const [triggerItems, setTriggerItems] = useState<readonly Unstable_TriggerItem[]>([])
   // Set synchronously in keydown when the open trigger popover consumes a
@@ -72,7 +96,7 @@ export function useComposerTrigger({
     const rawText = editor.textContent ?? ''
 
     if (!rawText.includes('@') && !rawText.includes('/')) {
-      if (trigger) {
+      if (triggerRef.current) {
         setTrigger(null)
         setTriggerActive(0)
       }
@@ -97,10 +121,12 @@ export function useComposerTrigger({
     // the query/kind differs). Re-detecting the *same* trigger — e.g. on a
     // caret move (mouseup) or a stray refresh — must preserve the user's
     // current selection instead of snapping back to the first item.
-    if (detected?.kind !== trigger?.kind || detected?.query !== trigger?.query) {
+    const previous = triggerRef.current
+
+    if (detected?.kind !== previous?.kind || detected?.query !== previous?.query) {
       setTriggerActive(0)
     }
-  }, [editorRef, trigger])
+  }, [editorRef, setTrigger])
 
   const triggerAdapter: Unstable_TriggerAdapter | null =
     trigger?.kind === '@' ? at.adapter : trigger?.kind === '/' ? slash.adapter : null

@@ -4,6 +4,7 @@ import { type FC, type ReactNode, useCallback, useRef, useState } from 'react'
 import { DirectiveContent } from '@/components/assistant-ui/directive-text'
 import { messageAttachmentRefs, messageContentText } from '@/components/assistant-ui/thread/content'
 import { type RestoreMessageTarget } from '@/components/assistant-ui/thread/types'
+import { useUserMessageIndex } from '@/components/assistant-ui/thread/user-message-index'
 import { UserMessageText } from '@/components/assistant-ui/thread/user-message-text'
 import { Codicon } from '@/components/ui/codicon'
 import { useResizeObserver } from '@/hooks/use-resize-observer'
@@ -108,7 +109,15 @@ export const UserMessage: FC<{
   const messageText = messageContentText(content)
   const threadRunning = useAuiState(s => s.thread.isRunning)
 
+  // The thread list provides a shared O(1) index; the fallback keeps this
+  // component working when it renders outside that list (tests, other surfaces).
+  const sharedIndex = useUserMessageIndex(messageId)
+
   const latestUserId = useAuiState(s => {
+    if (sharedIndex) {
+      return sharedIndex.latestUserId
+    }
+
     for (let i = s.thread.messages.length - 1; i >= 0; i--) {
       const message = s.thread.messages[i] as { id?: string; role?: string }
 
@@ -121,6 +130,10 @@ export const UserMessage: FC<{
   })
 
   const runtimeUserOrdinal = useAuiState(s => {
+    if (sharedIndex) {
+      return sharedIndex.ordinals.get(s.message.id) ?? null
+    }
+
     let ordinal = 0
 
     for (const message of s.thread.messages) {

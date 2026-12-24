@@ -17,6 +17,17 @@ import { applyAutoSpeakFromConfig } from '@/store/voice-prefs'
 const DEFAULT_VOICE_SECONDS = 120
 const FAST_TIERS = new Set(['fast', 'priority', 'on'])
 
+// DEFAULT_CONFIG is static for the life of the renderer. This refresh runs
+// on every session.info (session build/resume, reconnect, turn boundaries);
+// fetching and serialising the whole default config each time was wasteful.
+let defaultsPromise: Promise<Record<string, any>> | null = null
+function cachedDefaults() {
+  if (!defaultsPromise) {
+    defaultsPromise = getAliceConfigDefaults().catch(() => ({}))
+  }
+  return defaultsPromise
+}
+
 function recordingLimit(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : DEFAULT_VOICE_SECONDS
 }
@@ -32,7 +43,7 @@ export function useAliceConfig({ activeSessionIdRef, refreshProjectBranch }: Ali
 
   const refreshAliceConfig = useCallback(async () => {
     try {
-      const [config, defaults] = await Promise.all([getAliceConfig(), getAliceConfigDefaults().catch(() => ({}))])
+      const [config, defaults] = await Promise.all([getAliceConfig(), cachedDefaults()])
 
       const personality = normalizePersonalityValue(
         typeof config.display?.personality === 'string' ? config.display.personality : ''

@@ -11,7 +11,7 @@ afterEach(cleanup)
 // through REAL DOM composition + input events on a contentEditable.
 //
 // Regression repro for #39614: typing committed multi-character IME text (e.g.
-// Chinese "你好") used to leave the send button hidden. The input events fired
+// Chinese "Ｏｄ") used to leave the send button hidden. The input events fired
 // during composition carry uncommitted preedit text and are intentionally
 // skipped; Chromium then does NOT reliably emit a trailing input event after
 // compositionend on Windows IMEs, so the finalized text never reached composer
@@ -64,22 +64,22 @@ describe('composer IME composition — send button visibility (#39614)', () => {
     const { getByTestId } = render(<Harness onPayload={p => (hasPayload = p)} />)
     const editor = getByTestId('editor')
 
-    // Compose "你好" the way a Windows Chinese IME does: compositionstart, then
+    // Compose "Ｏｄ" the way a Windows Chinese IME does: compositionstart, then
     // input events carrying uncommitted preedit text, then compositionend with
     // the committed text already in the DOM — and crucially NO input event
     // afterwards.
     await act(async () => {
       fireEvent.compositionStart(editor)
-      editor.textContent = '你'
+      editor.textContent = 'Ｏ'
       fireEvent.input(editor)
-      editor.textContent = '你好'
+      editor.textContent = 'Ｏｄ'
       fireEvent.input(editor)
       fireEvent.compositionEnd(editor)
     })
 
     // Before the fix this was false (button hidden) until a further edit.
     expect(hasPayload).toBe(true)
-    expect(editor.textContent).toBe('你好')
+    expect(editor.textContent).toBe('Ｏｄ')
   })
 
   it('also covers Japanese/Korean and any IME-composed script', async () => {

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestCompareVersions(t *testing.T) {
@@ -114,6 +115,144 @@ func TestInstallerWatcherScriptRunsSilentlyThenRelaunches(t *testing.T) {
 		if !strings.Contains(script, want) {
 			t.Fatalf("watcher script missing %q:\n%s", want, script)
 		}
+	}
+}
+
+func TestFetchLatestReleaseUsesETag(t *testing.T) {
+	var conditional int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/"+desktopReleaseRepo+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == `"v1"` {
+			conditional++
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"v1"`)
+		_, _ = w.Write([]byte(`{"tag_name":"v9.9.9","assets":[]}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	prev := desktopReleaseAPI
+	desktopReleaseAPI = server.URL
+	t.Cleanup(func() { desktopReleaseAPI = prev })
+	url := server.URL + "/repos/" + desktopReleaseRepo + "/releases/latest"
+	delete(releaseCache, url)
+	delete(releaseETagCache, url)
+
+	client := &http.Client{}
+	first, err := fetchLatestRelease(client)
+	if err != nil || first.TagName != "v9.9.9" {
+		t.Fatalf("first fetch = %+v, %v", first, err)
+	}
+	second, err := fetchLatestRelease(client)
+	if err != nil || second.TagName != "v9.9.9" {
+		t.Fatalf("conditional fetch = %+v, %v", second, err)
+	}
+	if conditional != 1 {
+		t.Fatalf("expected one conditional request, got %d", conditional)
+	}
+}
+
+func TestFetchLatestReleaseRetriesAfter403(t *testing.T) {
+	var requests int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/"+desktopReleaseRepo+"/releases/latest", func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if requests == 1 {
+			w.Header().Set("Retry-After", "1")
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(`{"tag_name":"v9.9.9","assets":[]}`))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	prev := desktopReleaseAPI
+	desktopReleaseAPI = server.URL
+	t.Cleanup(func() { desktopReleaseAPI = prev })
+	url := server.URL + "/repos/" + desktopReleaseRepo + "/releases/latest"
+	delete(releaseCache, url)
+	delete(releaseETagCache, url)
+
+	var slept time.Duration
+	prevSleep := rateLimitSleep
+	rateLimitSleep = func(d time.Duration) { slept = d }
+	t.Cleanup(func() { rateLimitSleep = prevSleep })
+
+	release, err := fetchLatestRelease(server.Client())
+	if err != nil || release.TagName != "v9.9.9" {
+		t.Fatalf("retry fetch = %+v, %v", release, err)
+	}
+	if requests != 2 {
+		t.Fatalf("expected 2 requests, got %d", requests)
+	}
+	if slept != time.Second {
+		t.Fatalf("expected Retry-After delay of 1s, got %s", slept)
+	}
+}
+
+func TestDownloadVerifiedInstallerReusesMatchingFile(t *testing.T) {
+	payload := []byte("installer-bytes")
+	sum := sha256.Sum256(payload)
+	downloads := 0
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/installer.exe", func(w http.ResponseWriter, _ *http.Request) {
+		downloads++
+		_, _ = w.Write(payload)
+	})
+	mux.HandleFunc("/installer.exe.sha256", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(hex.EncodeToString(sum[:]) + "  installer.exe\n"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	dest := filepath.Join(t.TempDir(), "installer.exe")
+	if err := os.WriteFile(dest, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := downloadVerifiedInstaller(
+		server.Client(), server.URL+"/installer.exe", server.URL+"/installer.exe.sha256", dest, nil,
+	)
+	if err != nil {
+		t.Fatalf("reuse failed: %v", err)
+	}
+	if downloads != 0 {
+		t.Fatalf("verified file must be reused without downloading, got %d downloads", downloads)
+	}
+}
+
+func TestDownloadVerifiedInstallerRedownloadsStaleFile(t *testing.T) {
+	payload := []byte("fresh-installer")
+	sum := sha256.Sum256(payload)
+	downloads := 0
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/installer.exe", func(w http.ResponseWriter, _ *http.Request) {
+		downloads++
+		_, _ = w.Write(payload)
+	})
+	mux.HandleFunc("/installer.exe.sha256", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(hex.EncodeToString(sum[:]) + "  installer.exe\n"))
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	dest := filepath.Join(t.TempDir(), "installer.exe")
+	if err := os.WriteFile(dest, []byte("stale"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := downloadVerifiedInstaller(
+		server.Client(), server.URL+"/installer.exe", server.URL+"/installer.exe.sha256", dest, nil,
+	); err != nil {
+		t.Fatalf("redownload failed: %v", err)
+	}
+	if downloads != 1 {
+		t.Fatalf("expected one download for a stale file, got %d", downloads)
 	}
 }
 

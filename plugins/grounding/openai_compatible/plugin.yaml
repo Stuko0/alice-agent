@@ -1,0 +1,8 @@
+name: openai_compatible
+description: Ground GUI targets through any OpenAI-compatible vision endpoint (OpenCUA, UI-TARS, Qwen-VL)
+category: grounding
+kind: grounding
+config:
+  computer_use.grounding.model: Model name served by the endpoint
+  computer_use.grounding.base_url: Base URL of the OpenAI-compatible API
+  computer_use.grounding.api_key_env: Optional env var holding the API key

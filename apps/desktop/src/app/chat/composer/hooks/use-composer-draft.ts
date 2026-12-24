@@ -227,7 +227,16 @@ export function useComposerDraft({
       window.clearTimeout(draftPersistTimerRef.current)
       draftPersistTimerRef.current = window.setTimeout(() => {
         pendingDraftPersistRef.current = null
-        stashAt(scope, text)
+        // Stashing stringifies every draft and writes localStorage
+        // synchronously; run it when the main thread is idle so it never lands
+        // in the middle of a typing burst.
+        const run = () => stashAt(scope, text)
+
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(run, { timeout: 1000 })
+        } else {
+          run()
+        }
       }, DRAFT_PERSIST_DEBOUNCE_MS)
     }
 

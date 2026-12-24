@@ -58,7 +58,7 @@ describe('readProjectDir', () => {
       if (path === 'C:\\repo\\src') {
         return ok([
           { name: 'debug.log', path: 'C:\\repo\\src\\debug.log', isDirectory: false },
-          { name: '临时.txt', path: 'C:\\repo\\src\\临时.txt', isDirectory: false },
+          { name: 'ＡＹ.txt', path: 'C:\\repo\\src\\ＡＹ.txt', isDirectory: false },
           { name: 'keep.ts', path: 'C:\\repo\\src\\keep.ts', isDirectory: false }
         ])
       }
@@ -73,7 +73,7 @@ describe('readProjectDir', () => {
 
       return ok([])
     })
-    readFileDataUrl.mockResolvedValue(dataUrl('# Unicode 路径规则\nsrc/*.log\nsrc/临时.txt\n'))
+    readFileDataUrl.mockResolvedValue(dataUrl('# Unicode ｎＭＭｊ\nsrc/*.log\nsrc/ＡＹ.txt\n'))
 
     const result = await readProjectDir('C:\\repo\\src', 'C:\\repo')
 

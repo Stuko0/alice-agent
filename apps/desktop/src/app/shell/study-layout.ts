@@ -82,33 +82,22 @@ export function drawerPaneId(drawer: StudyDrawer): string {
 }
 
 /**
- * Boot lands on the chat, not on a restored drawer. Floating drawers are
- * transient surfaces; only pinned ones — which the user explicitly docked —
- * come back open.
+ * Boot lands on the chat, not on a restored drawer.
+ *
+ * Pinned drawers are closed too: a pin means "don't close me when another
+ * drawer opens", not "force me open on every launch". Forcing pinned drawers
+ * open at boot made the sessions sidebar reappear together with any surface
+ * that opened on startup (e.g. an auto-opened plan preview), which read as the
+ * sidebar opening on its own. The pin survives; the drawer opens when the user
+ * opens it (or when they pin it, see {@link toggleDrawerPin}).
  */
 export function reconcileStudyDrawersOnce(): void {
   if (typeof window === 'undefined') {
     return
   }
 
-  if (!isDrawerPinned('sessions')) {
-    setSidebarOpen(false)
-  }
-
-  if (!isDrawerPinned('workbench')) {
-    closeWorkbench()
-  }
-}
-
-/** A pinned drawer must also be open, or it would dock into a 0px column. */
-export function openPinnedDrawersOnce(): void {
-  if (isDrawerPinned('sessions')) {
-    setSidebarOpen(true)
-  }
-
-  if (isDrawerPinned('workbench')) {
-    openWorkbench()
-  }
+  setSidebarOpen(false)
+  closeWorkbench()
 }
 
 /**

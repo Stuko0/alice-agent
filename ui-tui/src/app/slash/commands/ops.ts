@@ -215,7 +215,9 @@ export const opsCommands: SlashCommand[] = [
           .then(
             ctx.guarded<RollbackListResponse>(r => {
               if (!r.enabled) {
-                return ctx.transcript.sys('checkpoints are not enabled')
+                return ctx.transcript.sys(
+                  'checkpoints are not enabled · enable in Settings → Security or config.yaml (checkpoints.enabled: true), or work in a git worktree'
+                )
               }
 
               const checkpoints = r.checkpoints ?? []

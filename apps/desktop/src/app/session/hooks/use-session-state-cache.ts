@@ -76,6 +76,11 @@ function syncRuntimeMetadataToView(state: ClientSessionState) {
   setCurrentBranch(state.branch ?? '')
 }
 
+// Warm-session cache bound. Long-lived windows accumulate one full transcript
+// per visited session otherwise; reopening an evicted one just resumes it from
+// disk.
+const MAX_CACHED_SESSION_STATES = 8
+
 export function useSessionStateCache({
   activeSessionId,
   busyRef,
@@ -111,6 +116,9 @@ export function useSessionStateCache({
     const existing = sessionStateByRuntimeIdRef.current.get(sessionId)
 
     if (existing) {
+      // Re-insert to refresh LRU order.
+      sessionStateByRuntimeIdRef.current.delete(sessionId)
+      sessionStateByRuntimeIdRef.current.set(sessionId, existing)
       if (storedSessionId !== undefined) {
         const previousStoredSessionId = existing.storedSessionId
         existing.storedSessionId = storedSessionId
@@ -132,10 +140,35 @@ export function useSessionStateCache({
     }
 
     const created = createClientSessionState(storedSessionId ?? null)
-    sessionStateByRuntimeIdRef.current.set(sessionId, created)
+    const cache = sessionStateByRuntimeIdRef.current
+
+    cache.set(sessionId, created)
 
     if (storedSessionId) {
       runtimeIdByStoredSessionIdRef.current.set(storedSessionId, sessionId)
+    }
+
+    // Keep the cache bounded: without this every visited session kept its whole
+    // transcript in memory for the life of the window. Never evict the session
+    // on screen or one still running in the background (its events would lose
+    // their accumulated state); insertion order approximates LRU because
+    // ensureSessionState re-inserts on every access.
+    if (cache.size > MAX_CACHED_SESSION_STATES) {
+      for (const [id, state] of cache) {
+        if (cache.size <= MAX_CACHED_SESSION_STATES) {
+          break
+        }
+
+        if (id === sessionId || id === activeSessionIdRef.current || state.busy) {
+          continue
+        }
+
+        cache.delete(id)
+
+        if (state.storedSessionId) {
+          runtimeIdByStoredSessionIdRef.current.delete(state.storedSessionId)
+        }
+      }
     }
 
     return created

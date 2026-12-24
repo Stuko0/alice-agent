@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { activeTimelineIndex, deriveTimelineEntries, timelinePreview } from './timeline-data'
+import {
+  activeIndexAtScroll,
+  activeTimelineIndex,
+  contentRelativeOffsets,
+  deriveTimelineEntries,
+  timelinePreview
+} from './timeline-data'
 
 describe('timelinePreview', () => {
   it('collapses whitespace to a single line', () => {
@@ -47,5 +53,21 @@ describe('activeTimelineIndex', () => {
   it('falls back to the first rendered entry', () => {
     expect(activeTimelineIndex([null, 120, 480])).toBe(1)
     expect(activeTimelineIndex([null, null])).toBe(0)
+  })
+})
+
+describe('contentRelativeOffsets / activeIndexAtScroll', () => {
+  it('stores offsets independent of scroll position', () => {
+    // Viewport top at 100px, scrolled 300px: a node at 120px sits 320px into
+    // the content.
+    expect(contentRelativeOffsets([120, 420, null], 100, 300)).toEqual([320, 620, null])
+  })
+
+  it('recomputes the active entry from cached offsets without new measurements', () => {
+    const offsets = [0, 500, 1200]
+
+    expect(activeIndexAtScroll(offsets, 0)).toBe(0)
+    expect(activeIndexAtScroll(offsets, 520)).toBe(1)
+    expect(activeIndexAtScroll(offsets, 1400)).toBe(2)
   })
 })

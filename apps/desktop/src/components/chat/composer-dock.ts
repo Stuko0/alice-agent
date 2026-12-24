@@ -7,12 +7,14 @@ import { cn } from '@/lib/utils'
  */
 export const composerFill = 'bg-(--composer-fill)'
 
-/** Backdrop treatment for the composer input surface. Harmless when the fill
- *  goes opaque (drawer open) — nothing shows through to blur. */
-export const composerSurfaceGlass = cn(
-  'backdrop-blur-[0.75rem] backdrop-saturate-[1.12] [-webkit-backdrop-filter:blur(0.75rem)_saturate(1.12)]',
-  'transition-[background-color] duration-150 ease-out'
-)
+/** Backdrop treatment for the composer input surface.
+ *
+ *  No backdrop-filter on purpose: WebKitGTK (the Wails Linux webview)
+ *  recomposites the blurred region every time the thread underneath changes,
+ *  which during streaming + auto-scroll is every frame. The fill is already
+ *  90% opaque at rest, so the visual loss is negligible and the scroll/typing
+ *  path stops paying for a full-area blur. */
+export const composerSurfaceGlass = cn('transition-[background-color] duration-150 ease-out')
 
 const composerDockEdge = (edge: 'bottom' | 'top') =>
   cn('border border-border/65', edge === 'top' ? 'rounded-t-2xl border-b-0' : 'rounded-b-2xl border-t-0')

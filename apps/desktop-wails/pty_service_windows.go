@@ -3,12 +3,15 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"runtime"
 	"sync"
+
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // Windows build of the terminal service. Windows has no POSIX PTY device, so
@@ -38,6 +41,27 @@ type PTYService struct {
 	sessions map[string]*TerminalSession
 	mu       sync.RWMutex
 	nextID   int
+	ctxMu    sync.RWMutex
+	ctx      context.Context
+}
+
+// SetContext stores the Wails app context so PTY output can wake the renderer.
+func (pts *PTYService) SetContext(ctx context.Context) {
+	pts.ctxMu.Lock()
+	pts.ctx = ctx
+	pts.ctxMu.Unlock()
+}
+
+// notifyActivity signals "there is data to drain" without shipping the data:
+// ReadTerminal stays the single owner of the buffer.
+func (pts *PTYService) notifyActivity(id string) {
+	pts.ctxMu.RLock()
+	ctx := pts.ctx
+	pts.ctxMu.RUnlock()
+
+	if ctx != nil {
+		wailsruntime.EventsEmit(ctx, "alice:pty:activity", id)
+	}
 }
 
 func NewPTYService() *PTYService {
@@ -107,6 +131,7 @@ func (pts *PTYService) StartTerminal(cwd string, cols, rows uint16) (*TerminalSe
 				session.bufferMu.Lock()
 				session.buffer = append(session.buffer, buf[:n]...)
 				session.bufferMu.Unlock()
+				pts.notifyActivity(id)
 			}
 			if err != nil {
 				break

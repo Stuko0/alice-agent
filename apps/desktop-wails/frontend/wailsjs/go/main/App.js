@@ -46,6 +46,10 @@ export function ProxyApi(arg1) {
   return window['go']['main']['App']['ProxyApi'](arg1);
 }
 
+export function ProxyApiRaw(arg1) {
+  return window['go']['main']['App']['ProxyApiRaw'](arg1);
+}
+
 export function ReadFileDataUrl(arg1) {
   return window['go']['main']['App']['ReadFileDataUrl'](arg1);
 }

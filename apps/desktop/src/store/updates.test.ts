@@ -59,6 +59,7 @@ const { setConnection } = await import('./session')
 const status = (over: Partial<DesktopUpdateStatus> = {}): DesktopUpdateStatus => ({
   supported: true,
   behind: 3,
+  updateAvailable: true,
   targetSha: 'sha-a',
   fetchedAt: 0,
   ...over
@@ -115,6 +116,170 @@ describe('maybeNotifyUpdateAvailable', () => {
   it('does nothing when already up to date', () => {
     maybeNotifyUpdateAvailable(status({ behind: 0 }))
     expect(notifySpy).not.toHaveBeenCalled()
+  })
+})
+
+describe('automatic client updates', () => {
+  const checkSpy = vi.fn()
+  const applySpy = vi.fn()
+  const getSettingsSpy = vi.fn()
+  const setSettingsSpy = vi.fn()
+  let saved: { autoCheck: boolean; autoInstall: boolean; checkIntervalMinutes: number }
+
+  beforeEach(() => {
+    storage.clear()
+    notifySpy.mockClear()
+    vi.useRealTimers()
+    setConnection(null)
+    saved = { autoCheck: true, autoInstall: false, checkIntervalMinutes: 30 }
+    checkSpy.mockReset()
+    applySpy.mockReset()
+    getSettingsSpy.mockReset()
+    setSettingsSpy.mockReset()
+    getSettingsSpy.mockImplementation(async () => ({ ...saved }))
+    setSettingsSpy.mockImplementation(async (next: typeof saved) => {
+      saved = { ...next }
+      return { ...saved }
+    })
+    checkSpy.mockResolvedValue(
+      status({ behind: 1, mode: 'installer', targetSha: 'v9.9.9' })
+    )
+    applySpy.mockResolvedValue({ ok: true, handedOff: true })
+    ;(window as any).aliceDesktop = {
+      updates: {
+        check: checkSpy,
+        apply: applySpy,
+        getSettings: getSettingsSpy,
+        setSettings: setSettingsSpy,
+        getBranch: async () => ({ branch: '' }),
+        setBranch: async () => ({ branch: '' }),
+        onProgress: () => () => {}
+      }
+    }
+  })
+
+  afterEach(() => {
+    delete (window as any).aliceDesktop
+  })
+
+  it('persists the auto-install toggle and forces autoCheck on', async () => {
+    const { $updateSettings, saveUpdateSettings } = await import('./updates')
+    $updateSettings.set({ autoCheck: false, autoInstall: false, checkIntervalMinutes: 30 })
+    const next = await saveUpdateSettings({ autoInstall: true })
+    expect(next.autoInstall).toBe(true)
+    expect(next.autoCheck).toBe(true)
+    expect(setSettingsSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks the client automatically when autoCheck is on', async () => {
+    const { $updateSettings, checkUpdates } = await import('./updates')
+    $updateSettings.set({ autoCheck: true, autoInstall: false, checkIntervalMinutes: 30 })
+    await checkUpdates()
+    expect(checkSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('auto-installs an installer update once while idle', async () => {
+    const { $updateSettings, checkUpdates } = await import('./updates')
+    storage.delete('alice:auto-installed-version')
+    $updateSettings.set({ autoCheck: true, autoInstall: true, checkIntervalMinutes: 30 })
+    await checkUpdates()
+    await vi.waitFor(() => expect(applySpy).toHaveBeenCalledTimes(1))
+    await checkUpdates()
+    expect(applySpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not auto-install from a git checkout', async () => {
+    const { $updateSettings, checkUpdates } = await import('./updates')
+    storage.delete('alice:auto-installed-version')
+    checkSpy.mockResolvedValue(status({ behind: 1, mode: 'git', targetSha: 'abc' }))
+    $updateSettings.set({ autoCheck: true, autoInstall: true, checkIntervalMinutes: 30 })
+    await checkUpdates()
+    expect(applySpy).not.toHaveBeenCalled()
+  })
+
+  it('suppresses auto-install while a turn is busy', async () => {
+    const { $busy } = await import('./session')
+    const { $updateSettings, checkUpdates } = await import('./updates')
+    storage.delete('alice:auto-installed-version')
+    $busy.set(true)
+    $updateSettings.set({ autoCheck: true, autoInstall: true, checkIntervalMinutes: 30 })
+    await checkUpdates()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(applySpy).not.toHaveBeenCalled()
+    $busy.set(false)
+  })
+
+  it('suppresses auto-install for a remote backend', async () => {
+    const { $updateSettings, checkUpdates } = await import('./updates')
+    storage.delete('alice:auto-installed-version')
+    setConnection({
+      baseUrl: 'http://box:9119',
+      isFullscreen: false,
+      mode: 'remote',
+      nativeOverlayWidth: 0,
+      token: 't',
+      wsUrl: 'ws://box:9119',
+      logs: [],
+      windowButtonPosition: null
+    })
+    $updateSettings.set({ autoCheck: true, autoInstall: true, checkIntervalMinutes: 30 })
+    await checkUpdates()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(applySpy).not.toHaveBeenCalled()
+  })
+
+  it('does not run two client checks at once', async () => {
+    const { $updateStatus, checkUpdates } = await import('./updates')
+    $updateStatus.set(null)
+    let resolveCheck: (value: unknown) => void = () => {}
+    checkSpy.mockReturnValue(new Promise(resolve => { resolveCheck = resolve }))
+    const first = checkUpdates()
+    const second = checkUpdates()
+    resolveCheck(status({ mode: 'installer' }))
+    await Promise.all([first, second])
+    expect(checkSpy).toHaveBeenCalledTimes(1)
+  })
+
+  describe('background timer', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+      checkAliceUpdateSpy.mockResolvedValue({
+        install_method: 'installer',
+        current_version: '0.1.0',
+        behind: 0,
+        update_available: false,
+        can_apply: false,
+        update_command: '',
+        message: null
+      })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('checks the client on the configured interval only when autoCheck is on', async () => {
+      const { $updateSettings, startUpdatePoller, stopUpdatePoller } = await import('./updates')
+      saved = { autoCheck: false, autoInstall: false, checkIntervalMinutes: 5 }
+      $updateSettings.set(saved)
+      startUpdatePoller()
+      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+      expect(checkSpy).not.toHaveBeenCalled()
+      stopUpdatePoller()
+
+      checkSpy.mockClear()
+      saved = { autoCheck: true, autoInstall: false, checkIntervalMinutes: 5 }
+      $updateSettings.set(saved)
+      startUpdatePoller()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(checkSpy).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5 * 60 * 1000)
+      expect(checkSpy).toHaveBeenCalledTimes(2)
+      stopUpdatePoller()
+    })
   })
 })
 

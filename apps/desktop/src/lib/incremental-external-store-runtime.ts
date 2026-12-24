@@ -33,26 +33,111 @@ const shallowEqual = (a: object, b: object): boolean => {
 
 const getThreadListAdapter = (store: ExternalStoreAdapter) => store.adapters?.threadList ?? {}
 
+export interface RepositorySyncPlan {
+  /** Tracked ids that are no longer in the incoming repository. */
+  deletes: string[]
+  /** True when the head must be reset (O(n) walk in the repository). */
+  headChanged: boolean
+  /** Messages whose content or parent actually changed, in incoming order. */
+  updates: Array<{ message: ThreadMessage; parentId: string | null }>
+}
+
+/**
+ * Diff the runtime's repository against the incoming one.
+ *
+ * The old sync pushed *every* message through `addOrUpdateMessage` (a relink
+ * per message), then `export()` (O(n) allocation), `resetHead` (O(n) walk) and
+ * `getMessages` (O(n) rebuild) on every 33ms stream flush. Only the streaming
+ * tail ever changes, so plan the work instead: unchanged messages are skipped
+ * by reference, deletes come from the tracked set (no export), and the head is
+ * only reset when it actually moved.
+ */
+export function planRepositorySync(
+  tracked: ReadonlyMap<string, { message: ThreadMessage; parentId: string | null }>,
+  incoming: readonly { message: ThreadMessage; parentId: string | null }[],
+  currentHeadId: string | null,
+  nextHeadId: string | null
+): RepositorySyncPlan {
+  const updates: RepositorySyncPlan['updates'] = []
+  const incomingIds = new Set<string>()
+
+  for (const item of incoming) {
+    const id = item.message.id
+
+    incomingIds.add(id)
+
+    const previous = tracked.get(id)
+
+    if (!previous || previous.message !== item.message || previous.parentId !== item.parentId) {
+      updates.push(item)
+    }
+  }
+
+  const deletes: string[] = []
+
+  for (const id of tracked.keys()) {
+    if (!incomingIds.has(id)) {
+      deletes.push(id)
+    }
+  }
+
+  return { deletes, headChanged: currentHeadId !== nextHeadId, updates }
+}
+
+interface RepositorySyncState {
+  tracked: Map<string, { message: ThreadMessage; parentId: string | null }>
+}
+
+const syncStateByRuntime = new WeakMap<ExternalStoreThreadRuntimeCore, RepositorySyncState>()
+
 function syncRepositoryIncrementally(
   runtime: ExternalStoreThreadRuntimeCore,
   messageRepository: NonNullable<ExternalStoreAdapter['messageRepository']>
 ): readonly ThreadMessage[] {
   const repository = (runtime as unknown as { repository: ExternalStoreThreadRuntimeCore['repository'] }).repository
-  const incomingIds = new Set(messageRepository.messages.map(({ message }) => message.id))
 
-  for (const { message, parentId } of messageRepository.messages) {
-    repository.addOrUpdateMessage(parentId, message)
-  }
+  // One entry per id (first position, newest value): linking the same id twice
+  // in one sync makes assistant-ui throw "same id already exists in the parent
+  // tree" when the second parent is a descendant of the first.
+  const byId = new Map<string, { message: ThreadMessage; parentId: string | null }>()
+  const order: string[] = []
 
-  for (const { message } of repository.export().messages) {
-    if (!incomingIds.has(message.id)) {
-      repository.deleteMessage(message.id)
+  for (const item of messageRepository.messages) {
+    const id = item.message.id
+
+    if (!byId.has(id)) {
+      order.push(id)
     }
+
+    byId.set(id, item)
   }
 
-  const headId = messageRepository.headId ?? messageRepository.messages.at(-1)?.message.id ?? null
+  const incoming = order.map(id => byId.get(id) as { message: ThreadMessage; parentId: string | null })
+  const headId = messageRepository.headId ?? incoming.at(-1)?.message.id ?? null
+  const state = syncStateByRuntime.get(runtime) ?? { tracked: new Map() }
 
-  repository.resetHead(headId)
+  syncStateByRuntime.set(runtime, state)
+
+  const plan = planRepositorySync(state.tracked, incoming, repository.headId, headId)
+
+  for (const id of plan.deletes) {
+    repository.deleteMessage(id)
+    state.tracked.delete(id)
+  }
+
+  for (const { message, parentId } of plan.updates) {
+    repository.addOrUpdateMessage(parentId, message)
+    state.tracked.set(message.id, { message, parentId })
+  }
+
+  // deleteMessage above can move the head as a side effect, so compare the
+  // live value instead of trusting the precomputed flag. resetHead trims
+  // descendants, which invalidates the tracked set: drop it and let the next
+  // flush re-seed (head moves are rare compared to stream deltas).
+  if (repository.headId !== headId) {
+    repository.resetHead(headId)
+    state.tracked.clear()
+  }
 
   return repository.getMessages()
 }
@@ -170,9 +255,11 @@ export function useIncrementalExternalStoreRuntime<T extends ThreadMessage>(
 ): AssistantRuntime {
   const [runtime] = useState(() => new IncrementalExternalStoreRuntimeCore(store as ExternalStoreAdapter))
 
+  // Only push a genuinely new adapter: an effect without deps re-notified the
+  // whole assistant-ui store on every render of the consumer.
   useEffect(() => {
     runtime.setAdapter(store as ExternalStoreAdapter)
-  })
+  }, [runtime, store])
 
   const { modelContext } = useRuntimeAdapters() ?? {}
 

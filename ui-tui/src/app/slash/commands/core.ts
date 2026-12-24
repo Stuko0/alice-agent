@@ -643,7 +643,7 @@ export const coreCommands: SlashCommand[] = [
         ctx.guarded<SessionUndoResponse>(r => {
           if ((r.removed ?? 0) > 0) {
             ctx.transcript.setHistoryItems((prev: Msg[]) => ctx.transcript.trimLastExchange(prev))
-            ctx.transcript.sys(`undid ${r.removed} messages`)
+            ctx.transcript.sys(`undid ${r.removed} messages · files unchanged (use /rollback)`)
           } else {
             ctx.transcript.sys('nothing to undo')
           }

@@ -39,6 +39,12 @@ export function useLiveCompletionAdapter(options: {
   const tokenRef = useRef(0)
   const timerRef = useRef<number | null>(null)
   const pendingQueryRef = useRef<string | null>(null)
+  // One gateway round-trip at a time. While a fetch is in flight a burst of
+  // keystrokes only replaces `queuedQueryRef`, so the request queue can't grow
+  // one entry per character when the gateway is busy with an agent turn.
+  const inFlightRef = useRef(false)
+  const queuedQueryRef = useRef<string | null>(null)
+  const scheduleFetchRef = useRef<(query: string) => void>(() => {})
 
   const cancelTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -67,17 +73,25 @@ export function useLiveCompletionAdapter(options: {
         return
       }
 
-      if (pendingQueryRef.current === query) {
+      if (pendingQueryRef.current === query && !queuedQueryRef.current) {
         return
       }
 
       pendingQueryRef.current = query
+
+      if (inFlightRef.current) {
+        queuedQueryRef.current = query
+
+        return
+      }
+
       cancelTimer()
       const token = ++tokenRef.current
       setLoading(true)
 
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null
+        inFlightRef.current = true
 
         fetcher(query)
           .then(payload => {
@@ -98,14 +112,29 @@ export function useLiveCompletionAdapter(options: {
             setState({ query, items: [] })
           })
           .finally(() => {
+            inFlightRef.current = false
+
             if (token === tokenRef.current) {
               setLoading(false)
+            }
+
+            const queued = queuedQueryRef.current
+
+            queuedQueryRef.current = null
+
+            if (queued !== null && queued !== query) {
+              pendingQueryRef.current = null
+              scheduleFetchRef.current(queued)
             }
           })
       }, debounceMs)
     },
     [cancelTimer, debounceMs, enabled, fetcher, toItem]
   )
+
+  useEffect(() => {
+    scheduleFetchRef.current = scheduleFetch
+  }, [scheduleFetch])
 
   const adapter = useMemo<Unstable_TriggerAdapter>(
     () => ({

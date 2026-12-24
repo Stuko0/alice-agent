@@ -2,6 +2,8 @@ import { atom } from 'nanostores'
 
 import { openWorkbenchTabKey } from '@/store/workbench'
 
+import { closeOtherStudyDrawers } from '../shell/study-layout'
+
 /**
  * A file tab key is `file://<encoded absolute path>`. Encoding the whole path
  * (rather than path segments) keeps Windows drive letters, spaces and `#` from
@@ -59,5 +61,10 @@ export function openFileWorkbenchTab(path: string, options: { preview?: boolean 
 
   if (!trimmed) {return}
 
+  // Same drawer exclusivity as every manual open: the workbench takes the
+  // stage, so a floating sessions drawer closes instead of lingering beside
+  // it. Auto-opened plan/walkthrough artifacts used to skip this, which made
+  // the left sidebar look like it opened together with the preview.
+  closeOtherStudyDrawers('workbench')
   openWorkbenchTabKey(fileTabKey(trimmed), { preview: options.preview })
 }

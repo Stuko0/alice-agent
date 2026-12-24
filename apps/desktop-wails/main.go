@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log"
@@ -30,6 +31,27 @@ type ProxyApiRequest struct {
 type ProxyApiResponse struct {
 	Status int    `json:"status"`
 	Body   string `json:"body"`
+}
+
+// ProxyApiRawResponse avoids the double JSON encode/decode of ProxyApi: the
+// upstream body is embedded as raw JSON in Wails' envelope instead of being
+// escaped into a Go string and parsed again in the renderer.
+type ProxyApiRawResponse struct {
+	Status int             `json:"status"`
+	Body   json.RawMessage `json:"body"`
+}
+
+// ProxyApiRaw is the fast path used by the renderer's API client.
+func (a *App) ProxyApiRaw(req ProxyApiRequest) (*ProxyApiRawResponse, error) {
+	resp, err := a.ProxyApi(req)
+	if err != nil {
+		return nil, err
+	}
+	body := json.RawMessage(resp.Body)
+	if !json.Valid(body) {
+		body, _ = json.Marshal(resp.Body)
+	}
+	return &ProxyApiRawResponse{Status: resp.Status, Body: body}, nil
 }
 
 //go:embed all:frontend/dist
@@ -71,6 +93,7 @@ func main() {
 			// Wire the runtime context BEFORE StartGateway so boot-progress
 			// and backend-exit events emitted during spawn reach the renderer.
 			pm.SetContext(ctx)
+			ptyService.SetContext(ctx)
 			// Single-instance: if another desktop holds the socket, forward any
 			// alice:// deep link to it and exit.
 			ln, primary := acquireSingleInstance(pm.aliceHome)
@@ -427,7 +450,7 @@ func (a *App) doProxyOnce(method, url, token, body string) (*ProxyApiResponse, e
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
-	log.Printf("[Proxy] Response: status=%d body_len=%d body_preview=%.100s", resp.StatusCode, len(respBody), string(respBody))
+	log.Printf("[Proxy] Response: status=%d body_len=%d", resp.StatusCode, len(respBody))
 
 	return &ProxyApiResponse{
 		Status: resp.StatusCode,

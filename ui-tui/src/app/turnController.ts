@@ -128,6 +128,7 @@ class TurnController {
   private reasoningSegmentIndex: null | number = null
   private activityId = 0
   private reasoningStreamingTimer: Timer = null
+  private reasoningSyncTimer: Timer = null
   private reasoningTimer: Timer = null
   private streamTimer: Timer = null
   private streamDelay = STREAM_IDLE_BATCH_MS
@@ -158,6 +159,7 @@ class TurnController {
 
   clearReasoning() {
     this.reasoningTimer = clear(this.reasoningTimer)
+    this.reasoningSyncTimer = clear(this.reasoningSyncTimer)
     this.activeReasoningText = ''
     this.reasoningSegmentIndex = null
     this.reasoningText = ''
@@ -385,6 +387,7 @@ class TurnController {
   }
 
   private closeReasoningSegment() {
+    this.reasoningSyncTimer = clear(this.reasoningSyncTimer)
     this.syncReasoningSegment()
     this.activeReasoningText = ''
     this.reasoningSegmentIndex = null
@@ -426,6 +429,21 @@ class TurnController {
     this.pendingSegmentTools = []
     this.bufRef = ''
     patchTurnState({ streamPendingTools: [], streamSegments: this.segmentMessages, streaming: '' })
+  }
+
+  /**
+   * Coalesce reasoning deltas before rebuilding the segment and patching
+   * store state.  Reasoning models emit dozens of chunks per second; doing
+   * both synchronously per chunk rebuilt the segment array and re-rendered
+   * the whole thinking pane (up to 240 Text nodes) each time.
+   */
+  private scheduleReasoningSync() {
+    if (this.reasoningSyncTimer) return
+    this.reasoningSyncTimer = setTimeout(() => {
+      this.reasoningSyncTimer = null
+      this.syncReasoningSegment()
+      this.pulseReasoningStreaming()
+    }, STREAM_BATCH_MS)
   }
 
   pulseReasoningStreaming() {
@@ -686,8 +704,7 @@ class TurnController {
     this.reasoningText = incoming
     this.activeReasoningText = incoming
     this.scheduleReasoning()
-    this.syncReasoningSegment()
-    this.pulseReasoningStreaming()
+    this.scheduleReasoningSync()
   }
 
   /**

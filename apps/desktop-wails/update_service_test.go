@@ -11,6 +11,39 @@ import (
 	"testing"
 )
 
+func TestUpdateSettingsPersistAndClamp(t *testing.T) {
+	home := t.TempDir()
+	us := &UpdateService{aliceHome: home}
+
+	defaults := us.GetSettings()
+	if !defaults.AutoCheck || defaults.AutoInstall || defaults.CheckIntervalMin != 30 {
+		t.Fatalf("unexpected defaults: %+v", defaults)
+	}
+
+	got := us.SetSettings(UpdateSettings{
+		AutoCheck: false, AutoInstall: true, CheckIntervalMin: 1,
+	})
+	if !got.AutoCheck || !got.AutoInstall || got.CheckIntervalMin != 5 {
+		t.Fatalf("settings not normalized: %+v", got)
+	}
+
+	reloaded := us.GetSettings()
+	if reloaded != got {
+		t.Fatalf("settings did not round-trip: got %+v want %+v", reloaded, got)
+	}
+}
+
+func TestUpdateSettingsExplicitFalseDisablesAutoCheck(t *testing.T) {
+	home := t.TempDir()
+	us := &UpdateService{aliceHome: home}
+	us.SetSettings(UpdateSettings{
+		AutoCheck: false, AutoInstall: false, CheckIntervalMin: 60,
+	})
+	if us.GetSettings().AutoCheck {
+		t.Fatal("explicit autoCheck=false must survive a reload")
+	}
+}
+
 func TestShellQuote(t *testing.T) {
 	cases := map[string]string{
 		"simple":      "'simple'",

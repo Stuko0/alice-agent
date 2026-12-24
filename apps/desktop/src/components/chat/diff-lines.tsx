@@ -6,7 +6,11 @@ import { useShikiHighlighter } from 'react-shiki'
 import { type BundledLanguage, codeToTokens, type ShikiTransformer, type ThemedToken } from 'shiki'
 
 import { chunkLines, type LineChunk, useFixedRowWindow } from '@/components/chat/fixed-row-window'
-import { exceedsHighlightBudget, SHIKI_THEME } from '@/components/chat/shiki-highlighter'
+import {
+  exceedsHighlightBudget,
+  SHIKI_COLOR_REPLACEMENTS,
+  SHIKI_THEME
+} from '@/components/chat/shiki-highlighter'
 import { shikiLanguageForFilename } from '@/lib/markdown-code'
 import { cn } from '@/lib/utils'
 
@@ -467,6 +471,7 @@ function SyntaxDiff({ language, lines }: { language: string; lines: DiffLine[] }
   const transformers = React.useMemo(() => [diffLineTransformer(lines.map(line => line.kind))], [lines])
 
   const highlighted = useShikiHighlighter(code, language, SHIKI_THEME, {
+    colorReplacements: SHIKI_COLOR_REPLACEMENTS,
     defaultColor: 'light-dark()',
     transformers
   })

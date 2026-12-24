@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 
 import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { Codicon } from '@/components/ui/codicon'
 import { type Translations, useI18n } from '@/i18n'
 import { CheckCircle2, ExternalLink, Loader2, RefreshCw } from '@/lib/icons'
@@ -15,7 +16,9 @@ import {
   $updateStatus,
   checkUpdates,
   openUpdatesWindow,
+  $updateSettings,
   refreshDesktopVersion,
+  saveUpdateSettings,
   startActiveUpdate
 } from '@/store/updates'
 
@@ -54,6 +57,7 @@ export function AboutSettings() {
   const status = useStore($updateStatus)
   const apply = useStore($updateApply)
   const checking = useStore($updateChecking)
+  const settings = useStore($updateSettings)
   const [justChecked, setJustChecked] = useState(false)
 
   // The version atom is loaded once at app boot, which makes About show a
@@ -192,10 +196,32 @@ export function AboutSettings() {
         </div>
 
         <ListRow
+          action={
+            <Switch
+              checked={settings.autoCheck}
+              onCheckedChange={checked => void saveUpdateSettings({ autoCheck: checked })}
+            />
+          }
           description={a.automaticUpdatesDesc}
-          hint={a.branchCommit(status?.branch ?? 'unknown', status?.currentSha?.slice(0, 7) ?? 'unknown')}
+          hint={a.branchCommit(
+            status?.branch ?? 'unknown',
+            status?.currentSha?.slice(0, 7) ?? 'unknown'
+          )}
           title={a.automaticUpdates}
         />
+
+        {settings.autoCheck && (
+          <ListRow
+            action={
+              <Switch
+                checked={settings.autoInstall}
+                onCheckedChange={checked => void saveUpdateSettings({ autoInstall: checked })}
+              />
+            }
+            description={a.automaticInstallDesc}
+            title={a.automaticInstall}
+          />
+        )}
 
         <UninstallSection />
 

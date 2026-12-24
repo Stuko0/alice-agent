@@ -24,7 +24,7 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { $browserTabs, $browserUnread } from '@/store/browser-tabs'
-import { $paneWidthOverride, clearPaneWidthOverride, setPaneWidthOverride } from '@/store/panes'
+import { $paneWidthOverride } from '@/store/panes'
 import { $currentUsage } from '@/store/session'
 import {
   $workbenchActiveKey,
@@ -47,7 +47,6 @@ import {
   selectWorkbenchTab,
   selectWorkbenchTabKey,
   setWorkbenchSplitRatio,
-  setWorkbenchWidth,
   showWorkbenchNewTab,
   tabKindFromKey,
   toggleWorkbenchPin,
@@ -56,6 +55,9 @@ import {
   type WorkbenchTabKey
 } from '@/store/workbench'
 
+import { $activeBrowserTabId } from '@/store/browser-tabs'
+
+import { BrowserPane } from '../browser'
 import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from '../layout-constants'
 
 import { acceptsTabDrag, markDragTab, tabKeyFromDrag } from './dnd'
@@ -68,6 +70,8 @@ import {
   type WorkbenchRenderContext
 } from './providers'
 import { WORKBENCH_TAB_META, WORKBENCH_TAB_ORDER, workbenchTabIcon, workbenchTabTitle } from './tabs'
+import { usePaneWidthSync } from './use-pane-width-sync'
+import { markWorkbenchUserInteraction } from './workbench-governor'
 
 function closedMeta(key: WorkbenchTabKey, t: ReturnType<typeof useI18n>['t']): ClosedTabEntry {
   return {
@@ -452,32 +456,28 @@ export function WorkbenchPane({
   const [mounted, setMounted] = useState<WorkbenchTabKey[]>(() => (active ? [active] : []))
   const [splitMounted, setSplitMounted] = useState<WorkbenchTabKey[]>(() => (splitActive ? [splitActive] : []))
   const stackRef = useRef<HTMLDivElement | null>(null)
-  const appliedWidthRef = useRef<number | undefined>(undefined)
   const widths = useStore($workbenchWidths)
   const paneWidth = useStore($paneWidthOverride(WORKBENCH_PANE_ID))
   const activeKind = active ? tabKindFromKey(active) : null
+
+  // The shared browser host follows the active browser tab. Setting the id
+  // (instead of activating through the tab panel) is what keeps the surface
+  // mounted across browser-tab switches.
+  const activeBrowserId = active?.startsWith('browser:') ? active.slice('browser:'.length) : null
+
+  useEffect(() => {
+    if (activeBrowserId) {
+      $activeBrowserTabId.set(activeBrowserId)
+    }
+  }, [activeBrowserId])
 
   useMountTabs(setMounted, tabs, active)
   useMountTabs(setSplitMounted, splitTabs, splitActive)
 
   // A panel may remember its own width (Review's split diff wants more room
   // than Files). The pane stays the single resizable drawer; this swaps the
-  // drag override when the active panel changes.
-  useEffect(() => {
-    if (!activeKind) {return}
-    const width = widths[activeKind]
-
-    appliedWidthRef.current = width
-
-    if (width) {setPaneWidthOverride(WORKBENCH_PANE_ID, width)}
-    else {clearPaneWidthOverride(WORKBENCH_PANE_ID)}
-  }, [activeKind, widths])
-
-  useEffect(() => {
-    if (!activeKind || !paneWidth || paneWidth === appliedWidthRef.current) {return}
-
-    if (widths[activeKind] !== paneWidth) {setWorkbenchWidth(activeKind, paneWidth)}
-  }, [activeKind, paneWidth, widths])
+  // drag override when the active panel changes and remembers user resizes.
+  usePaneWidthSync(activeKind, paneWidth, widths)
 
   const baseCtx: Omit<WorkbenchRenderContext, 'activeKey'> = {
     t,
@@ -493,14 +493,23 @@ export function WorkbenchPane({
     onShowNewTab: showWorkbenchNewTab
   }
 
-  const renderPane = (keys: WorkbenchTabKey[], current: WorkbenchTabKey | null) => {
+  const renderPane = (keys: WorkbenchTabKey[], current: WorkbenchTabKey | null, pane: 'main' | 'split') => {
     const visibleKey = open ? current : null
 
     if (!visibleKey) {return null}
 
     const ctx: WorkbenchRenderContext = { ...baseCtx, activeKey: visibleKey }
+    // The main pane hosts ONE browser surface for all browser tabs; per-tab
+    // entries are skipped there so switching tabs cannot remount the stream.
+    const hosted = pane === 'main'
+    const hasBrowser = hosted && keys.some(key => key.startsWith('browser:'))
+    const browserVisible = hosted && visibleKey.startsWith('browser:')
 
-    return keys.map(key => {
+    return (
+      <>
+        {keys.map(key => {
+          if (hosted && key.startsWith('browser:')) {return null}
+
       const entry = resolveWorkbenchEntry(key, ctx)
 
       if (!entry) {return null}
@@ -534,7 +543,18 @@ export function WorkbenchPane({
           </ErrorBoundary>
         </div>
       )
-    })
+        })}
+        {hasBrowser ? (
+          <div
+            className={cn('min-h-0 min-w-0 flex-1 flex-col', browserVisible ? 'flex' : 'hidden')}
+            data-slot="browser-host"
+            key="browser-host"
+          >
+            <BrowserPane showTabStrip={false} visible />
+          </div>
+        ) : null}
+      </>
+    )
   }
 
   const startSplitDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -562,10 +582,14 @@ export function WorkbenchPane({
   const splitVisible = open ? (splitActive ?? splitTabs[0] ?? null) : null
 
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col" ref={stackRef}>
+    <div
+      className="flex h-full min-h-0 min-w-0 flex-col"
+      onPointerDownCapture={() => markWorkbenchUserInteraction()}
+      ref={stackRef}
+    >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         {sideVisible ? (
-          renderPane(mounted, sideVisible)
+          renderPane(mounted, sideVisible, 'main')
         ) : (
           <NewTabPage ctx={{ ...baseCtx, activeKey: null }} />
         )}
@@ -587,7 +611,7 @@ export function WorkbenchPane({
           >
             <SplitTabStrip active={splitVisible} tabs={splitTabs} />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              {splitVisible ? renderPane(splitMounted, splitVisible) : null}
+              {splitVisible ? renderPane(splitMounted, splitVisible, 'split') : null}
             </div>
           </div>
         </>

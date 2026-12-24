@@ -32,10 +32,10 @@ describe('decideRightClickAction', () => {
   })
 
   it('handles unicode (emoji, CJK) in the slice', () => {
-    const value = 'hi 你好 🎉'
+    const value = 'hi Ｏｄ 🎉'
     expect(decideRightClickAction(value, { end: 5, start: 3 })).toEqual({
       action: 'copy',
-      text: '你好'
+      text: 'Ｏｄ'
     })
   })
 

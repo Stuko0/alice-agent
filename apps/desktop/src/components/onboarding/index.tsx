@@ -175,8 +175,12 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
   // behind), THEN finalize so the unmount lands after the fade — mirrors the
   // connecting overlay's exit choreography instead of cutting instantly.
   const [leaving, setLeaving] = useState(false)
+  // After the provider is confirmed, show a lightweight "what will you use
+  // Alice for?" step before finishing. Skippable — presets are optional and
+  // reversible later from Store → Bundles.
+  const [purposeStep, setPurposeStep] = useState(false)
 
-  const finalizeOnboarding = () => {
+  const completeOnboarding = () => {
     if (leaving) {
       return
     }
@@ -191,6 +195,15 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
 
     setLeaving(true)
     window.setTimeout(() => confirmOnboardingModel(ctx), ONBOARDING_EXIT_MS)
+  }
+
+  const finalizeOnboarding = () => {
+    if (!purposeStep) {
+      setPurposeStep(true)
+
+      return
+    }
+    completeOnboarding()
   }
 
   useEffect(() => {
@@ -266,7 +279,7 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
   const showPicker = flow.status === 'idle' || flow.status === 'success'
   // The final "you're in" screen drops the card chrome and floats centered on
   // the surface — same bare, cinematic treatment as the connecting overlay.
-  const bare = ready && !showPicker && flow.status === 'confirming_model'
+  const bare = ready && !showPicker && flow.status === 'confirming_model' && !purposeStep
 
   return (
     <div
@@ -308,7 +321,9 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
         <div className="grid gap-3 p-5">
           {reason ? <ReasonNotice reason={reason} /> : null}
           {ready ? (
-            showPicker ? (
+            purposeStep ? (
+              <PurposeStep ctx={ctx} onDone={completeOnboarding} />
+            ) : showPicker ? (
               <Picker ctx={ctx} />
             ) : (
               <FlowPanel ctx={ctx} flow={flow} leaving={leaving} onBegin={finalizeOnboarding} />
@@ -663,6 +678,106 @@ export function ApiKeyForm({
         <Button disabled={!canSave || saving} onClick={() => void submit()}>
           {saving ? <Loader2 className="animate-spin" /> : <KeyRound />}
           {saving ? t.onboarding.connecting : alreadySet ? t.onboarding.update : t.common.connect}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+interface PurposePresetRow {
+  id: string
+  label: string
+  description: string
+  skills: string[]
+  toolsets: string[]
+  plugins: string[]
+  mcps: string[]
+}
+
+function PurposeStep({ ctx, onDone }: { ctx: OnboardingContext; onDone: () => void }) {
+  const [presets, setPresets] = useState<PurposePresetRow[] | null>(null)
+  const [selected, setSelected] = useState<string[]>([])
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    void ctx
+      .requestGateway<{ presets: PurposePresetRow[] }>('purpose.catalog', {})
+      .then(res => setPresets(res?.presets ?? []))
+      .catch(() => setPresets([]))
+  }, [ctx])
+
+  const toggle = (id: string) => {
+    setSelected(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]))
+  }
+
+  const finish = async (apply: boolean) => {
+    if (apply && selected.length > 0) {
+      setSaving(true)
+      setError('')
+      try {
+        await ctx.requestGateway('purpose.apply', { presets: selected })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Could not apply presets.')
+        setSaving(false)
+
+        return
+      }
+    }
+    onDone()
+  }
+
+  return (
+    <div className="grid gap-4" data-purpose-step="">
+      <div>
+        <h2 className="text-[0.9375rem] font-semibold tracking-tight">What will you use Alice for?</h2>
+        <p className="mt-1 text-[0.8125rem] leading-5 text-(--ui-text-tertiary)">
+          Pick one or more. We&apos;ll pre-enable matching skills, tools, plugins and MCPs — nothing is removed and
+          you can change everything later from Store → Bundles.
+        </p>
+      </div>
+
+      {presets === null ? (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="animate-spin" /> Loading…
+        </div>
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {presets.map(preset => {
+            const active = selected.includes(preset.id)
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggle(preset.id)}
+                className={cn(
+                  'rounded-lg border p-3 text-left transition-colors',
+                  active
+                    ? 'border-primary/60 bg-primary/10'
+                    : 'border-(--stroke-hairline) hover:bg-(--chrome-action-hover)'
+                )}
+              >
+                <div className="flex items-center justify-between gap-2 text-sm font-medium">
+                  {preset.label}
+                  {active ? <Check className="size-4" /> : null}
+                </div>
+                <p className="mt-1 text-xs text-(--ui-text-tertiary)">{preset.description}</p>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {error ? <p className="text-xs text-destructive">{error}</p> : null}
+
+      <div className="flex items-center justify-between gap-3">
+        <Button disabled={saving} onClick={() => void finish(false)} size="sm" variant="ghost">
+          Skip
+        </Button>
+        <Button disabled={saving || selected.length === 0} onClick={() => void finish(true)}>
+          {saving ? <Loader2 className="animate-spin" /> : null}
+          Continue
         </Button>
       </div>
     </div>

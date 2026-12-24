@@ -287,11 +287,11 @@ describe('renderTable CJK width alignment', () => {
     const { stringWidth } = await import('@alice/ink')
 
     const md = [
-      '| 配置 | Config | 状态 |',
+      '| ｒＳ | Config | Ｍｈ |',
       '|------|--------|------|',
       '| Vicuna (report) | dense | × |',
       '| ChatGLM | chat | ✓ |',
-      '| 通义千问 | qwen | × |'
+      '| ＷｖｖＧ | qwen | × |'
     ].join('\n')
 
     // Pre-fix bug: ` `.repeat(w - stripInlineMarkup(...).length) used

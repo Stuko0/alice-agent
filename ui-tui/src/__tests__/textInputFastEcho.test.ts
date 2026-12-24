@@ -70,8 +70,8 @@ describe('canFastAppendShape', () => {
   })
 
   it('rejects CJK (East-Asian wide) characters', () => {
-    expect(canFastAppendShape('hello', 5, '你', COLS, 5)).toBe(false)
-    expect(canFastAppendShape('hello', 5, '日本', COLS, 5)).toBe(false)
+    expect(canFastAppendShape('hello', 5, 'Ｏ', COLS, 5)).toBe(false)
+    expect(canFastAppendShape('hello', 5, 'ｈＷ', COLS, 5)).toBe(false)
   })
 
   it('rejects emoji', () => {
@@ -118,7 +118,7 @@ describe('canFastBackspaceShape', () => {
   })
 
   it('rejects deleting a CJK character (2 cells)', () => {
-    expect(canFastBackspaceShape('hi你', 'hi你'.length)).toBe(false)
+    expect(canFastBackspaceShape('hiＯ', 'hiＯ'.length)).toBe(false)
   })
 
   it('rejects deleting a NFD-composed grapheme with combining marks', () => {

@@ -25,6 +25,10 @@ import { $awaitingResponse, $busy, $sessions, setAwaitingResponse, setBusy } fro
  */
 
 const FOLLOW_INTERVAL_MS = 2_000
+const FOLLOW_IDLE_INTERVAL_MS = 15_000
+// Hidden window: nobody is reading the transcript, so keep the 2s cadence off
+// the table entirely and let the event path handle real updates.
+const FOLLOW_HIDDEN_INTERVAL_MS = 60_000
 
 interface ActiveSessionRow {
   id?: string
@@ -169,13 +173,24 @@ export function useSessionFollow({
       }
     }
 
-    const handle = window.setInterval(() => void tick(), FOLLOW_INTERVAL_MS)
+    // Idle windows do not need a backend round-trip every 2s. Poll fast only
+    // while a turn is running; otherwise fall back to a slow safety net
+    // (events drive the normal update path).
+    let handle: number | undefined
+    const schedule = () => {
+      if (cancelled) {return}
+      const busy = $busy.get() || $awaitingResponse.get()
+      const hidden = typeof document !== 'undefined' && document.hidden
+      handle = window.setTimeout(() => {
+        void tick().finally(schedule)
+      }, hidden ? FOLLOW_HIDDEN_INTERVAL_MS : busy ? FOLLOW_INTERVAL_MS : FOLLOW_IDLE_INTERVAL_MS)
+    }
 
-    void tick()
+    void tick().finally(schedule)
 
     return () => {
       cancelled = true
-      window.clearInterval(handle)
+      if (handle !== undefined) {window.clearTimeout(handle)}
     }
   }, [
     activeSessionIdRef,

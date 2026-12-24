@@ -186,7 +186,9 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
     }
 
     void poll()
-    const timer = window.setInterval(() => void poll(), 1_000)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {void poll()}
+    }, 1_000)
 
     return () => {
       cancelled = true
@@ -214,7 +216,9 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
     }
 
     void poll()
-    const timer = window.setInterval(() => void poll(), 5_000)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {void poll()}
+    }, 5_000)
 
     return () => {
       cancelled = true
@@ -520,7 +524,9 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
       void surfaceRef.current?.act('navigate', { url: target })
     }
 
-    const timer = window.setInterval(retry, 2_500)
+    const timer = window.setInterval(() => {
+      if (!document.hidden) {retry()}
+    }, 2_500)
     retry()
 
     return () => window.clearInterval(timer)
@@ -957,6 +963,8 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
                   ? 'border-(--ui-stroke-secondary) bg-(--ui-bg-editor) text-foreground'
                   : 'border-transparent text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground'
               )}
+              data-browser-tab={tab.id}
+              data-browser-tab-active={isActive ? 'true' : 'false'}
               key={tab.id}
             >
               <button
@@ -972,7 +980,15 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
               <button
                 aria-label={`Close ${tab.title || tab.url || 'tab'}`}
                 className="grid size-4 shrink-0 place-items-center rounded-sm opacity-0 hover:bg-(--ui-control-hover-background) group-hover/tab:opacity-100"
-                onClick={() => closeBrowserTab(tab.id)}
+                onClick={() => {
+                  // Also close the page in the engine: the React tab list used
+                  // to be the only thing closed, so Chromium pages accumulated.
+                  if (tab.kind === 'web' && tab.url) {
+                    void surfaceRef.current?.act('tab_close', { target: tab.url })
+                  }
+
+                  closeBrowserTab(tab.id)
+                }}
                 type="button"
               >
                 ×

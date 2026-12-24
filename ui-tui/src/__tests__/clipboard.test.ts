@@ -349,7 +349,7 @@ describe('writeClipboardText', () => {
     }
 
     const start = vi.fn().mockReturnValue(child)
-    const cjkText = '你好世界，测试中文 🎉'
+    const cjkText = 'ＯｄＷＹ，ｄｖｔｒ 🎉'
 
     await expect(writeClipboardText(cjkText, 'linux', start as any, { WSL_INTEROP: '/tmp/socket' })).resolves.toBe(true)
     const calledArgs = start.mock.calls[0][1] as string[]

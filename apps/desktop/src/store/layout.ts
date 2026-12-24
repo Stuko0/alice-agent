@@ -39,7 +39,7 @@ const RETIRED_RIGHT_RAIL_TAB_STORAGE_KEY = 'alice.desktop.rightRailActiveTab'
 export const CHAT_SIDEBAR_PANE_ID = 'chat-sidebar'
 export const FILE_BROWSER_PANE_ID = 'file-browser'
 
-ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: true })
+ensurePaneRegistered(CHAT_SIDEBAR_PANE_ID, { open: false })
 
 // Migration: the right-hand preview rail was absorbed by the browser drawer, so
 // a persisted `preview: {open:true}` (and its tab key) would describe a pane
@@ -54,7 +54,9 @@ try {
 
 export const $sidebarOpen: ReadableAtom<boolean> = computed(
   $paneStates,
-  states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? true
+  // Missing state means "closed", never "open": a lost/expired persisted entry
+  // must not pop the sidebar open under the user.
+  states => states[CHAT_SIDEBAR_PANE_ID]?.open ?? false
 )
 
 /** Derived: the Files tab of the workbench panel is showing. */

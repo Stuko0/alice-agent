@@ -70,8 +70,11 @@ export function baselineFrom(value) {
   if (Array.isArray(value.samples)) {
     for (const sample of value.samples) {
       if (typeof sample?.name !== 'string' || typeof sample?.ms !== 'number') continue
+      // Prefer the paint time (what the user feels) when the sample has one;
+      // fall back to the commit time for older captures.
+      const measured = typeof sample.paintMs === 'number' ? sample.paintMs : sample.ms
       out[sample.name] = out[sample.name] ?? { values: [] }
-      out[sample.name].values.push(sample.ms)
+      out[sample.name].values.push(measured)
     }
 
     for (const [name, entry] of Object.entries(out)) {
@@ -182,6 +185,11 @@ const CASES = {
     click: '[data-sidebar-session][data-session-active="false"]',
     expect: '[data-slot="aui_thread-viewport"]',
     note: 'sidebar row → transcript'
+  },
+  'switch-browser-tab': {
+    click: '[data-browser-tab][data-browser-tab-active="false"]',
+    expect: '[data-slot="browser-host"]',
+    note: 'browser tab switch (the surface must not remount)'
   },
   idle: {
     click: null,
@@ -423,9 +431,13 @@ function selfTest() {
   const selectorOk = Object.values(CASES).every(c => c.click === null || typeof c.click === 'string')
 
   const fromSamples = baselineFrom({ samples: [{ ms: 10, name: 'a' }, { ms: 30, name: 'a' }] })
+  const fromPaint = baselineFrom({
+    samples: [{ ms: 5, name: 'p', paintMs: 40 }, { ms: 5, name: 'p', paintMs: 80 }]
+  })
   const fromResults = baselineFrom({ results: [{ case: 'b', summary: { paint: { p95: 42 } } }] })
   const fromMap = baselineFrom({ c: 7, d: { p95: 9 } })
-  const baselineOk = fromSamples.a === 30 && fromResults.b === 42 && fromMap.c === 7 && fromMap.d === 9
+  const baselineOk =
+    fromSamples.a === 30 && fromPaint.p === 80 && fromResults.b === 42 && fromMap.c === 7 && fromMap.d === 9
 
   const compared = compareToBaseline({ a: 20, b: 100, c: 5 }, { a: 10, b: 100 })
   const compareOk =

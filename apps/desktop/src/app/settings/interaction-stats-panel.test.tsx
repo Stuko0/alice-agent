@@ -27,6 +27,7 @@ describe('InteractionStatsPanel', () => {
 
   afterEach(() => {
     cleanup()
+    vi.unstubAllEnvs()
     setInteractionTelemetryEnabled(true)
     clearInteractionSamples()
   })
@@ -88,11 +89,21 @@ describe('InteractionStatsPanel', () => {
     expect(writeText.mock.calls[0][0]).toContain('"ms":25')
   })
 
-  it('renders nothing when telemetry is disabled (production build)', () => {
-    setInteractionTelemetryEnabled(false)
+  it('offers an explicit opt-in when telemetry is disabled (production build)', () => {
+    // Production is modelled with the build flag (the forcedOff seam outranks
+    // the opt-in by design, and is only for tests).
+    vi.stubEnv('MODE', 'production')
 
-    const { container } = renderPanel()
+    renderPanel()
 
-    expect(container.querySelector('[data-slot="interaction-stats"]')).toBeNull()
+    // The panel stays reachable in packaged builds so a baseline can be
+    // captured from the real Wails shell; capture starts only on request.
+    expect(document.querySelector('[data-slot="interaction-stats"]')).not.toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Enable capture' }))
+
+    expect(document.querySelector('[data-slot="interaction-stats"]')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: 'Enable capture' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Copy JSON' })).toBeTruthy()
   })
 })

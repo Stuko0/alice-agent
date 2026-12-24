@@ -8,6 +8,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState
 } from 'react'
@@ -25,6 +26,8 @@ import {
 import { isSecondaryWindow } from '@/store/windows'
 
 import { MessageRenderBoundary } from '../message-render-boundary'
+import { buildUserMessageIndex, UserMessageIndexContext } from './user-message-index'
+import { useWindowedGroups } from './use-windowed-groups'
 
 type ThreadMessageComponents = ComponentProps<typeof ThreadPrimitive.MessageByIndex>['components']
 
@@ -107,7 +110,9 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
   )
 
   const { t } = useI18n()
-  const groups = buildGroups(messageSignature)
+  const groups = useMemo(() => buildGroups(messageSignature), [messageSignature])
+  // One O(n) pass shared by every human bubble instead of N per-bubble walks.
+  const userMessageIndex = useMemo(() => buildUserMessageIndex(messageSignature), [messageSignature])
   const renderEmpty = groups.length === 0 && Boolean(emptyPlaceholder)
 
   // use-stick-to-bottom owns scrollTop (single writer): follow while locked,
@@ -137,7 +142,42 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
 
   const hiddenCount = firstVisible
   const visibleGroups = hiddenCount > 0 ? groups.slice(hiddenCount) : groups
+  // Window the mounted groups around the viewport. Collapsed groups become
+  // height-preserving spacers, so this never touches scrollTop and cannot
+  // fight use-stick-to-bottom. The streaming tail stays pinned.
+  const {
+    groups: windowedGroups,
+    groupRef,
+    middleSpacer,
+    pinnedGroups,
+    topSpacer
+  } = useWindowedGroups(visibleGroups, scrollRef, { pinFromEnd: 1, resetKey: sessionKey })
   const restoreFromBottomRef = useRef<number | null>(null)
+
+  // Shared markup for the viewport window and the pinned tail.
+  const renderGroup = (group: MessageGroup) => (
+    <div
+      className="thread-group-cv flex min-w-0 flex-col gap-(--conversation-turn-gap) pb-(--conversation-turn-gap)"
+      data-group-id={group.id}
+      key={group.id}
+      ref={groupRef(group.id)}
+    >
+      <MessageRenderBoundary resetKey={messageSignature}>
+        {group.kind === 'turn' ? (
+          <div
+            className="composer-human-ai-pair-container relative flex min-w-0 flex-col gap-(--conversation-turn-gap)"
+            data-slot="aui_turn-pair"
+          >
+            {group.indices.map(index => (
+              <ThreadPrimitive.MessageByIndex components={components} index={index} key={index} />
+            ))}
+          </div>
+        ) : (
+          <ThreadPrimitive.MessageByIndex components={components} index={group.index} />
+        )}
+      </MessageRenderBoundary>
+    </div>
+  )
   // Secondary windows (new-session scratch, subagent watch, cmd-click pop-out)
   // hide the titlebar tool cluster + session header, but the OS traffic lights
   // still sit in the top-left, so reserve the titlebar gap above the transcript.
@@ -202,37 +242,67 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
     stopScroll()
     el.scrollTop = el.scrollHeight
 
-    let frame = 0
-    let stableFrames = 0
-    let lastHeight = el.scrollHeight
+    if (typeof ResizeObserver === 'undefined') {
+      void scrollToBottom('instant')
 
-    const settle = () => {
+      return
+    }
+
+    // Settle on content resize instead of polling scrollHeight for up to 90
+    // frames: the observer fires only when the transcript actually changes
+    // size, and each callback pays one layout read instead of one per frame.
+    let stable = 0
+    let lastHeight = el.scrollHeight
+    let finished = false
+    let timeout = 0
+    let observer: ResizeObserver | null = null
+
+    const finish = () => {
+      if (finished) {
+        return
+      }
+
+      finished = true
+      observer?.disconnect()
+      window.clearTimeout(timeout)
+      void scrollToBottom('instant')
+    }
+
+    observer = new ResizeObserver(() => {
       const node = scrollRef.current
 
-      if (!node) {
+      if (!node || finished) {
         return
       }
 
       const height = node.scrollHeight
 
-      stableFrames = height === lastHeight ? stableFrames + 1 : 0
+      stable = height === lastHeight ? stable + 1 : 0
       lastHeight = height
       node.scrollTop = height
 
-      // ~5 steady frames ≈ layout has settled; the frame cap bounds slow loads.
-      if (stableFrames >= 5 || ++frame > 90) {
-        void scrollToBottom('instant')
-
-        return
+      if (stable >= 3) {
+        finish()
       }
+    })
 
-      rafId = requestAnimationFrame(settle)
+    const content = contentRef.current
+
+    if (content) {
+      observer.observe(content)
+    } else {
+      observer.observe(el)
     }
 
-    let rafId = requestAnimationFrame(settle)
+    // Slow loads can finish growing without another resize tick.
+    timeout = window.setTimeout(finish, 600)
 
-    return () => cancelAnimationFrame(rafId)
-  }, [scrollRef, scrollToBottom, sessionKey, stopScroll])
+    return () => {
+      finished = true
+      observer.disconnect()
+      window.clearTimeout(timeout)
+    }
+  }, [contentRef, scrollRef, scrollToBottom, sessionKey, stopScroll])
 
   // Prepend an older page while preserving the on-screen position. The user is
   // scrolled up (reading history) so the stick-to-bottom lock is escaped and
@@ -302,27 +372,16 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
                 {t.assistant.thread.showEarlier}
               </button>
             )}
-            {visibleGroups.map(group => (
-              <div
-                className="thread-group-cv flex min-w-0 flex-col gap-(--conversation-turn-gap) pb-(--conversation-turn-gap)"
-                key={group.id}
-              >
-                <MessageRenderBoundary resetKey={messageSignature}>
-                  {group.kind === 'turn' ? (
-                    <div
-                      className="composer-human-ai-pair-container relative flex min-w-0 flex-col gap-(--conversation-turn-gap)"
-                      data-slot="aui_turn-pair"
-                    >
-                      {group.indices.map(index => (
-                        <ThreadPrimitive.MessageByIndex components={components} index={index} key={index} />
-                      ))}
-                    </div>
-                  ) : (
-                    <ThreadPrimitive.MessageByIndex components={components} index={group.index} />
-                  )}
-                </MessageRenderBoundary>
-              </div>
-            ))}
+            <UserMessageIndexContext.Provider value={userMessageIndex}>
+              {topSpacer > 0 && (
+                <div aria-hidden="true" data-slot="aui_thread-window-spacer" style={{ height: topSpacer }} />
+              )}
+              {windowedGroups.map(renderGroup)}
+              {middleSpacer > 0 && (
+                <div aria-hidden="true" data-slot="aui_thread-window-spacer" style={{ height: middleSpacer }} />
+              )}
+              {pinnedGroups.map(renderGroup)}
+            </UserMessageIndexContext.Provider>
             {loadingIndicator}
             {clampToComposer && (
               <div

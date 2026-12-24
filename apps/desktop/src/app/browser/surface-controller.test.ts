@@ -135,6 +135,10 @@ describe('surface controller', () => {
           }
         }
 
+        if (method === 'browser.surface.status') {
+          return { active: true, stream_port: port }
+        }
+
         return { success: true }
       }) as never
     })

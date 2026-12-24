@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/creack/pty"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type TerminalSession struct {
@@ -30,6 +32,29 @@ type PTYService struct {
 	sessions map[string]*TerminalSession
 	mu       sync.RWMutex
 	nextID   int
+	// Wails runtime context for the activity event below (set at startup).
+	ctxMu sync.RWMutex
+	ctx   context.Context
+}
+
+// SetContext stores the Wails app context so PTY output can wake the renderer.
+func (pts *PTYService) SetContext(ctx context.Context) {
+	pts.ctxMu.Lock()
+	pts.ctx = ctx
+	pts.ctxMu.Unlock()
+}
+
+// notifyActivity signals "there is data to drain" without shipping the data:
+// ReadTerminal stays the single owner of the buffer, so the event can never
+// duplicate or steal output.
+func (pts *PTYService) notifyActivity(id string) {
+	pts.ctxMu.RLock()
+	ctx := pts.ctx
+	pts.ctxMu.RUnlock()
+
+	if ctx != nil {
+		wailsruntime.EventsEmit(ctx, "alice:pty:activity", id)
+	}
 }
 
 func NewPTYService() *PTYService {
@@ -89,7 +114,13 @@ func (pts *PTYService) StartTerminal(cwd string, cols, rows uint16) (*TerminalSe
 			if n > 0 {
 				session.bufferMu.Lock()
 				session.buffer = append(session.buffer, buf[:n]...)
+				// Bound memory when a child spews output faster than the
+				// renderer polls (build logs, debug traces).
+				if len(session.buffer) > 256*1024 {
+					session.buffer = append([]byte(nil), session.buffer[len(session.buffer)-256*1024:]...)
+				}
 				session.bufferMu.Unlock()
+				pts.notifyActivity(id)
 			}
 			if err != nil {
 				if err != io.EOF {
@@ -104,6 +135,16 @@ func (pts *PTYService) StartTerminal(cwd string, cols, rows uint16) (*TerminalSe
 	}()
 
 	return session, nil
+}
+
+// HasTerminal reports whether a live PTY session exists.  Used by the
+// renderer's exit watcher so it does not drain the output buffer (the old
+// onExit poller stole data from the onData poller) and stops after dispose.
+func (pts *PTYService) HasTerminal(id string) bool {
+	pts.mu.RLock()
+	session, ok := pts.sessions[id]
+	pts.mu.RUnlock()
+	return ok && session.pty != nil
 }
 
 func (pts *PTYService) ReadTerminal(id string) string {

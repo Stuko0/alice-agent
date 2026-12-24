@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -92,6 +93,75 @@ type DesktopVersionInfo struct {
 
 type updateConfig struct {
 	Branch string `json:"branch"`
+	// AutoCheck drives the renderer's background update check. AutoInstall is
+	// opt-in: when true, an available update is downloaded and applied from
+	// the client as soon as the session is idle (installer-managed installs
+	// only). Source checkouts still require a deliberate update + rebuild.
+	AutoCheck        bool `json:"autoCheck"`
+	AutoInstall      bool `json:"autoInstall"`
+	CheckIntervalMin int  `json:"checkIntervalMinutes"`
+}
+
+// UpdateSettings is the JSON shape exchanged with the renderer.
+type UpdateSettings struct {
+	AutoCheck        bool `json:"autoCheck"`
+	AutoInstall      bool `json:"autoInstall"`
+	CheckIntervalMin int  `json:"checkIntervalMinutes"`
+}
+
+func defaultUpdateSettings() UpdateSettings {
+	return UpdateSettings{AutoCheck: true, AutoInstall: false, CheckIntervalMin: 30}
+}
+
+func (us *UpdateService) settingsFromConfig(cfg updateConfig) UpdateSettings {
+	settings := defaultUpdateSettings()
+	// The zero value for AutoCheck is indistinguishable from "unset" in JSON;
+	// only an explicit false disables it (the file is written with all fields).
+	if data, err := os.ReadFile(us.configPath()); err == nil {
+		var raw map[string]json.RawMessage
+		if json.Unmarshal(data, &raw) == nil {
+			if _, ok := raw["autoCheck"]; ok {
+				settings.AutoCheck = cfg.AutoCheck
+			}
+			if v, ok := raw["checkIntervalMinutes"]; ok && len(v) > 0 && string(v) != "0" {
+				settings.CheckIntervalMin = cfg.CheckIntervalMin
+			}
+		}
+	}
+	settings.AutoInstall = cfg.AutoInstall
+	if settings.CheckIntervalMin < 5 {
+		settings.CheckIntervalMin = 5
+	}
+	if settings.CheckIntervalMin > 24*60 {
+		settings.CheckIntervalMin = 24 * 60
+	}
+	return settings
+}
+
+// GetSettings returns the persisted update preferences.
+func (us *UpdateService) GetSettings() UpdateSettings {
+	return us.settingsFromConfig(us.readConfig())
+}
+
+// SetSettings persists update preferences. AutoInstall implies AutoCheck.
+func (us *UpdateService) SetSettings(settings UpdateSettings) UpdateSettings {
+	if settings.CheckIntervalMin < 5 {
+		settings.CheckIntervalMin = 5
+	}
+	if settings.CheckIntervalMin > 24*60 {
+		settings.CheckIntervalMin = 24 * 60
+	}
+	if settings.AutoInstall {
+		settings.AutoCheck = true
+	}
+	cfg := us.readConfig()
+	cfg.AutoCheck = settings.AutoCheck
+	cfg.AutoInstall = settings.AutoInstall
+	cfg.CheckIntervalMin = settings.CheckIntervalMin
+	if err := us.writeConfig(cfg); err != nil {
+		log.Printf("[updates] could not save settings: %v", err)
+	}
+	return settings
 }
 
 var _versionRe = regexp.MustCompile(`__version__\s*=\s*"([^"]+)"`)

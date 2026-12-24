@@ -503,8 +503,7 @@ export default function AnalyticsPage() {
                 writes are missing entirely.
               </p>
               <p>
-                On models with heavy auxiliary traffic (Kimi K2.6, MiniMax
-                M2.7) the local total can be 10x–100x lower than what your
+                On models with heavy auxiliary traffic the local total can be 10x–100x lower than what your
                 provider bills. Hiding these numbers is safer than letting
                 them look authoritative.
               </p>

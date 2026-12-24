@@ -784,15 +784,41 @@ export function Pane({
       document.body.style.cursor = axis === 'x' ? 'col-resize' : 'row-resize'
       document.body.style.userSelect = 'none'
 
+      let moved = false
+
       const onMove = (e: PointerEvent) => {
-        const next = base + ((axis === 'x' ? e.clientX : e.clientY) - start) * dir
+        const delta = (axis === 'x' ? e.clientX : e.clientY) - start
+
+        if (Math.abs(delta) > 3) {
+          moved = true
+        }
+
+        const next = base + delta * dir
         apply(id, Math.round(Math.min(max, Math.max(min, next))))
+      }
+
+      // A drag that ends over a clickable control (e.g. the spine buttons) can
+      // still synthesize a click on it. Swallow exactly one click after a real
+      // drag so resizing never toggles something.
+      const suppressClick = (clickEvent: MouseEvent) => {
+        clickEvent.preventDefault()
+        clickEvent.stopPropagation()
       }
 
       const cleanup = () => {
         document.body.style.cursor = restoreCursor
         document.body.style.userSelect = restoreSelect
-        handle.releasePointerCapture?.(pointerId)
+        if (handle.hasPointerCapture?.(pointerId)) {
+          handle.releasePointerCapture?.(pointerId)
+        }
+        if (moved) {
+          window.addEventListener('click', suppressClick, { capture: true, once: true })
+          // Most drags synthesize no click; drop the listener on the next task.
+          window.setTimeout(
+            () => window.removeEventListener('click', suppressClick, { capture: true }),
+            0
+          )
+        }
         window.removeEventListener('pointermove', onMove, true)
         window.removeEventListener('pointerup', cleanup, true)
         window.removeEventListener('pointercancel', cleanup, true)

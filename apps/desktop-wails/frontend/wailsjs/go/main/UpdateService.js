@@ -14,6 +14,10 @@ export function GetBranch() {
   return window['go']['main']['UpdateService']['GetBranch']();
 }
 
+export function GetSettings() {
+  return window['go']['main']['UpdateService']['GetSettings']();
+}
+
 export function GetVersion() {
   return window['go']['main']['UpdateService']['GetVersion']();
 }
@@ -28,4 +32,8 @@ export function SetBranch(arg1) {
 
 export function SetContext(arg1, arg2) {
   return window['go']['main']['UpdateService']['SetContext'](arg1, arg2);
+}
+
+export function SetSettings(arg1) {
+  return window['go']['main']['UpdateService']['SetSettings'](arg1);
 }

@@ -9,8 +9,8 @@ import type { DesktopConfigSection } from './types'
 // ``XAI_API_KEY`` into a single "xAI" card with a friendly label, short
 // description, and signup URL. Membership is determined by longest
 // prefix match (see ``providerGroup`` in helpers.ts) so more specific
-// prefixes (``MINIMAX_CN_``) correctly beat their general parents
-// (``MINIMAX_``). New providers should be added here so they get their
+// prefixes (``OPENAI_API_``) correctly beat their general parents
+// (``OPENAI_``). New providers should be added here so they get their
 // own card in Settings → Keys instead of being lumped into "Other".
 interface ProviderPrefix {
   prefix: string
@@ -57,58 +57,6 @@ export const PROVIDER_GROUPS: ProviderPrefix[] = [
   },
   { prefix: 'GEMINI_', name: 'Gemini', priority: 4 },
   {
-    prefix: 'DEEPSEEK_',
-    name: 'DeepSeek',
-    description: 'Direct DeepSeek API (V3.x, R1)',
-    docsUrl: 'https://platform.deepseek.com/api_keys',
-    priority: 5
-  },
-  {
-    prefix: 'DASHSCOPE_',
-    name: 'DashScope (Qwen)',
-    description: 'Alibaba Cloud DashScope — Qwen and multi-vendor models',
-    docsUrl: 'https://modelstudio.console.alibabacloud.com/',
-    priority: 6
-  },
-  { prefix: 'ALICE_QWEN_', name: 'DashScope (Qwen)', priority: 6 },
-  {
-    prefix: 'GLM_',
-    name: 'GLM / Z.AI',
-    description: 'Zhipu GLM-4.6 and Z.AI hosted endpoints',
-    docsUrl: 'https://z.ai/',
-    priority: 7
-  },
-  { prefix: 'ZAI_', name: 'GLM / Z.AI', priority: 7 },
-  { prefix: 'Z_AI_', name: 'GLM / Z.AI', priority: 7 },
-  {
-    prefix: 'KIMI_',
-    name: 'Kimi / Moonshot',
-    description: 'Moonshot Kimi K2 / coding endpoints',
-    docsUrl: 'https://platform.moonshot.cn/',
-    priority: 8
-  },
-  {
-    prefix: 'KIMI_CN_',
-    name: 'Kimi (China)',
-    description: 'Moonshot China endpoint',
-    docsUrl: 'https://platform.moonshot.cn/',
-    priority: 9
-  },
-  {
-    prefix: 'MINIMAX_',
-    name: 'MiniMax',
-    description: 'MiniMax-M2 and Hailuo international endpoints',
-    docsUrl: 'https://www.minimax.io/',
-    priority: 10
-  },
-  {
-    prefix: 'MINIMAX_CN_',
-    name: 'MiniMax (China)',
-    description: 'MiniMax mainland China endpoint',
-    docsUrl: 'https://www.minimaxi.com/',
-    priority: 11
-  },
-  {
     prefix: 'HF_',
     name: 'Hugging Face',
     description: 'Inference Providers — 20+ open models via router.huggingface.co',
@@ -151,20 +99,6 @@ export const PROVIDER_GROUPS: ProviderPrefix[] = [
     priority: 17
   },
   {
-    prefix: 'STEPFUN_',
-    name: 'StepFun',
-    description: 'StepFun Step Plan coding models',
-    docsUrl: 'https://platform.stepfun.com/',
-    priority: 18
-  },
-  {
-    prefix: 'XIAOMI_',
-    name: 'Xiaomi MiMo',
-    description: 'MiMo-V2.5 and Xiaomi proprietary models',
-    docsUrl: 'https://platform.xiaomimimo.com',
-    priority: 19
-  },
-  {
     prefix: 'ARCEEAI_',
     name: 'Arcee AI',
     description: 'Arcee-hosted small + medium models',
@@ -172,13 +106,6 @@ export const PROVIDER_GROUPS: ProviderPrefix[] = [
     priority: 20
   },
   { prefix: 'ARCEE_', name: 'Arcee AI', priority: 20 },
-  {
-    prefix: 'GMI_',
-    name: 'GMI Cloud',
-    description: 'GMI Cloud GPU + model serving',
-    docsUrl: 'https://www.gmicloud.ai/',
-    priority: 21
-  },
   {
     prefix: 'AZURE_FOUNDRY_',
     name: 'Azure Foundry',
@@ -233,7 +160,6 @@ export const ENUM_OPTIONS: Record<string, string[]> = {
     'elevenlabs',
     'openai',
     'xai',
-    'minimax',
     'mistral',
     'gemini',
     'neutts',
@@ -348,10 +274,6 @@ export const FIELD_LABELS: Record<string, string> = defineFieldCopy({
     xai: {
       voiceId: 'xAI (Grok) Voice',
       language: 'xAI Language'
-    },
-    minimax: {
-      model: 'MiniMax TTS Model',
-      voiceId: 'MiniMax Voice'
     },
     mistral: {
       model: 'Mistral TTS Model',
@@ -553,8 +475,6 @@ export const SECTIONS: DesktopConfigSection[] = [
       'tts.elevenlabs.model_id',
       'tts.xai.voice_id',
       'tts.xai.language',
-      'tts.minimax.model',
-      'tts.minimax.voice_id',
       'tts.mistral.model',
       'tts.mistral.voice_id',
       'tts.gemini.model',

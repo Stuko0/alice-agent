@@ -19,6 +19,7 @@ import { ErrorState } from '@/components/ui/error-state'
 import { useI18n } from '@/i18n'
 import type { ChatMessage } from '@/lib/chat-messages'
 import { quickModelOptions, toRuntimeMessage } from '@/lib/chat-runtime'
+import { dedupeMessagesById } from '@/lib/dedupe-messages'
 import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
 import { cn } from '@/lib/utils'
 import type { ComposerAttachment } from '@/store/composer'
@@ -126,14 +127,40 @@ function ChatRuntimeBoundary({
   const storeMessages = useStore($messages)
   const messages = suppressMessages ? NO_MESSAGES : storeMessages
   const runtimeMessageCacheRef = useRef(new WeakMap<ChatMessage, ThreadMessage>())
+  const repositoryCacheRef = useRef<{
+    messages: ChatMessage[]
+    repository: ReturnType<typeof ExportedMessageRepository.fromBranchableArray>
+  } | null>(null)
 
   const runtimeMessageRepository = useMemo(() => {
+    // $messages is replaced on every 33ms delta flush, but every message
+    // except the streaming tail keeps its object identity. Rebuilding the
+    // branchable repository (and later export()/getMessages()) walked the
+    // whole transcript on each flush. Reference-compare first: O(n) pointer
+    // reads instead of O(n) object conversion + repository construction.
+    const cached = repositoryCacheRef.current
+    // assistant-ui throws on a duplicate id with conflicting parents; a
+    // replayed transcript can carry the same id twice, so dedupe here (last
+    // occurrence wins) before building the branchable repository.
+    const { dropped, messages: uniqueMessages } = dedupeMessagesById(messages)
+
+    if (dropped > 0 && import.meta.env.MODE !== 'production') {
+      console.debug(`[chat] dropped ${dropped} duplicate message id(s) before the runtime adapter`)
+    }
+
+    if (
+      cached
+      && cached.messages.length === uniqueMessages.length
+      && cached.messages.every((message, index) => message === uniqueMessages[index])
+    ) {
+      return cached.repository
+    }
     const items: { message: ThreadMessage; parentId: string | null }[] = []
     const branchParentByGroup = new Map<string, string | null>()
     let visibleParentId: string | null = null
     let headId: string | null = null
 
-    for (const message of messages) {
+    for (const message of uniqueMessages) {
       let parentId = visibleParentId
 
       if (message.role === 'assistant' && message.branchGroupId) {
@@ -159,21 +186,32 @@ function ChatRuntimeBoundary({
       }
     }
 
-    return ExportedMessageRepository.fromBranchableArray(items, { headId })
+    const repository = ExportedMessageRepository.fromBranchableArray(items, { headId })
+    repositoryCacheRef.current = { messages: uniqueMessages, repository }
+    return repository
   }, [messages])
 
-  const runtime = useIncrementalExternalStoreRuntime<ThreadMessage>({
-    messageRepository: runtimeMessageRepository,
-    isRunning: busy,
-    setMessages: onThreadMessagesChange,
-    onNew: async () => {
-      // Submission is handled explicitly by ChatBar.
-      // Keeping this no-op avoids duplicate prompt.submit calls.
-    },
-    onEdit,
-    onCancel: async () => onCancel(),
-    onReload
-  })
+  // Stable adapter identity: the runtime re-notifies every AUI subscriber
+  // whenever it receives a new adapter object, even if the repository and the
+  // running flag are unchanged. An inline literal handed it a "new" adapter on
+  // every render of this boundary, doubling the selector fan-out per flush.
+  const runtimeAdapter = useMemo(
+    () => ({
+      messageRepository: runtimeMessageRepository,
+      isRunning: busy,
+      setMessages: onThreadMessagesChange,
+      onNew: async () => {
+        // Submission is handled explicitly by ChatBar.
+        // Keeping this no-op avoids duplicate prompt.submit calls.
+      },
+      onEdit,
+      onCancel: async () => onCancel(),
+      onReload
+    }),
+    [busy, onCancel, onEdit, onReload, onThreadMessagesChange, runtimeMessageRepository]
+  )
+
+  const runtime = useIncrementalExternalStoreRuntime<ThreadMessage>(runtimeAdapter)
 
   return <AssistantRuntimeProvider runtime={runtime}>{children}</AssistantRuntimeProvider>
 }
