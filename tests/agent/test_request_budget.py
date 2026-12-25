@@ -13,6 +13,7 @@ from agent.request_budget import (
     SAFETY_MARGIN_CHARS,
     fit_messages_to_char_budget,
     request_chars,
+    sanitize_orphan_tool_messages,
 )
 
 
@@ -84,6 +85,73 @@ def test_tool_pairs_are_never_split():
     assert all(
         not (m.get("role") == "tool" and i == 1) for i, m in enumerate(fitted)
     )
+
+
+def test_in_flight_tool_loop_without_trailing_user_never_orphans_tool():
+    """Regression for session 20261223_015455_a806ae (HTTP 400 on `[system, tool]`).
+
+    A compact-mode request whose tail is `assistant(tool_calls) -> tool` has no
+    `user` turn to resume at; the fitter must keep the assistant/tool pair,
+    never drop the assistant and emit a bare tool result.
+    """
+    messages = [
+        _system(685),
+        _user(200),
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "call_1", "type": "function",
+             "function": {"name": "search_files", "arguments": "{}"}}
+        ]},
+        {"role": "tool", "tool_call_id": "call_1", "content": "x" * 3000},
+    ]
+    tools = [
+        {"type": "function", "function": {
+            "name": name, "description": "d" * 400, "parameters": {"type": "object"}
+        }}
+        for name in ("a", "b", "c", "d")
+    ]
+
+    # Budget forces the user turn out but can hold the assistant/tool pair.
+    fitted, _dropped = fit_messages_to_char_budget(messages, 5200, tools)
+
+    assert [m["role"] for m in fitted] == ["system", "assistant", "tool"]
+    assert fitted[1]["tool_calls"][0]["id"] == fitted[2]["tool_call_id"]
+    assert request_chars(fitted, tools) <= 5200
+
+
+def test_oversized_tool_loop_shrinks_results_instead_of_splitting_pair():
+    messages = [
+        _system(100),
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "call_1", "type": "function",
+             "function": {"name": "read_file", "arguments": "{}"}}
+        ]},
+        {"role": "tool", "tool_call_id": "call_1", "content": "x" * 9000},
+    ]
+    fitted, _dropped = fit_messages_to_char_budget(messages, 1000 + SAFETY_MARGIN_CHARS)
+
+    assert [m["role"] for m in fitted] == ["system", "assistant", "tool"]
+    assert fitted[1]["tool_calls"][0]["id"] == fitted[2]["tool_call_id"]
+    assert request_chars(fitted) <= 1000 + SAFETY_MARGIN_CHARS
+
+
+def test_sanitize_orphan_tool_messages():
+    fitted, dropped = sanitize_orphan_tool_messages([
+        _system(10),
+        {"role": "tool", "tool_call_id": "missing", "content": "orphan"},
+    ])
+    assert fitted == [_system(10)]
+    assert dropped == 1
+
+    kept, dropped = sanitize_orphan_tool_messages([
+        _system(10),
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "call_1", "type": "function",
+             "function": {"name": "read_file", "arguments": "{}"}}
+        ]},
+        {"role": "tool", "tool_call_id": "call_1", "content": "ok"},
+    ])
+    assert [m["role"] for m in kept] == ["system", "assistant", "tool"]
+    assert dropped == 0
 
 
 def test_oversized_latest_message_is_truncated_not_dropped():

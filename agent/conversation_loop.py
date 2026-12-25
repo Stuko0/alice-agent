@@ -942,6 +942,18 @@ def run_conversation(
             )
         ])
 
+        # A partial stream drop or compression can leave a `tool` result whose
+        # owning `assistant.tool_calls` is gone. Every OpenAI-compatible API
+        # rejects that with HTTP 400, so strip orphans before any cap fitting.
+        from agent.request_budget import sanitize_orphan_tool_messages
+
+        api_messages, _orphans = sanitize_orphan_tool_messages(api_messages)
+        if _orphans and not agent.quiet_mode:
+            agent._vprint(
+                f"{agent.log_prefix}   🧹 Dropped {_orphans} orphan tool result(s) "
+                "with no matching assistant tool_calls"
+            )
+
         # Character-capped endpoint: keep the serialized request under the
         # provider's hard limit by dropping the oldest turns (never the system
         # prompt, never half of a tool-call/result pair). Logged as compaction
