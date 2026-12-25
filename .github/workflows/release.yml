@@ -229,7 +229,8 @@ jobs:
 
   finalize:
     name: Checksums, SBOM and provenance
-    needs: [prepare, publish-cli, publish-desktop, publish-pypi, publish-docker]
+    # Docker is intentionally excluded: its jobs skip on forks/other owners.
+    needs: [prepare, publish-cli, publish-desktop, publish-pypi]
     if: ${{ !inputs.dry_run }}
     runs-on: ubuntu-latest
     permissions:
