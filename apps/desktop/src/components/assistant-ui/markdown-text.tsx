@@ -9,8 +9,10 @@ import {
 import { code } from '@streamdown/code'
 import {
   type ComponentProps,
+  lazy,
   memo,
   type ReactNode,
+  Suspense,
   useDeferredValue,
   useEffect,
   useMemo,
@@ -20,7 +22,13 @@ import {
 
 import { ExpandableBlock } from '@/components/chat/expandable-block'
 import { PreviewAttachment } from '@/components/chat/preview-attachment'
-import { chunkByLines, SyntaxHighlighter } from '@/components/chat/shiki-highlighter'
+import { chunkByLines } from '@/lib/shiki-budget'
+
+// Shiki (~1MB of grammars/themes) is loaded on demand when the first code
+// fence renders, not at desktop startup.
+const SyntaxHighlighter = lazy(() =>
+  import('@/components/chat/shiki-highlighter').then(mod => ({ default: mod.SyntaxHighlighter }))
+)
 import { ZoomableImage } from '@/components/chat/zoomable-image'
 import { normalizeExternalUrl, openExternalLink, PrettyLink } from '@/lib/external-link'
 import { createMemoizedMathPlugin } from '@/lib/katex-memo'
@@ -570,7 +578,17 @@ function MarkdownTextSurface({ containerClassName, containerProps }: MarkdownTex
         SyntaxHighlighter: (props: SyntaxHighlighterProps) => (
           <RichCodeBlock
             code={props.code}
-            fallback={<SyntaxHighlighter {...props} defer={isStreaming} />}
+            fallback={
+              <Suspense
+                fallback={
+                  <pre className="overflow-x-auto p-3 text-[0.8125rem] leading-relaxed">
+                    <code>{props.code}</code>
+                  </pre>
+                }
+              >
+                <SyntaxHighlighter {...props} defer={isStreaming} />
+              </Suspense>
+            }
             language={props.language}
             streaming={isStreaming}
           />
