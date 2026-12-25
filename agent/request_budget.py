@@ -62,34 +62,72 @@ def _assistant_tool_call_ids(message: dict) -> set[str]:
     } - {""}
 
 
-def sanitize_orphan_tool_messages(messages: list) -> tuple[list, int]:
-    """Drop leading/orphan ``tool`` results that have no prior ``tool_calls``.
+def _reconcile_tool_pairs(messages: list) -> tuple[list, int]:
+    """Enforce strict 1:1 pairing between assistant ``tool_calls`` and results.
 
-    A partial stream drop or an aggressive history trim can leave a ``tool``
-    message whose owning ``assistant.tool_calls`` is missing. Every
-    OpenAI-compatible provider rejects such a payload with HTTP 400. Only
-    orphan results are removed; complete assistant/tool pairs are untouched.
+    Providers reject both an orphan ``tool`` result and an assistant
+    ``tool_calls`` entry without its matching result (HTTP 400). Orphan results
+    are dropped; unmatched ``tool_calls`` entries are removed from a copied
+    assistant message, keeping the surviving pairs intact.
     """
     available: set[str] = set()
+    resolved: set[str] = set()
     kept: list = []
     dropped = 0
+
     for message in messages:
         if not isinstance(message, dict):
             kept.append(message)
             continue
         role = str(message.get("role") or "")
         if role == "assistant":
-            available |= _assistant_tool_call_ids(message)
-            kept.append(message)
+            calls = message.get("tool_calls")
+            if isinstance(calls, list) and calls:
+                ids = _assistant_tool_call_ids(message)
+                matched = [c for c in calls if isinstance(c, dict)
+                           and str(c.get("id") or c.get("call_id") or "") in ids]
+                # First pass collects *potential* ids; results are reconciled
+                # in a second pass below once the whole window is known.
+                available |= ids
+                kept.append(message)
+            else:
+                kept.append(message)
         elif role == "tool":
             call_id = str(message.get("tool_call_id") or "")
             if call_id and call_id in available:
+                resolved.add(call_id)
                 kept.append(message)
             else:
                 dropped += 1
         else:
             kept.append(message)
-    return kept, dropped
+
+    # Second pass: strip assistant tool_calls with no corresponding result.
+    out: list = []
+    for message in kept:
+        if isinstance(message, dict) and str(message.get("role") or "") == "assistant":
+            calls = message.get("tool_calls")
+            if isinstance(calls, list) and calls:
+                matched = [
+                    c for c in calls
+                    if isinstance(c, dict)
+                    and str(c.get("id") or c.get("call_id") or "") in resolved
+                ]
+                if len(matched) != len(calls):
+                    copied = dict(message)
+                    if matched:
+                        copied["tool_calls"] = matched
+                    else:
+                        copied.pop("tool_calls", None)
+                    out.append(copied)
+                    continue
+        out.append(message)
+    return out, dropped
+
+
+def sanitize_orphan_tool_messages(messages: list) -> tuple[list, int]:
+    """Drop orphan ``tool`` results and unmatched ``assistant.tool_calls``."""
+    return _reconcile_tool_pairs(messages)
 
 
 def _shrink_tool_results(messages: list, head_chars: int, budget: int) -> list:

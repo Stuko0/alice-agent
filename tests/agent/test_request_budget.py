@@ -154,6 +154,24 @@ def test_sanitize_orphan_tool_messages():
     assert dropped == 0
 
 
+def test_sanitize_strips_unmatched_assistant_tool_calls():
+    """Regression for session 20261223_015455_a806ae (HTTP 400): an assistant
+    with 2 tool_calls followed by only 1 tool result must be reconciled to 1:1.
+    """
+    fitted, dropped = sanitize_orphan_tool_messages([
+        _system(20),
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "call_1", "type": "function", "function": {"name": "a", "arguments": "{}"}},
+            {"id": "call_2", "type": "function", "function": {"name": "b", "arguments": "{}"}},
+        ]},
+        {"role": "tool", "tool_call_id": "call_2", "content": "ok"},
+    ])
+    assert [m["role"] for m in fitted] == ["system", "assistant", "tool"]
+    assert [c["id"] for c in fitted[1]["tool_calls"]] == ["call_2"]
+    assert fitted[2]["tool_call_id"] == "call_2"
+    assert dropped == 0
+
+
 def test_oversized_latest_message_is_truncated_not_dropped():
     messages = [_system(80), _user(5000)]
 
