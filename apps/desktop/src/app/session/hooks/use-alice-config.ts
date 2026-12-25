@@ -4,6 +4,7 @@ import { getAliceConfig, getAliceConfigDefaults } from '@/alice'
 import { BUILTIN_PERSONALITIES, normalizePersonalityValue, personalityNamesFromConfig } from '@/lib/chat-runtime'
 import {
   $currentCwd,
+  $longPasteThreshold,
   setAvailablePersonalities,
   setCurrentCwd,
   setCurrentFastMode,
@@ -74,6 +75,11 @@ export function useAliceConfig({ activeSessionIdRef, refreshProjectBranch }: Ali
       setCurrentReasoningEffort(prev => (activeSessionIdRef.current ? prev : reasoning))
       setCurrentServiceTier(prev => (activeSessionIdRef.current ? prev : tier))
       setCurrentFastMode(prev => (activeSessionIdRef.current ? prev : FAST_TIERS.has(tier.toLowerCase())))
+
+      const longPaste = Number((config as Record<string, any>).display?.long_paste_threshold)
+      $longPasteThreshold.set(
+        Number.isFinite(longPaste) && longPaste >= 500 ? Math.floor(longPaste) : 4000
+      )
 
       setVoiceMaxRecordingSeconds(recordingLimit(config.voice?.max_recording_seconds))
       setSttEnabled(config.stt?.enabled !== false)

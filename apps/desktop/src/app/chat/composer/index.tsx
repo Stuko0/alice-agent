@@ -17,6 +17,7 @@ import { triggerHaptic } from '@/lib/haptics'
 import { startInteraction } from '@/lib/interaction-telemetry'
 import { cn } from '@/lib/utils'
 import { $composerAttachments } from '@/store/composer'
+import { $longPasteThreshold } from '@/store/session'
 import { browseBackward, browseForward, deriveUserHistory, isBrowsingHistory } from '@/store/composer-input-history'
 import { removeQueuedPrompt } from '@/store/composer-queue'
 import { $activeSessionAwaitingInput } from '@/store/prompts'
@@ -65,7 +66,7 @@ import {
 } from './rich-editor'
 import { ComposerStatusStack } from './status-stack'
 import { CodingStatusRow } from './status-stack/coding-row'
-import { extractClipboardImageBlobs } from './text-utils'
+import { extractClipboardImageBlobs, pastedTextFileName, shouldConvertLongPaste } from './text-utils'
 import { ComposerTriggerPopover } from './trigger-popover'
 import type { ChatBarProps } from './types'
 import { UrlDialog } from './url-dialog'
@@ -85,6 +86,7 @@ export function ChatBar({
   onAddUrl,
   onAttachDroppedItems,
   onAttachImageBlob,
+  onAttachPastedText,
   onPasteClipboardImage,
   onPickFiles,
   onPickFolders,
@@ -95,6 +97,7 @@ export function ChatBar({
   onTranscribeAudio
 }: ChatBarProps) {
   const attachments = useStore($composerAttachments)
+  const longPasteThreshold = useStore($longPasteThreshold)
   const scrolledUp = useStore($threadScrolledUp)
   const autoSpeak = useStore($autoSpeakReplies)
   // The turn is parked on the user (clarify / approval / sudo / secret). Esc must
@@ -396,6 +399,17 @@ export function ChatBar({
     }
 
     event.preventDefault()
+
+    // Long pastes (logs, specs, source dumps) are staged as a text-file
+    // attachment rather than dumped into the prompt as thousands of tokens.
+    if (shouldConvertLongPaste(pastedText, longPasteThreshold) && onAttachPastedText) {
+      const file = new File([pastedText], pastedTextFileName(), { type: 'text/plain' })
+      triggerHaptic('selection')
+      void onAttachPastedText(file)
+
+      return
+    }
+
     insertPlainTextAtCaret(event.currentTarget, pastedText)
     scheduleFlushEditorToDraft(event.currentTarget)
   }

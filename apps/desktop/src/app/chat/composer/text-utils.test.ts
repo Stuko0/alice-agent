@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { blobDedupeKey, detectTrigger, extractClipboardImageBlobs } from './text-utils'
+import {
+  blobDedupeKey,
+  detectTrigger,
+  extractClipboardImageBlobs,
+  pastedTextFileName,
+  shouldConvertLongPaste
+} from './text-utils'
 
 describe('detectTrigger', () => {
   it('detects a bare slash trigger with an empty query', () => {
@@ -92,6 +98,27 @@ describe('extractClipboardImageBlobs', () => {
     } as unknown as DataTransfer
 
     expect(extractClipboardImageBlobs(clipboard)).toEqual([image])
+  })
+})
+
+describe('shouldConvertLongPaste', () => {
+  it('keeps short pastes inline', () => {
+    expect(shouldConvertLongPaste('hello world', 4000)).toBe(false)
+    expect(shouldConvertLongPaste('x'.repeat(3999), 4000)).toBe(false)
+  })
+
+  it('converts pastes at or above the configured threshold', () => {
+    expect(shouldConvertLongPaste('x'.repeat(4000), 4000)).toBe(true)
+    expect(shouldConvertLongPaste('x'.repeat(600), 600)).toBe(true)
+  })
+
+  it('falls back to a safe default for invalid thresholds', () => {
+    expect(shouldConvertLongPaste('x'.repeat(4000), 0)).toBe(true)
+    expect(shouldConvertLongPaste('x'.repeat(100), Number.NaN)).toBe(false)
+  })
+
+  it('names staged pastes with a sortable timestamp', () => {
+    expect(pastedTextFileName(new Date('2026-12-25T10:11:12Z'))).toMatch(/^pasted-20261225-101112\.txt$/)
   })
 })
 

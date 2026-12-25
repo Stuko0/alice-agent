@@ -1695,6 +1695,9 @@ DEFAULT_CONFIG = {
         # behavior of showing tool-call summaries inline.
         "resume_skip_tool_only": True,
         "busy_input_mode": "interrupt",  # interrupt | queue | steer
+        # Desktop composer: pastes longer than this many characters are staged
+        # as a text-file attachment instead of flooding the prompt context.
+        "long_paste_threshold": 4000,
         # Which interface bare `alice` (and `alice chat`) launches by default:
         #   "cli" — the classic prompt_toolkit REPL (default, preserves prior behavior)
         #   "tui" — the modern Ink TUI (same as passing `--tui`)

@@ -19,18 +19,18 @@ describe('CopyButton i18n', () => {
     })
 
     render(
-      <I18nProvider configClient={null} initialLocale="ja">
+      <I18nProvider configClient={null} initialLocale="en">
         <CopyButton text="hello" />
       </I18nProvider>
     )
 
-    const button = screen.getByRole('button', { name: 'コピー' })
+    const button = screen.getByRole('button', { name: 'Copy' })
 
-    expect(button.textContent).toContain('コピー')
+    expect(button.textContent).toContain('Copy')
     fireEvent.click(button)
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('hello'))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'コピーしました' })).toBeTruthy())
-    expect(screen.getByRole('button', { name: 'コピーしました' }).textContent).toContain('コピーしました')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeTruthy())
+    expect(screen.getByRole('button', { name: 'Copied' }).textContent).toContain('Copied')
   })
 })

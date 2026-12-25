@@ -27,6 +27,7 @@ import {
   unpinSession
 } from '../store/layout'
 import { respondToApprovalAction } from '../store/native-notifications'
+import { notify, notifyError } from '../store/notifications'
 import { $activeGatewayProfile, $freshSessionRequest, $profileScope, refreshActiveProfile } from '../store/profile'
 import { $startWorkSessionRequest, followActiveSessionCwd, resolveNewSessionCwd } from '../store/projects'
 import {
@@ -711,6 +712,45 @@ export function DesktopController() {
     requestGateway
   })
 
+  const attachPastedText = useCallback(
+    async (file: File) => {
+      const sid = activeSessionIdRef.current
+
+      if (!sid) {
+        notify({ kind: 'warning', title: 'Long paste not attached', message: 'Start a session first.' })
+        return
+      }
+
+      try {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader()
+          reader.onload = () => resolve(String(reader.result || ''))
+          reader.onerror = () => reject(reader.error)
+          reader.readAsDataURL(file)
+        })
+        const result = await requestGateway<{ attached?: boolean; ref_text?: string }>('file.attach', {
+          session_id: sid,
+          name: file.name,
+          data_url: dataUrl
+        })
+
+        if (!result.attached || !result.ref_text) {
+          throw new Error('file.attach did not return a ref')
+        }
+
+        composer.addContextRefAttachment(result.ref_text, file.name, 'Pasted text')
+        notify({
+          kind: 'success',
+          title: 'Long paste attached',
+          message: `${file.name} (${file.size.toLocaleString()} chars) staged for this prompt.`
+        })
+      } catch (err) {
+        notifyError(err, 'Could not attach pasted text')
+      }
+    },
+    [composer.addContextRefAttachment, requestGateway]
+  )
+
   const branchInNewChat = useCallback(
     async (messageId?: string) => {
       const branched = await branchCurrentSession(messageId)
@@ -1093,6 +1133,7 @@ export function DesktopController() {
         onAddUrl={url => composer.addContextRefAttachment(`@url:${formatRefValue(url)}`, url)}
         onAttachDroppedItems={composer.attachDroppedItems}
         onAttachImageBlob={composer.attachImageBlob}
+        onAttachPastedText={attachPastedText}
         onBranchInNewChat={branchInNewChat}
         onCancel={cancelRun}
         onDeleteSelectedSession={() => {
@@ -1120,6 +1161,7 @@ export function DesktopController() {
     [
       branchInNewChat,
       cancelRun,
+      attachPastedText,
       composer.addContextRefAttachment,
       composer.attachDroppedItems,
       composer.attachImageBlob,
