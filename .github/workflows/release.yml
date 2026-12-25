@@ -192,25 +192,24 @@ jobs:
       # so dispatch upload_to_pypi.yml directly (publisher registered for that
       # workflow file) and wait for it before checksumming the release assets.
       - name: Dispatch PyPI publish
+        id: dispatch
         run: |
-          date -u +%Y-%m-%dT%H:%M:%SZ > /tmp/pypi_started_at
-          gh workflow run upload_to_pypi.yml -f confirm_tag="$TAG"
+          url=$(gh workflow run upload_to_pypi.yml -f confirm_tag="$TAG")
+          run_id="${url##*/}"
+          echo "Dispatched PyPI run $run_id for $TAG"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
       - name: Wait for PyPI publish
+        env:
+          RUN_ID: ${{ steps.dispatch.outputs.run_id }}
         run: |
-          start=$(cat /tmp/pypi_started_at)
           for i in $(seq 1 60); do
-            run_id=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=workflow_dispatch&per_page=20" \
-              --jq --arg s "$start" --arg w "Publish to PyPI" \
-              '.workflow_runs[] | select(.name == $w and .created_at >= $s) | .id' | head -1)
-            if [ -n "$run_id" ]; then
-              state=$(gh run view "$run_id" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
-              echo "PyPI run $run_id: $state"
-              case "$state" in
-                completed\ success) exit 0 ;;
-                completed\ *) echo "::error::PyPI publish failed: $state"; exit 1 ;;
-              esac
-            fi
+            state=$(gh run view "$RUN_ID" --json status,conclusion --jq '.status + " " + (.conclusion // "")')
+            echo "PyPI run $RUN_ID: $state"
+            case "$state" in
+              completed\ success) exit 0 ;;
+              completed\ *) echo "::error::PyPI publish failed: $state"; exit 1 ;;
+            esac
             sleep 10
           done
           echo "::error::Timed out waiting for PyPI publish"
