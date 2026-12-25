@@ -97,6 +97,26 @@ describe('useWindowedGroups', () => {
     })
   }
 
+  it('does not dereference undefined when groups shrink under an old range', () => {
+    const el = makeScroller()
+    const scrollRef = { current: el }
+    const { result, rerender } = renderHook(
+      ({ items }) => useWindowedGroups(items, scrollRef, { pinFromEnd: 1 }),
+      { initialProps: { items: groups as Array<{ id: string }> } }
+    )
+
+    measureGroups(result)
+    el.scrollTop = 10_000
+    act(() => {
+      el.dispatchEvent(new Event('scroll'))
+    })
+    flushFrame()
+    // The rAF above produced a range deep into the 200-group list; shrink the
+    // list before the next render (session switch / dedupe / trimmed stream).
+    expect(() => rerender({ items: groups.slice(0, 2) })).not.toThrow()
+    expect(result.current.groups.length + result.current.pinnedGroups.length).toBeLessThanOrEqual(2)
+  })
+
   it('mounts everything until the first scroll, then windows around the viewport', () => {
     const el = makeScroller()
     const scrollRef = { current: el }

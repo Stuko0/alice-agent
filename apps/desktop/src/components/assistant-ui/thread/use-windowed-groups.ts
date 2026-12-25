@@ -140,10 +140,14 @@ export function useWindowedGroups<T extends { id: string }>(
       viewportHeight: el.clientHeight
     })
 
+    const clamped = {
+      end: Math.min(next.end, current.length),
+      start: Math.min(next.start, current.length)
+    }
     setRange(previous =>
-      previous && previous.start === next.start && previous.end === next.end
+      previous && previous.start === clamped.start && previous.end === clamped.end
         ? previous
-        : { end: next.end, start: next.start }
+        : clamped
     )
   }, [enabled, scrollRef])
 
@@ -219,29 +223,38 @@ export function useWindowedGroups<T extends { id: string }>(
     const fallback = known.length
       ? known.reduce((total, value) => total + value, 0) / known.length
       : DEFAULT_HEIGHT
-    const heightOf = (index: number) => heightsRef.current.get(groups[index].id) ?? fallback
+    // `range` is computed in a rAF against a possibly longer `groups` list;
+    // clamp it to the current render's length so a shrinking transcript
+    // (session switch, dedupe, trimmed stream) never dereferences undefined.
+    const size = groups.length
+    const start = Math.min(Math.max(range.start, 0), size)
+    const end = Math.min(Math.max(range.end, start), size)
+    const heightOf = (index: number) => {
+      const group = groups[index]
+      return group ? heightsRef.current.get(group.id) ?? fallback : fallback
+    }
 
     let topSpacer = 0
 
-    for (let i = 0; i < range.start; i += 1) {
+    for (let i = 0; i < start; i += 1) {
       topSpacer += heightOf(i)
     }
 
     // The streaming tail stays mounted even when scrolled away, but as its own
     // segment: extending the viewport window to the end would keep everything
     // in between mounted.
-    const pinnedStart = pinFromEnd > 0 ? Math.max(range.end, groups.length - pinFromEnd) : groups.length
+    const pinnedStart = pinFromEnd > 0 ? Math.max(end, size - pinFromEnd) : size
     let middleSpacer = 0
 
-    for (let i = range.end; i < pinnedStart; i += 1) {
+    for (let i = end; i < pinnedStart; i += 1) {
       middleSpacer += heightOf(i)
     }
 
     return {
-      groups: groups.slice(range.start, range.end),
+      groups: groups.slice(start, end),
       groupRef,
       middleSpacer,
-      pinnedGroups: pinnedStart < groups.length ? groups.slice(pinnedStart) : [],
+      pinnedGroups: pinnedStart < size ? groups.slice(pinnedStart) : [],
       topSpacer
     }
   }, [enabled, groupRef, groups, pinFromEnd, range])
