@@ -162,6 +162,7 @@ def test_release_preflight_and_atomic_uv_lock():
     assert "git status --porcelain" in preflight_steps
     assert "All required checks pass" in preflight_steps
     assert "GITHUB_SHA" in preflight_steps
+    assert "chore(release):" in preflight_steps and "HEAD~1" in preflight_steps
     pub = "\n".join(str(s.get("run", "")) for s in jobs["prepare"]["steps"])
     assert "git add" in pub and "uv.lock" in pub
     assert "setup-uv" in str(jobs["prepare"]["steps"])

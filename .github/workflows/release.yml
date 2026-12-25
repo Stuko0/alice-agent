@@ -80,10 +80,18 @@ jobs:
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             exit 0
           fi
-          conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs?per_page=100" \
+          # Commits created by release.yml with GITHUB_TOKEN do not trigger CI
+          # (GitHub suppresses workflow runs for GITHUB_TOKEN pushes). When HEAD
+          # is our own mechanical version bump, check the underlying code commit.
+          sha="$GITHUB_SHA"
+          if git log -1 --format=%s | grep -q '^chore(release): '; then
+            sha="$(git rev-parse HEAD~1)"
+            echo "Release bump commit — checking CI on parent ${sha}"
+          fi
+          conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}/check-runs?per_page=100" \
             --jq '[.check_runs[] | select(.name == "All required checks pass")] | map(.conclusion) | last // ""')
           if [ "$conclusion" != "success" ]; then
-            echo "::error::'All required checks pass' on ${GITHUB_SHA} is '${conclusion}' (expected success)"
+            echo "::error::'All required checks pass' on ${sha} is '${conclusion}' (expected success)"
             exit 1
           fi
           echo "All required checks pass: success"
