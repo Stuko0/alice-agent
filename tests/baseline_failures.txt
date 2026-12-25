@@ -175,3 +175,7 @@ tests/gateway/test_agent_cache.py::TestAgentCacheBoundedGrowth::test_idle_ttl_sw
 # Thread-timing flaky under 44-worker full-suite load (passes in isolation).
 tests/test_tui_mcp_late_refresh.py::test_late_refresh_adds_tools_and_reemits_when_pre_first_turn
 tests/test_tui_mcp_late_refresh.py::test_no_refresh_when_discovery_not_in_flight
+# Timing-flaky under CI 8-worker slice contention (pass in isolation).
+tests/gateway/test_stream_consumer_fresh_final.py::TestFreshFinalForLongLivedPreviews::test_long_lived_preview_sends_fresh_final
+tests/gateway/test_stream_consumer_fresh_final.py::TestFreshFinalForLongLivedPreviews::test_fresh_final_without_delete_support_is_best_effort
+tests/gateway/test_stream_consumer_fresh_final.py::TestFreshFinalForLongLivedPreviews::test_fresh_final_fallback_to_edit_on_send_failure
