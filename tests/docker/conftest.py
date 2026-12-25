@@ -78,7 +78,7 @@ def container_name(request) -> Iterator[str]:
     yield name
     subprocess.run(
         ["docker", "rm", "-f", name],
-        capture_output=True, timeout=10,
+        capture_output=True, timeout=30,
     )
 
 
