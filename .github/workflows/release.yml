@@ -138,6 +138,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add alice_cli/__init__.py pyproject.toml uv.lock apps/desktop/package.json acp_registry/agent.json ".github/release-notes/${TAG}.md"
           git diff --cached --quiet || git commit -m "chore(release): v${VERSION}"
+          # A normal commit may land on main while preflight/plan run; rebase
+          # the local version-bump commit onto it before tagging and pushing.
+          git fetch origin main
+          git rebase origin/main
           git tag -a "${TAG}" -m "Alice Agent v${VERSION}"
           git push origin HEAD
           git push origin "${TAG}"
