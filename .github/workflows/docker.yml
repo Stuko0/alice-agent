@@ -10,6 +10,12 @@ on:
         required: false
         default: ''
         type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing SemVer tag to build and publish (e.g. v1.0.6)'
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -25,7 +31,7 @@ env:
 jobs:
   # Build, test, and optionally push the image for each architecture.
   build:
-    if: github.repository == 'arquant-admin/NewAlice'
+    if: github.repository == 'Stuko0/alice-agent'
     strategy:
       fail-fast: false
       matrix:
@@ -161,7 +167,7 @@ jobs:
   # On releases: tags :<release_tag_name>.
   # ---------------------------------------------------------------------------
   merge:
-    if: github.repository == 'arquant-admin/NewAlice' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'release' || inputs.tag != '')
+    if: github.repository == 'Stuko0/alice-agent' && (github.event_name == 'push' && github.ref == 'refs/heads/main' || github.event_name == 'release' || inputs.tag != '')
     runs-on: ubuntu-latest
     needs: [build]
     timeout-minutes: 10

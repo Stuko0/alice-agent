@@ -432,7 +432,9 @@ def test_supervised_gateway_stdout_reaches_docker_logs(
     # fail not because the stdout-tee is broken but because we checked
     # too early. Polling with a generous deadline is both faster on
     # quick machines and flake-free on slow ones.
-    wait_for_docker_logs(container_name, "🌹", deadline_s=60.0)
+    # The banner glyph has evolved (🌹 → ✦); poll on the stable banner text
+    # so the stdout-tee assertion stays valid across cosmetic banner changes.
+    wait_for_docker_logs(container_name, "Alice Gateway Starting", deadline_s=60.0)
 
     logs = subprocess.run(
         ["docker", "logs", container_name],
