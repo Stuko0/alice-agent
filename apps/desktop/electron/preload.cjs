@@ -198,5 +198,12 @@ contextBridge.exposeInMainWorld('aliceDesktop', {
   themes: {
     fetchMarketplace: id => ipcRenderer.invoke('alice:vscode-theme:fetch', id),
     searchMarketplace: query => ipcRenderer.invoke('alice:vscode-theme:search', query)
-  }
+  },
+  // Wails-specific surface kept for strict preload ↔ bridge parity. Electron
+  // does not advertise previewLocalServer/nativeBrowser capabilities, so the
+  // renderer gates these off before ever calling them.
+  previewStartForFile: async () => null,
+  previewStartForImage: async () => null,
+  previewStop: async () => false,
+  browser: null
 })

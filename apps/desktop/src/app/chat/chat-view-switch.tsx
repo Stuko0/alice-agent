@@ -1,9 +1,13 @@
 import { useStore } from '@nanostores/react'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
 import { $chatView, chatViewAfterSessionChange, setChatView } from '@/store/graphify'
 
-import { GraphifyCanvas } from '../shell/graphify-canvas'
+// Mounted only on the first graph view; lazy() keeps its module out of the
+// initial chat bundle.
+const GraphifyCanvas = lazy(() =>
+  import('../shell/graphify-canvas').then(mod => ({ default: mod.GraphifyCanvas }))
+)
 
 const HIDDEN = 'hidden'
 // `display: contents` keeps the wrapper out of the layout tree when visible, so
@@ -55,7 +59,9 @@ export function ChatViewSwitch({
       <div className={graphVisible ? HIDDEN : VISIBLE}>{children}</div>
       {graphMounted ? (
         <div className={graphVisible ? VISIBLE : HIDDEN}>
-          <GraphifyCanvas onClose={() => setChatView('chat')} />
+          <Suspense fallback={<div className="p-4 text-xs text-muted-foreground">Loading graph…</div>}>
+            <GraphifyCanvas onClose={() => setChatView('chat')} />
+          </Suspense>
         </div>
       ) : null}
     </>
