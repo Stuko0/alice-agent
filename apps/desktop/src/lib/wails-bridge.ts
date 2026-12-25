@@ -320,10 +320,19 @@ export function initWailsBridge(): void {
     requestMicrophoneAccess: async () => true,
     media: {
       requestAccess: async (mediaType: 'camera' | 'microphone') => {
-        if (mediaType === 'microphone') {
+        try {
+          const devices = navigator.mediaDevices
+          if (!devices?.getUserMedia) {
+            return { granted: false, status: 'unsupported', error: 'Media devices unavailable in this WebKit runtime' };
+          }
+          const constraints = mediaType === 'microphone' ? { audio: true } : { video: true }
+          const stream = await devices.getUserMedia(constraints)
+          // Release immediately — this call only acquires the OS permission.
+          stream.getTracks().forEach(track => track.stop())
           return { granted: true, status: 'granted' };
+        } catch (err: any) {
+          return { granted: false, status: err?.name || 'denied', error: String(err?.message || err) };
         }
-        return { granted: false, status: 'unsupported', error: 'Camera access is not available in the Wails shell' };
       },
     },
     browserHistory: {

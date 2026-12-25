@@ -61,8 +61,8 @@ const RAIL_GAP = 4 // px — matches gap-1 between squares.
 // than sliding in flat. Neighbors reflow on RAIL_TRANSITION; the dragged square
 // glides between snapped cells on the snappier DRAG_TRANSITION.
 const SPRING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
-const RAIL_TRANSITION = { duration: 300, easing: SPRING }
-const DRAG_TRANSITION = `transform 200ms ${SPRING}`
+const RAIL_TRANSITION = { duration: 150, easing: SPRING }
+const DRAG_TRANSITION = `transform 120ms ${SPRING}`
 
 // The rail is a single horizontal strip of fixed cells. Pin drags to the x-axis
 // (no cross-axis scrollbar), snap to whole cells so a square steps slot-to-slot
