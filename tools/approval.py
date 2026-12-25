@@ -1687,14 +1687,20 @@ def check_all_command_guards(command: str, env_type: str,
     except Exception:
         pass
     if _wt_strict:
+        # Strict profile is a hardline floor: even Hysteria cannot bypass it.
         return {
             "approved": False,
             "message": f"BLOCKED (worktree guard): {_wt_reason}",
         }
-    if _wt_reason and approval_mode == "off":
-        # Balanced profile: force approval even when approvals.mode=off.
-        approval_mode = "manual"
-    if _YOLO_MODE_FROZEN or (is_current_session_yolo_enabled() and not _wt_reason) or approval_mode == "off":
+    # Hysteria (session-scoped /yolo, --yolo, or approvals.mode=off) bypasses
+    # all approval prompts except the hardline/strict floors above — including
+    # the balanced worktree guard. Without this, the desktop status bar shows
+    # Hysteria ON while mutating commands in a normal checkout still prompt.
+    if (
+        _YOLO_MODE_FROZEN
+        or is_current_session_yolo_enabled()
+        or approval_mode == "off"
+    ):
         return {"approved": True, "message": None}
 
     if _command_matches_permanent_allowlist(command):
@@ -1829,6 +1835,10 @@ def check_all_command_guards(command: str, env_type: str,
 
     # Combine descriptions for a single approval prompt
     combined_desc = "; ".join(desc for _, desc, _ in warnings)
+    # Surface the balanced worktree guard reason when approval is still
+    # required, so the prompt explains why a command is gated.
+    if _wt_reason:
+        combined_desc = f"{combined_desc}; {_wt_reason}" if combined_desc else _wt_reason
     primary_key = warnings[0][0]
     all_keys = [key for key, _, _ in warnings]
     has_tirith = any(is_t for _, _, is_t in warnings)

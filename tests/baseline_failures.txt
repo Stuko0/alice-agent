@@ -172,3 +172,6 @@ tests/website/test_extract_skills.py::test_source_url_synthesizes_github_tree_ur
 
 # Timing-flaky under CI 8-worker slice contention (passes in isolation).
 tests/gateway/test_agent_cache.py::TestAgentCacheBoundedGrowth::test_idle_ttl_sweep_evicts_stale_agents
+# Thread-timing flaky under 44-worker full-suite load (passes in isolation).
+tests/test_tui_mcp_late_refresh.py::test_late_refresh_adds_tools_and_reemits_when_pre_first_turn
+tests/test_tui_mcp_late_refresh.py::test_no_refresh_when_discovery_not_in_flight

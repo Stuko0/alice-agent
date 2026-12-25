@@ -3143,6 +3143,20 @@ def _session_info(agent, session: dict | None = None) -> dict:
             bool(is_session_yolo_enabled(session_key)) if session_key else False
         )
         yolo = bool(_YOLO_MODE_FROZEN) or session_yolo or _get_approval_mode() == "off"
+        # Strict-profile worktree guard is a hardline floor above Hysteria;
+        # report the effective bypass so the desktop zap never shows ON while
+        # mutating commands in a main checkout are still hard-blocked.
+        if yolo and cwd:
+            from alice_cli.execution_policy import (
+                guard_worktree_policy,
+                resolve_execution_policy,
+            )
+
+            _pol = resolve_execution_policy()
+            if _pol.profile == "strict" and guard_worktree_policy(
+                cwd, "", _pol, mutating=True
+            ):
+                yolo = False
     except Exception:
         yolo = False
     info: dict = {
