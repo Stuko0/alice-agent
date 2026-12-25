@@ -2,7 +2,7 @@
   "_comment": "Interaction latency baseline (p95 ms per interaction, paint time when the capture provides it). Wails/WebKitGTK capture recorded via ALICE_PERF_CAPTURE_FILE automated interaction sampling (20 real composer keystrokes, median p95 of 3 runs = 86ms, p50 = 1ms, 0 long tasks); CI compares new captures against `cases` and flags >40% regressions.",
   "meta": {
     "captured_at": "2026-12-25T08:56:00Z",
-    "commit": "9a67eb2",
+    "commit": "56c5f2d",
     "machine": "Linux x86_64 \u00b7 Wails/WebKitGTK \u00b7 automated composer sampling",
     "source": "perf-captures/2026-12-25-wails.json"
   },
@@ -17,5 +17,5 @@
     "toggle-cron",
     "idle"
   ],
-  "_harness_note": "Only measured cases belong in `cases` (never guessed numbers). Capture new Wails/WebKitGTK samples via Settings \u2192 About \u2192 Copy JSON or `node apps/desktop/scripts/measure-interactions.mjs` against Electron CDP, then add measured p95 values to `cases`."
+  "_harness_note": "Only measured cases belong in `cases` (never guessed numbers). Capture new Wails/WebKitGTK samples with `ALICE_PERF_CAPTURE_FILE=<out.json> ALICE_HOME=<existing dir> apps/desktop-wails/build/bin/bin/alice-perf` (or Settings -> About -> Copy JSON), or via `node apps/desktop/scripts/measure-interactions.mjs` against Electron CDP; then add measured p95 values to `cases`."
 }
