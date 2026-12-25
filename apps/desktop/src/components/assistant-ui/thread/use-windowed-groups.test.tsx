@@ -97,6 +97,37 @@ describe('useWindowedGroups', () => {
     })
   }
 
+  it('schedules one rAF recompute when observed group heights change', () => {
+    const el = makeScroller()
+    const scrollRef = { current: el }
+    const { result } = renderHook(() => useWindowedGroups(groups, scrollRef, { pinFromEnd: 1 }))
+
+    measureGroups(result)
+    el.scrollTop = 10_000
+    act(() => {
+      el.dispatchEvent(new Event('scroll'))
+    })
+    flushFrame()
+    // Drain the follow-up frame scheduled by the range-updating effect.
+    flushFrame()
+    const before = rafCallbacks.length
+
+    // Multiple height changes in the same ResizeObserver burst must coalesce
+    // into a single rAF callback (no synchronous layout work per entry).
+    act(() => {
+      const observer = FakeResizeObserver.instances.find(instance =>
+        [...instance.observed].some(node => (node as HTMLElement).dataset?.groupId)
+      )
+
+      observer?.fire([
+        { height: 150, target: fakeNode('g0') },
+        { height: 180, target: fakeNode('g1') }
+      ])
+    })
+    expect(rafCallbacks.length - before).toBe(1)
+    expect(result.current.topSpacer).toBeGreaterThan(0)
+  })
+
   it('does not dereference undefined when groups shrink under an old range', () => {
     const el = makeScroller()
     const scrollRef = { current: el }

@@ -47,6 +47,7 @@ export function useWindowedGroups<T extends { id: string }>(
   const frameRef = useRef<number | null>(null)
   const groupRefsRef = useRef(new Map<string, (node: HTMLElement | null) => void>())
   const groupsRef = useRef<readonly T[]>(groups)
+  const scheduleRef = useRef<() => void>(() => {})
   const [range, setRange] = useState<{ end: number; start: number } | null>(null)
 
   const ensureObserver = useCallback(() => {
@@ -55,6 +56,8 @@ export function useWindowedGroups<T extends { id: string }>(
     }
 
     observerRef.current = new ResizeObserver(entries => {
+      let changed = false
+
       for (const entry of entries) {
         const id = (entry.target as HTMLElement).dataset.groupId
 
@@ -65,7 +68,17 @@ export function useWindowedGroups<T extends { id: string }>(
         const height =
           entry.borderBoxSize?.[0]?.blockSize ?? (entry.target as HTMLElement).getBoundingClientRect().height
 
-        heightsRef.current.set(id, height)
+        if (heightsRef.current.get(id) !== height) {
+          heightsRef.current.set(id, height)
+          changed = true
+        }
+      }
+
+      // Height changes (streaming growth, image load) must refresh spacers,
+      // but never synchronously inside the ResizeObserver callback: rAF
+      // coalesces bursts into one recompute per frame.
+      if (changed) {
+        scheduleRef.current()
       }
     })
 
@@ -158,6 +171,7 @@ export function useWindowedGroups<T extends { id: string }>(
 
     frameRef.current = requestAnimationFrame(recompute)
   }, [recompute])
+  scheduleRef.current = schedule
 
   useEffect(() => {
     groupsRef.current = groups

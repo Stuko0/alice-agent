@@ -36,6 +36,47 @@ type MessageGroup = { id: string; weight: number } & (
   | { indices: number[]; kind: 'turn' }
 )
 
+interface WindowedGroupRowProps {
+  components: ThreadMessageComponents
+  group: MessageGroup
+  groupRef: (id: string) => (node: HTMLElement | null) => void
+  messageSignature: string
+}
+
+/**
+ * Memoized row for a windowed transcript group. Unchanged groups keep their
+ * React subtree across streaming deltas in other groups or spacer updates.
+ */
+const WindowedGroupRow = memo(function WindowedGroupRow({
+  components,
+  group,
+  groupRef,
+  messageSignature
+}: WindowedGroupRowProps) {
+  return (
+    <div
+      className="thread-group-cv flex min-w-0 flex-col gap-(--conversation-turn-gap) pb-(--conversation-turn-gap)"
+      data-group-id={group.id}
+      ref={groupRef(group.id)}
+    >
+      <MessageRenderBoundary resetKey={messageSignature}>
+        {group.kind === 'turn' ? (
+          <div
+            className="composer-human-ai-pair-container relative flex min-w-0 flex-col gap-(--conversation-turn-gap)"
+            data-slot="aui_turn-pair"
+          >
+            {group.indices.map(index => (
+              <ThreadPrimitive.MessageByIndex components={components} index={index} key={index} />
+            ))}
+          </div>
+        ) : (
+          <ThreadPrimitive.MessageByIndex components={components} index={group.index} />
+        )}
+      </MessageRenderBoundary>
+    </div>
+  )
+})
+
 // DOM is bounded by a rendered-PART budget, not a message/turn count: a single
 // assistant message folds every tool call into a part, so heavy sessions are
 // ~40 turns / ~100 messages but ~1000 parts — and parts are what drive node
@@ -154,29 +195,18 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
   } = useWindowedGroups(visibleGroups, scrollRef, { pinFromEnd: 1, resetKey: sessionKey })
   const restoreFromBottomRef = useRef<number | null>(null)
 
-  // Shared markup for the viewport window and the pinned tail.
-  const renderGroup = (group: MessageGroup) => (
-    <div
-      className="thread-group-cv flex min-w-0 flex-col gap-(--conversation-turn-gap) pb-(--conversation-turn-gap)"
-      data-group-id={group.id}
-      key={group.id}
-      ref={groupRef(group.id)}
-    >
-      <MessageRenderBoundary resetKey={messageSignature}>
-        {group.kind === 'turn' ? (
-          <div
-            className="composer-human-ai-pair-container relative flex min-w-0 flex-col gap-(--conversation-turn-gap)"
-            data-slot="aui_turn-pair"
-          >
-            {group.indices.map(index => (
-              <ThreadPrimitive.MessageByIndex components={components} index={index} key={index} />
-            ))}
-          </div>
-        ) : (
-          <ThreadPrimitive.MessageByIndex components={components} index={group.index} />
-        )}
-      </MessageRenderBoundary>
-    </div>
+  // Shared memoized row for the viewport window and the pinned tail.
+  const renderGroup = useCallback(
+    (group: MessageGroup) => (
+      <WindowedGroupRow
+        components={components}
+        group={group}
+        groupRef={groupRef}
+        key={group.id}
+        messageSignature={messageSignature}
+      />
+    ),
+    [components, groupRef, messageSignature]
   )
   // Secondary windows (new-session scratch, subagent watch, cmd-click pop-out)
   // hide the titlebar tool cluster + session header, but the OS traffic lights
