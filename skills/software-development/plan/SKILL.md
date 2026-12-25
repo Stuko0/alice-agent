@@ -173,6 +173,8 @@ Every plan MUST start with:
 ---
 ```
 
+Write `> **For Alice:** ...` **verbatim** — never substitute another name (the user's name, a persona, or an older agent/project name such as Lydia, Claude, or ChatGPT). Emit this header only inside saved plan documents, not in chat replies.
+
 ### Task Structure
 
 Each task follows this format:
