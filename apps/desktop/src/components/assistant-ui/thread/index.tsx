@@ -5,7 +5,8 @@ import { ThreadMessageList } from '@/components/assistant-ui/thread/list'
 import {
   BackgroundResumeNotice,
   CenteredThreadSpinner,
-  ResponseLoadingIndicator
+  ResponseLoadingIndicator,
+  ThreadSkeleton
 } from '@/components/assistant-ui/thread/status'
 import { SystemMessage } from '@/components/assistant-ui/thread/system-message'
 import { ThreadTimeline } from '@/components/assistant-ui/thread/timeline'
@@ -103,7 +104,12 @@ export const Thread: FC<{
         loadingIndicator={loading === 'response' ? <ResponseLoadingIndicator /> : <BackgroundResumeNotice />}
         sessionKey={sessionKey}
       />
-      {loading === 'session' && <CenteredThreadSpinner />}
+      {loading === 'session' && (
+        <>
+          <ThreadSkeleton />
+          <CenteredThreadSpinner />
+        </>
+      )}
       <ThreadTimeline />
       <ConfirmDialog
         confirmLabel={copy.restoreConfirm}

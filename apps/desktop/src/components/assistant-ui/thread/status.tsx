@@ -6,6 +6,7 @@ import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { Codicon } from '@/components/ui/codicon'
 import { AliceLoader } from '@/components/ui/alice-loader'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { $backgroundResume } from '@/store/background-delegation'
@@ -35,6 +36,20 @@ const COMPACTION_LABEL = 'Summarizing thread'
 
 const CompactionHint: FC = () => (
   <span className="shimmer min-w-0 truncate text-muted-foreground/55">{COMPACTION_LABEL}</span>
+)
+
+/** Quiet skeleton shown while a session's transcript loads, instead of a blank pane. */
+export const ThreadSkeleton: FC = () => (
+  <div aria-hidden="true" className="pointer-events-none mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8">
+    <div className="ml-auto h-10 w-2/5 rounded-xl">
+      <Skeleton className="h-full w-full rounded-xl" />
+    </div>
+    <div className="flex flex-col gap-2.5">
+      <Skeleton className="h-3.5 w-[92%]" />
+      <Skeleton className="h-3.5 w-[78%]" />
+      <Skeleton className="h-3.5 w-[54%]" />
+    </div>
+  </div>
 )
 
 export const CenteredThreadSpinner: FC = () => {
