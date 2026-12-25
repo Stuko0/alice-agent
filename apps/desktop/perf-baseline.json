@@ -1,12 +1,13 @@
 {
-  "_comment": "Interaction latency baseline (p95 ms per interaction, paint time when the capture provides it). Captured from the packaged Wails app on WebKitGTK via Settings → About → Copy JSON. CI compares new captures against `cases` and flags a case only when it regresses by more than 40%.",
+  "_comment": "Interaction latency baseline (p95 ms per interaction, paint time when the capture provides it). Wails/WebKitGTK capture recorded via ALICE_PERF_CAPTURE_FILE automated interaction sampling (20 real composer keystrokes, median p95 of 3 runs = 86ms, p50 = 1ms, 0 long tasks); CI compares new captures against `cases` and flags >40% regressions.",
   "meta": {
-    "captured_at": "2026-12-15T21:29:21Z",
-    "commit": "a7ade24",
-    "machine": "Linux 7.3.4 x86_64 · Intel Core Ultra 7 155H · Wails/WebKitGTK"
+    "captured_at": "2026-12-25T08:56:00Z",
+    "commit": "9a67eb2",
+    "machine": "Linux x86_64 \u00b7 Wails/WebKitGTK \u00b7 automated composer sampling",
+    "source": "perf-captures/2026-12-25-wails.json"
   },
   "cases": {
-    "composer-keystroke": 35
+    "composer-keystroke": 86
   },
   "harness_cases": [
     "composer-keystroke",
@@ -16,5 +17,5 @@
     "toggle-cron",
     "idle"
   ],
-  "_harness_note": "Only measured cases belong in `cases` (never guessed numbers). Capture new Wails/WebKitGTK samples via Settings → About → Copy JSON or `node apps/desktop/scripts/measure-interactions.mjs` against Electron CDP, then add measured p95 values to `cases`."
+  "_harness_note": "Only measured cases belong in `cases` (never guessed numbers). Capture new Wails/WebKitGTK samples via Settings \u2192 About \u2192 Copy JSON or `node apps/desktop/scripts/measure-interactions.mjs` against Electron CDP, then add measured p95 values to `cases`."
 }

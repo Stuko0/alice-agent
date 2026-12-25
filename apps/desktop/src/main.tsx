@@ -15,6 +15,7 @@ import { ErrorBoundary } from './components/error-boundary'
 import { HapticsProvider } from './components/haptics-provider'
 import { I18nProvider } from './i18n'
 import { installClipboardShim } from './lib/clipboard'
+import { runAutomatedPerfCapture } from './lib/perf-auto-capture'
 import { queryClient } from './lib/query-client'
 import { initWailsBridge } from './lib/wails-bridge'
 import { wireStores } from './store/wire'
@@ -34,6 +35,21 @@ wireStores()
 if (import.meta.env.MODE !== 'production') {
   import('./app/chat/perf-probe')
 }
+
+// Opt-in automated Wails/WebKitGTK capture (ALICE_PERF_CAPTURE_FILE).
+// OnDomReady may inject the flag slightly after this bundle evaluates, so poll
+// briefly instead of relying on a single early read.
+void (async () => {
+  const w = window as unknown as { __ALICE_PERF_AUTO__?: boolean }
+
+  for (let i = 0; i < 50 && !w.__ALICE_PERF_AUTO__; i += 1) {
+    await new Promise(resolve => window.setTimeout(resolve, 100))
+  }
+
+  if (w.__ALICE_PERF_AUTO__) {
+    await runAutomatedPerfCapture()
+  }
+})()
 
 {
   createRoot(document.getElementById('root')!).render(

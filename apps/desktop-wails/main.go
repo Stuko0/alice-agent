@@ -74,6 +74,7 @@ func main() {
 	connectionService := NewConnectionService(pm.aliceHome)
 	app.ConnectionService = connectionService
 	browserService := NewBrowserService(pm.aliceHome)
+	perfCapture := NewPerfCapture()
 
 	err := wails.Run(&options.App{
 		Title:  "Alice Agent Desktop",
@@ -116,6 +117,14 @@ func main() {
 				pm.StartGateway()
 			}
 		},
+		OnDomReady: func(ctx context.Context) {
+			// Automated Wails/WebKitGTK perf recapture: opt-in via env var only.
+			// The renderer samples real composer keystrokes and writes the JSON
+			// capture through PerfCapture.Write.
+			if os.Getenv("ALICE_PERF_CAPTURE_FILE") != "" {
+				wailsruntime.WindowExecJS(ctx, "window.__ALICE_PERF_AUTO__ = true")
+			}
+		},
 		OnShutdown: func(ctx context.Context) {
 			saveWindowState(ctx, pm.aliceHome)
 			fsWatchService.Shutdown()
@@ -133,6 +142,7 @@ func main() {
 			updateService,
 			connectionService,
 			browserService,
+			perfCapture,
 		},
 	})
 
