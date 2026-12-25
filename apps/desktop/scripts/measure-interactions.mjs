@@ -152,44 +152,35 @@ export function compareToBaseline(current, baseline, threshold = 0.4) {
 // observed after the click. `attribute` watches that attribute flip.
 
 const CASES = {
-  'toggle-git': {
-    click: '[data-statusbar-item="git-provider"]',
-    expect: '[data-pane-id="review"]',
-    attribute: 'data-pane-open',
-    note: 'git review pane open/close'
+  'composer-keystroke': {
+    click: '[data-slot="composer-rich-input"]',
+    type: 'a',
+    expect: '[data-slot="composer-rich-input"]',
+    note: 'composer focus + first character paint'
   },
-  'toggle-terminal': {
-    click: '[data-statusbar-item="terminal"]',
-    expect: '[data-pane-id="terminal-sidebar"]',
-    attribute: 'data-pane-open',
-    note: 'terminal pane open/close'
+  'thread-scroll': {
+    click: '[data-slot="aui_thread-viewport"]',
+    scroll: 320,
+    expect: '[data-group-id]',
+    note: 'wheel scroll over the windowed transcript'
   },
-  'toggle-browser': {
-    click: '[data-statusbar-item="browser-tabs"]',
-    expect: '[data-pane-id="browser-tabs"]',
-    attribute: 'data-pane-open',
-    note: 'browser tabs pane open/close'
+  'toggle-yolo': {
+    click: '[data-ribbon-action="hysteria"]',
+    expect: '[data-ribbon-action="hysteria"]',
+    attribute: 'aria-pressed',
+    note: 'Hysteria ribbon toggle'
   },
-  'toggle-graph': {
-    click: '[data-statusbar-item="view-toggle"]',
-    expect: 'iframe[title="Graphify"], [data-slot="aui_thread-viewport"]',
-    note: 'chat ⇄ graphify view swap'
+  'toggle-agents': {
+    click: '[data-ribbon-action="agents"]',
+    expect: '[data-ribbon-action="agents"]',
+    attribute: 'aria-pressed',
+    note: 'agents ribbon pane toggle'
   },
-  'close-modal': {
-    open: '[data-statusbar-item="command-center"]',
-    click: '[data-slot="dialog-close-button"], [data-view-close], button[aria-label*="lose"]',
-    expect: '[data-slot="dialog-content"], [data-slot="command-center"]',
-    note: 'close the command center overlay with its X'
-  },
-  'switch-session': {
-    click: '[data-sidebar-session][data-session-active="false"]',
-    expect: '[data-slot="aui_thread-viewport"]',
-    note: 'sidebar row → transcript'
-  },
-  'switch-browser-tab': {
-    click: '[data-browser-tab][data-browser-tab-active="false"]',
-    expect: '[data-slot="browser-host"]',
-    note: 'browser tab switch (the surface must not remount)'
+  'toggle-cron': {
+    click: '[data-ribbon-action="cron"]',
+    expect: '[data-ribbon-action="cron"]',
+    attribute: 'aria-pressed',
+    note: 'cron ribbon pane toggle'
   },
   idle: {
     click: null,
@@ -281,7 +272,12 @@ function armObserver(caseDef) {
 
     state.observer = new MutationObserver(records => {
       for (const record of records) {
-        if (matches(record.target)) { mark(); return }
+        // Typing mutates an existing Text node (characterData), whose target
+        // is not an Element — check its parent for the composer selector.
+        const targetNode = record.type === 'characterData'
+          ? record.target.parentElement
+          : record.target
+        if (matches(targetNode)) { mark(); return }
         for (const node of record.addedNodes) {
           if (matches(node)) { mark(); return }
         }
@@ -295,6 +291,7 @@ function armObserver(caseDef) {
       attributes: true,
       attributeFilter: ${JSON.stringify(caseDef.attribute ? [caseDef.attribute] : undefined)},
       childList: true,
+      characterData: true,
       subtree: true
     })
 
@@ -319,6 +316,9 @@ async function clickSelector(cdp, selector) {
     `(() => {
       const el = document.querySelector(${JSON.stringify(selector)})
       if (!el) return null
+      // WebKit/Chromium CDP coordinates are viewport-relative; an element
+      // below the fold would otherwise receive a click outside the window.
+      el.scrollIntoView?.({ block: 'center', inline: 'center' })
       const r = el.getBoundingClientRect()
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
     })()`
@@ -330,7 +330,7 @@ async function clickSelector(cdp, selector) {
   await cdp.send('Input.dispatchMouseEvent', { button: 'left', clickCount: 1, type: 'mousePressed', x: box.x, y: box.y })
   await cdp.send('Input.dispatchMouseEvent', { button: 'left', clickCount: 1, type: 'mouseReleased', x: box.x, y: box.y })
 
-  return true
+  return box
 }
 
 async function runCase(cdp, name, def, reps) {
@@ -362,12 +362,26 @@ async function runCase(cdp, name, def, reps) {
 
     await evalInPage(cdp, armObserver(def))
 
-    const clicked = await clickSelector(cdp, def.click)
+    const box = await clickSelector(cdp, def.click)
 
-    if (!clicked) {
+    if (!box) {
       skipped = true
       await evalInPage(cdp, 'window.__aliceInteraction?.observer?.disconnect()')
       break
+    }
+
+    if (def.type) {
+      await cdp.send('Input.insertText', { text: def.type })
+    }
+
+    if (def.scroll) {
+      await cdp.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        x: box.x,
+        y: box.y,
+        deltaX: 0,
+        deltaY: def.scroll
+      })
     }
 
     // Wait up to 1.5s for the observable mutation.
@@ -551,6 +565,10 @@ async function main() {
 
   await cdp.send('Runtime.enable')
   await cdp.send('Page.enable')
+  // Unattended CDP sessions need explicit focus emulation for Input.* events
+  // to reach contentEditable elements (otherwise every key case is skipped).
+  await cdp.send('Page.bringToFront')
+  await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true })
 
   const results = []
 

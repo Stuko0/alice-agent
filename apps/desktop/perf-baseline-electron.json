@@ -1,0 +1,11 @@
+{
+  "_comment": "Electron/Chromium CDP interaction baseline measured on this Linux host (Wails/WebKitGTK baseline stays in perf-baseline.json).",
+  "meta": {
+    "captured_at": "2026-12-25T11:29:04.373Z",
+    "reps": 20,
+    "source": "perf-captures/2026-12-25-electron.json"
+  },
+  "cases": {
+    "composer-keystroke": 21.9
+  }
+}

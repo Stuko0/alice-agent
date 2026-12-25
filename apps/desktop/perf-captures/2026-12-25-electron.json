@@ -1,0 +1,170 @@
+{
+  "at": "2026-12-25T11:29:04.373Z",
+  "port": 9222,
+  "reps": 20,
+  "results": [
+    {
+      "case": "composer-keystroke",
+      "note": "composer focus + first character paint",
+      "samples": [
+        {
+          "commit": 8.2,
+          "longTasks": [],
+          "paint": 8.8
+        },
+        {
+          "commit": 11.4,
+          "longTasks": [],
+          "paint": 14
+        },
+        {
+          "commit": 11.5,
+          "longTasks": [],
+          "paint": 21.5
+        },
+        {
+          "commit": 11.2,
+          "longTasks": [],
+          "paint": 11.8
+        },
+        {
+          "commit": 15.7,
+          "longTasks": [],
+          "paint": 17.5
+        },
+        {
+          "commit": 14.6,
+          "longTasks": [],
+          "paint": 20.3
+        },
+        {
+          "commit": 11.4,
+          "longTasks": [],
+          "paint": 12.1
+        },
+        {
+          "commit": 10.4,
+          "longTasks": [],
+          "paint": 16
+        },
+        {
+          "commit": 12.3,
+          "longTasks": [],
+          "paint": 12.9
+        },
+        {
+          "commit": 11.6,
+          "longTasks": [],
+          "paint": 12.9
+        },
+        {
+          "commit": 12.4,
+          "longTasks": [],
+          "paint": 17.6
+        },
+        {
+          "commit": 12.7,
+          "longTasks": [],
+          "paint": 13.5
+        },
+        {
+          "commit": 12.2,
+          "longTasks": [],
+          "paint": 12.9
+        },
+        {
+          "commit": 11.4,
+          "longTasks": [],
+          "paint": 16.2
+        },
+        {
+          "commit": 12.9,
+          "longTasks": [],
+          "paint": 21.6
+        },
+        {
+          "commit": 13.3,
+          "longTasks": [],
+          "paint": 13.9
+        },
+        {
+          "commit": 12.6,
+          "longTasks": [],
+          "paint": 14.1
+        },
+        {
+          "commit": 12.4,
+          "longTasks": [],
+          "paint": 18
+        },
+        {
+          "commit": 12.3,
+          "longTasks": [],
+          "paint": 21.9
+        },
+        {
+          "commit": 11,
+          "longTasks": [],
+          "paint": 13.4
+        }
+      ],
+      "summary": {
+        "commit": {
+          "n": 20,
+          "min": 8.2,
+          "p50": 12.3,
+          "p95": 15.7,
+          "max": 15.7
+        },
+        "paint": {
+          "n": 20,
+          "min": 8.8,
+          "p50": 14.1,
+          "p95": 21.9,
+          "max": 21.9
+        },
+        "longTasks": {
+          "max": 0,
+          "count": 0
+        }
+      }
+    },
+    {
+      "case": "thread-scroll",
+      "note": "wheel scroll over the windowed transcript",
+      "samples": [],
+      "skipped": true,
+      "summary": null
+    },
+    {
+      "case": "toggle-yolo",
+      "note": "Hysteria ribbon toggle",
+      "samples": [],
+      "skipped": true,
+      "summary": null
+    },
+    {
+      "case": "toggle-agents",
+      "note": "agents ribbon pane toggle",
+      "samples": [],
+      "skipped": true,
+      "summary": null
+    },
+    {
+      "case": "toggle-cron",
+      "note": "cron ribbon pane toggle",
+      "samples": [],
+      "skipped": true,
+      "summary": null
+    },
+    {
+      "case": "idle",
+      "idle": {
+        "frames": 62,
+        "rafPerSecond": 62
+      },
+      "samples": [],
+      "summary": null
+    }
+  ]
+}

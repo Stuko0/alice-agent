@@ -10,13 +10,10 @@
   },
   "harness_cases": [
     "composer-keystroke",
-    "toggle-git",
-    "toggle-terminal",
-    "toggle-browser",
-    "toggle-graph",
-    "close-modal",
-    "switch-session",
-    "switch-browser-tab",
+    "thread-scroll",
+    "toggle-yolo",
+    "toggle-agents",
+    "toggle-cron",
     "idle"
   ],
   "_harness_note": "Only measured cases belong in `cases` (never guessed numbers). Capture new Wails/WebKitGTK samples via Settings → About → Copy JSON or `node apps/desktop/scripts/measure-interactions.mjs` against Electron CDP, then add measured p95 values to `cases`."
