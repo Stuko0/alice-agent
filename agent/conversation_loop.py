@@ -556,6 +556,25 @@ def run_conversation(
     # over instead of spinning. Reset here so each turn starts fresh. See #26080.
     agent._auth_pool_refresh_counts = {}
 
+    # Compact-mode sidecar checkpoint: rebuild once at the turn boundary from
+    # prior progress + the new user prompt, then keep it byte-stable for every
+    # API call in this turn (prompt caching preserved).
+    agent._compact_checkpoint_text = None
+    if getattr(agent, "_lean_prompt", False):
+        try:
+            from agent.compact_checkpoint import checkpoint_config, refresh_checkpoint
+
+            _cc_cfg = checkpoint_config()
+            if _cc_cfg["enabled"]:
+                agent._compact_checkpoint_text = refresh_checkpoint(
+                    agent.session_id or "default",
+                    messages,
+                    agent=agent,
+                    max_chars=_cc_cfg["max_chars"],
+                )
+        except Exception as _cc_err:
+            logger.debug("compact checkpoint refresh failed: %s", _cc_err)
+
     # Optional opt-in runtime: if api_mode == codex_app_server, hand the
     # turn to the codex app-server subprocess (terminal/file ops/patching
     # all run inside Codex). Default Alice path is bypassed entirely.
@@ -971,6 +990,13 @@ def run_conversation(
                     f"{agent.log_prefix}   📏 Trimmed {_dropped} older message(s) "
                     f"to fit the {int(agent.max_request_chars):,}-character limit"
                 )
+
+        # Inject the turn's byte-stable compact checkpoint into the first user
+        # message (API-call-time only; never persisted, never mutates history).
+        if getattr(agent, "_compact_checkpoint_text", None):
+            from agent.compact_checkpoint import inject_compact_checkpoint
+
+            api_messages = inject_compact_checkpoint(agent, api_messages, agent.tools or None)
 
         # Calculate approximate request size.  `total_chars` is used only by
         # the non-quiet log line below; stringifying every message just to
