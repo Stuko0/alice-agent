@@ -920,6 +920,13 @@ DEFAULT_CONFIG = {
         # a single turn cannot fan out unbounded API/terminal work; results are
         # always re-assembled in the original call order (role alternation).
         "max_parallel_tool_calls": 4,
+        # Compact/character-capped endpoints carry a small sidecar checkpoint
+        # (goal + progress + next steps) so history trimming does not erase
+        # task state. Byte-stable within a turn to preserve prompt caching.
+        "compact_checkpoint": {
+            "enabled": True,
+            "max_chars": 1200,
+        },
         # Tool-calling iterations per turn. 90 forced a summary in the middle
         # of real builds (a Flutter app took 220+ calls); 200 keeps a long task
         # in one turn while the context cap + tool-output pruning bound cost.
