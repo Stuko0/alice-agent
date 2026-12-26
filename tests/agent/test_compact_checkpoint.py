@@ -69,6 +69,23 @@ def test_build_and_refresh_carry_goal_progress_next(home):
     assert "Fase 3: migraciones" in text2
 
 
+def test_checkpoint_pulls_next_step_from_active_plan(home, tmp_path):
+    plan_dir = tmp_path / "project" / ".alice" / "plans"
+    plan_dir.mkdir(parents=True)
+    (plan_dir / "clinic-plan.md").write_text(
+        "# Plan\n\n## Tasks\n- [x] Fase 1\n- [ ] Fase 2: aplicar migraciones clinic\n- [ ] Fase 3: seed\n",
+        encoding="utf-8",
+    )
+    agent = SimpleNamespace(session_id="s2", cwd=str(tmp_path / "project"))
+    text = cc.build_checkpoint(
+        "s2",
+        [{"role": "user", "content": "Implementar el plan clinic"}],
+        agent=agent,
+        alice_home=home,
+    )
+    assert "Fase 2: aplicar migraciones clinic" in text
+
+
 def test_checkpoint_respects_max_chars(home):
     msgs = _messages()
     text = cc.build_checkpoint("s1", msgs, alice_home=home, max_chars=400)

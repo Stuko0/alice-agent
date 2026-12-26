@@ -87,6 +87,11 @@ class ToolCallGuardrailConfig:
     # cannot make progress, and one real session did it 135 times.
     identical_repeat_warn_after: int = 2
     identical_repeat_block_after: int = 4
+    # Consecutive read-only exploration calls with no mutating action in the
+    # turn. Small models can issue hundreds of distinct read_file/search_files
+    # calls that never match a signature-based repeat rule; this caps wandering.
+    exploration_warn_after: int = 8
+    exploration_block_after: int = 12
     polling_tools: frozenset[str] = field(default_factory=lambda: POLLING_TOOL_NAMES)
     idempotent_tools: frozenset[str] = field(default_factory=lambda: IDEMPOTENT_TOOL_NAMES)
     mutating_tools: frozenset[str] = field(default_factory=lambda: MUTATING_TOOL_NAMES)
@@ -139,6 +144,14 @@ class ToolCallGuardrailConfig:
             identical_repeat_block_after=_positive_int(
                 hard_stop_after.get("identical_repeat", data.get("identical_repeat_block_after")),
                 defaults.identical_repeat_block_after,
+            ),
+            exploration_warn_after=_positive_int(
+                warn_after.get("exploration", data.get("exploration_warn_after")),
+                defaults.exploration_warn_after,
+            ),
+            exploration_block_after=_positive_int(
+                hard_stop_after.get("exploration", data.get("exploration_block_after")),
+                defaults.exploration_block_after,
             ),
         )
 
@@ -252,6 +265,7 @@ class ToolCallGuardrailController:
         self._same_tool_failure_counts: dict[str, int] = {}
         self._no_progress: dict[ToolCallSignature, tuple[str, int]] = {}
         self._identical_repeats: dict[ToolCallSignature, tuple[str, int]] = {}
+        self._exploration_streak = 0
         self._halt_decision: ToolGuardrailDecision | None = None
 
     @property
@@ -300,6 +314,25 @@ class ToolCallGuardrailController:
                     self._halt_decision = decision
                     return decision
 
+        if (
+            self._is_idempotent(tool_name)
+            and self._exploration_streak >= self.config.exploration_block_after
+        ):
+            decision = ToolGuardrailDecision(
+                action="block",
+                code="exploration_without_progress_block",
+                message=(
+                    f"STOP exploring: {self._exploration_streak} consecutive read-only "
+                    "tool calls with no edit this turn. Make ONE concrete patch/write_file "
+                    "using what you already have, or state exactly what blocks you."
+                ),
+                tool_name=tool_name,
+                count=self._exploration_streak,
+                signature=signature,
+            )
+            self._halt_decision = decision
+            return decision
+
         return ToolGuardrailDecision(tool_name=tool_name, signature=signature)
 
     def after_call(
@@ -314,6 +347,30 @@ class ToolCallGuardrailController:
         signature = ToolCallSignature.from_call(tool_name, args)
         if failed is None:
             failed, _ = classify_tool_failure(tool_name, result)
+
+        # Track exploration without progress across *distinct* read-only calls.
+        if tool_name in self.config.mutating_tools:
+            self._exploration_streak = 0
+        elif self._is_idempotent(tool_name):
+            self._exploration_streak += 1
+
+        exploration_warning: ToolGuardrailDecision | None = None
+        if (
+            self.config.warnings_enabled
+            and self._exploration_streak == self.config.exploration_warn_after
+        ):
+            exploration_warning = ToolGuardrailDecision(
+                action="warn",
+                code="exploration_without_progress_warning",
+                message=(
+                    f"You have made {self._exploration_streak} read-only calls with no edit "
+                    "this turn. Use the information already gathered to make ONE concrete "
+                    "patch/write_file now, or state the blocker."
+                ),
+                tool_name=tool_name,
+                count=self._exploration_streak,
+                signature=signature,
+            )
 
         if failed:
             exact_count = self._exact_failure_counts.get(signature, 0) + 1
@@ -435,7 +492,9 @@ class ToolCallGuardrailController:
                 signature=signature,
             )
 
-        return ToolGuardrailDecision(tool_name=tool_name, count=repeat_count, signature=signature)
+        return exploration_warning or ToolGuardrailDecision(
+            tool_name=tool_name, count=repeat_count, signature=signature
+        )
 
     def _is_idempotent(self, tool_name: str) -> bool:
         if tool_name in self.config.mutating_tools:

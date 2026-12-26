@@ -1063,30 +1063,28 @@ def init_agent(
     agent.max_request_chars: int | None = None
     agent._lean_prompt = False
     _raw_budget = None
+    agent._compact_mode = "auto"
+    agent._compact_mode_active = False
     try:
         from alice_cli.config import load_config as _load_budget_cfg
+        from alice_cli.free_endpoints import max_request_chars_for_base_url
 
         _budget_model_cfg = (_load_budget_cfg() or {}).get("model")
         if isinstance(_budget_model_cfg, dict):
-            # Only custom endpoints honor the cap. Other setup flows mutate
-            # the same dict, so a stale key must not force every later
-            # provider into compact mode.
-            if str(_budget_model_cfg.get("provider") or "").strip().lower() == "custom":
-                _raw_budget = _budget_model_cfg.get("max_request_chars")
-                if _raw_budget is None:
-                    # Configs written before the cap key existed still point at
-                    # a known capped endpoint; ask the catalog instead of
-                    # leaving those installs to fail on their next message.
-                    try:
-                        from alice_cli.free_endpoints import (
-                            max_request_chars_for_base_url,
-                        )
-
-                        _raw_budget = max_request_chars_for_base_url(
-                            str(_budget_model_cfg.get("base_url") or "")
-                        )
-                    except Exception:
-                        _raw_budget = None
+            _explicit = str(_budget_model_cfg.get("compact_mode") or "auto").strip().lower()
+            agent._compact_mode = _explicit if _explicit in ("auto", "on", "off") else "auto"
+            _effective_base = base_url or str(_budget_model_cfg.get("base_url") or "")
+            # Only a KNOWN capped endpoint gets the cap in auto mode. A stale
+            # `max_request_chars` left behind after switching from Pollinations
+            # to another custom endpoint (e.g. opencode-go) must not silently
+            # force compact mode and strip 15 tools from the agent.
+            _url_cap = max_request_chars_for_base_url(_effective_base)
+            if agent._compact_mode == "on":
+                _raw_budget = _budget_model_cfg.get("max_request_chars") or _url_cap or 16000
+            elif agent._compact_mode == "off":
+                _raw_budget = None
+            else:
+                _raw_budget = _url_cap
     except Exception:
         _raw_budget = None
     if _raw_budget is not None:
@@ -1097,6 +1095,7 @@ def init_agent(
         if _budget > 0:
             agent.max_request_chars = _budget
             agent._lean_prompt = True
+            agent._compact_mode_active = True
             # Capped free endpoints usually route to small models that can
             # loop on repeated idempotent tool calls. Bound the iteration
             # budget so a stuck turn ends instead of burning hundreds of calls.

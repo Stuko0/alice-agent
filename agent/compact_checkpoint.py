@@ -175,6 +175,43 @@ def _todos_as_next(agent: Any) -> list[str]:
     return out[:3]
 
 
+def _plan_next_steps(goal: str, agent: Any = None) -> list[str]:
+    """Pull the first unchecked step from the active plan file, if any."""
+    roots: list[Path] = []
+    cwd = str(getattr(agent, "cwd", "") or "")
+    if cwd:
+        roots.append(Path(cwd) / ".alice" / "plans")
+    roots.append(get_alice_home() / "plans")
+    goal_words = {w.lower() for w in re.findall(r"[A-Za-zÀ-ÿ0-9_-]{4,}", goal)}
+
+    candidates: list[Path] = []
+    for root in roots:
+        try:
+            candidates.extend(root.glob("*.md"))
+        except OSError:
+            continue
+    if not candidates:
+        return []
+    # Prefer plans whose filename shares words with the goal, then newest mtime.
+    candidates.sort(
+        key=lambda p: (
+            len(goal_words & {w.lower() for w in re.findall(r"[A-Za-zÀ-ÿ0-9_-]{4,}", p.stem)}),
+            p.stat().st_mtime if p.exists() else 0,
+        ),
+        reverse=True,
+    )
+    try:
+        for line in candidates[0].read_text(encoding="utf-8", errors="ignore").splitlines():
+            m = re.match(r"^\s*(?:-\s*\[ \]\s*|\d+\.\s*)(.+?)\s*$", line)
+            if m:
+                step = " ".join(m.group(1).split())[:160]
+                if step:
+                    return [f"1. {step}"]
+    except OSError:
+        pass
+    return []
+
+
 def _render(state: dict, max_chars: int) -> str:
     def compose(progress: list[str], next_steps: list[str], constraints: list[str]) -> str:
         lines = [
@@ -238,7 +275,7 @@ def build_checkpoint(
         step for step in prev["Next"]
         if not any(path and path in step for path in done_paths)
     ]
-    next_steps = (carried + _todos_as_next(agent))[:4]
+    next_steps = (carried + _todos_as_next(agent) + _plan_next_steps(goal, agent))[:4]
 
     constraints = prev["Constraints"][:] or []
     cwd = str(getattr(agent, "cwd", "") or "")

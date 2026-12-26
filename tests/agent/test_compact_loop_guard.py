@@ -69,6 +69,62 @@ def test_normal_mode_keeps_soft_warning_default(fake_config):
     assert agent._tool_guardrails.config.hard_stop_enabled is False
 
 
+def test_stale_cap_does_not_force_compact_mode_on_other_custom_endpoint(fake_config):
+    """Regression for session 20261226_023440_98b4d2: max_request_chars left
+    over from Pollinations must not strip tools when the model switches to
+    opencode-go (also provider=custom).
+    """
+    fake_config({
+        "model": {
+            "provider": "custom",
+            "base_url": "https://text.pollinations.ai/openai",
+            "api_key": "not-needed",
+            "default": "openai-fast",
+            "max_request_chars": 16000,
+        },
+        "tool_loop_guardrails": {"warnings_enabled": True, "hard_stop_enabled": False},
+    })
+    agent = AIAgent(
+        base_url="https://opencode.ai/zen/go/v1",
+        api_key="test-key",
+        provider="opencode-go",
+        model="hy4-flash",
+        quiet_mode=True,
+        skip_memory=True,
+        skip_context_files=True,
+    )
+    assert agent._lean_prompt is False
+    assert agent.max_request_chars is None
+    assert agent._compact_mode == "auto"
+    assert agent._compact_mode_active is False
+    assert len(agent.tools) > 4
+
+
+def test_explicit_compact_mode_overrides_endpoint(fake_config):
+    fake_config({
+        "model": {
+            "provider": "custom",
+            "base_url": "https://opencode.ai/zen/go/v1",
+            "max_request_chars": 16000,
+            "compact_mode": "on",
+        },
+        "tool_loop_guardrails": {"warnings_enabled": True, "hard_stop_enabled": False},
+    })
+    agent = AIAgent(
+        base_url="https://opencode.ai/zen/go/v1",
+        api_key="test-key",
+        provider="opencode-go",
+        model="hy4-flash",
+        quiet_mode=True,
+        skip_memory=True,
+        skip_context_files=True,
+    )
+    assert agent._lean_prompt is True
+    assert agent.max_request_chars == 16000
+    assert agent._compact_mode == "on"
+    assert agent._compact_mode_active is True
+
+
 def test_goal_turns_capped_in_compact_mode(fake_config):
     fake_config({"goals": {"max_turns": 20}})
     assert tui_server._goal_max_turns(config_mod.load_config()) == 20
