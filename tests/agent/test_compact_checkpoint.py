@@ -99,6 +99,32 @@ def test_injection_is_byte_stable_and_keeps_role_alternation(home):
     assert len(api_messages) == len(_messages())
 
 
+def test_no_user_tail_is_left_unchanged_to_preserve_role_alternation(home):
+    """Tool-only tails `[system, assistant(tool_calls), tool]` have no user
+    anchor to carry the checkpoint. Injecting a synthetic user message mid-loop
+    would violate the strict role-alternation invariant, and mutating the
+    system prompt would break caching — so injection is a safe no-op here.
+    The checkpoint file itself is still written for the next turn.
+    """
+    agent = SimpleNamespace(
+        _lean_prompt=True,
+        max_request_chars=16000,
+        session_id="s1",
+        _compact_checkpoint_text=cc.refresh_checkpoint("s1", _messages(), alice_home=home),
+    )
+    tail = [
+        {"role": "system", "content": "sys"},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}
+        ]},
+        {"role": "tool", "tool_call_id": "c1", "content": "ok"},
+    ]
+    before = [m.copy() for m in tail]
+    assert cc.inject_compact_checkpoint(agent, tail) is tail
+    assert tail == before
+    assert (home / "checkpoints" / "s1.md").read_text(encoding="utf-8").startswith("# Checkpoint")
+
+
 def test_injection_survives_budget_fitting_without_orphan_tools(home):
     agent = SimpleNamespace(
         _lean_prompt=True,

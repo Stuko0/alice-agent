@@ -317,6 +317,12 @@ def inject_compact_checkpoint(
     Returns the (possibly new) ``api_messages`` list. The checkpoint text is
     cached on ``agent._compact_checkpoint_text`` so every API call in the same
     turn sees byte-identical content (prompt caching stays intact).
+
+    Tool-only tails (``[system, assistant(tool_calls), tool]``) have no user
+    anchor: injecting a synthetic user message mid-loop would break strict role
+    alternation, and mutating the system prompt would invalidate the cache, so
+    those windows are intentionally left unchanged. The checkpoint file is
+    still refreshed at the turn boundary for the next user turn.
     """
     if not getattr(agent, "_lean_prompt", False):
         return api_messages
