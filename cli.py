@@ -8416,6 +8416,23 @@ class AliceCLI(CLIAgentSetupMixin, CLICommandsMixin):
             )
             print()
 
+    def _handle_compactmode_command(self, command: str = "") -> None:
+        """Set model.compact_mode (auto|compact|full) for the next session."""
+        from alice_cli.config import load_config
+
+        arg = command.strip().split(maxsplit=1)
+        val = arg[1].strip().lower() if len(arg) > 1 else "status"
+        mapping = {"auto": "auto", "compact": "on", "full": "off"}
+        current = (load_config().get("model") or {}).get("compact_mode") or "auto"
+        if val == "status":
+            print(f"  Agent mode: {current} (auto = compact only on capped free endpoints)")
+            return
+        if val not in mapping:
+            print("  Usage: /compactmode [auto|compact|full|status]")
+            return
+        save_config_value("model.compact_mode", mapping[val])
+        print(f"  ⚙ Agent mode set to '{val}' — takes effect on the next session (prompt cache preserved).")
+
     def process_command(self, command: str) -> bool:
         """
         Process a slash command.
@@ -8743,6 +8760,8 @@ class AliceCLI(CLIAgentSetupMixin, CLICommandsMixin):
             self._handle_reasoning_command(cmd_original)
         elif canonical == "fast":
             self._handle_fast_command(cmd_original)
+        elif canonical == "compactmode":
+            self._handle_compactmode_command(cmd_original)
         elif canonical == "compress":
             self._manual_compress(cmd_original)
         elif canonical == "usage":

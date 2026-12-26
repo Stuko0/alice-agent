@@ -292,6 +292,32 @@ export const coreCommands: SlashCommand[] = [
   },
 
   {
+    help: 'agent mode: auto | compact | full (next session)',
+    name: 'compactmode',
+    run: (arg, ctx) => {
+      const raw = (arg || 'status').trim().toLowerCase()
+      const map: Record<string, string> = { auto: 'auto', compact: 'compact', full: 'full', on: 'compact', off: 'full' }
+      const value = map[raw]
+
+      if (raw === 'status') {
+        ctx.gateway.rpc<{ value: string }>('config.get', { key: 'compact_mode' })
+          .then(r => ctx.transcript.sys(`agent mode: ${r?.value ?? 'auto'} (takes effect next session)`))
+          .catch(ctx.guardedErr)
+        return
+      }
+
+      if (!value) {
+        return ctx.transcript.sys('usage: /compactmode [auto|compact|full|status]')
+      }
+
+      const backend = value === 'compact' ? 'on' : value === 'full' ? 'off' : 'auto'
+      ctx.gateway.rpc<ConfigSetResponse>('config.set', { key: 'compact_mode', value: backend })
+        .then(() => ctx.transcript.sys(`agent mode set to ${value} — takes effect next session`))
+        .catch(ctx.guardedErr)
+    }
+  },
+
+  {
     aliases: ['detail'],
     help: 'control agent detail visibility (global or per-section)',
     name: 'details',

@@ -17,6 +17,8 @@ import {
   setCurrentReasoningEffort,
   setCurrentServiceTier,
   setCurrentUsage,
+  setCompactActive,
+  setCompactMode,
   setSessions,
   setYoloActive
 } from '@/store/session'
@@ -334,6 +336,13 @@ export function applyRuntimeInfo(info: SessionRuntimeInfo | undefined): SessionR
   if (typeof info.yolo === 'boolean') {
     setYoloActive(info.yolo)
     sessionState.yolo = info.yolo
+  }
+
+  if (info.compact_mode === 'auto' || info.compact_mode === 'compact' || info.compact_mode === 'full') {
+    setCompactMode(info.compact_mode)
+  }
+  if (typeof info.compact_active === 'boolean') {
+    setCompactActive(info.compact_active)
   }
 
   if (info.usage) {

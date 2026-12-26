@@ -81,6 +81,9 @@ export type GatewayEventPayload = {
   label?: string
   index?: number
   aggregator?: string
+  // session.info (agent mode indicator)
+  compact_mode?: 'auto' | 'compact' | 'full'
+  compact_active?: boolean
   // workbench.show / workbench.close (agent presentation requests)
   target?: string
   activate?: boolean

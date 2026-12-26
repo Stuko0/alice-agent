@@ -39,7 +39,9 @@ import {
   setCurrentUsage,
   setSessions,
   setTurnStartedAt,
-  setYoloActive
+  setYoloActive,
+  setCompactActive,
+  setCompactMode
 } from '@/store/session'
 import { clearSessionSubagents, pruneDelegateFallbackSubagents, upsertSubagent } from '@/store/subagents'
 import { recordToolDiff } from '@/store/tool-diffs'
@@ -234,6 +236,13 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
 
           if (typeof payload?.yolo === 'boolean') {
             setYoloActive(payload.yolo)
+          }
+
+          if (payload?.compact_mode === 'auto' || payload?.compact_mode === 'compact' || payload?.compact_mode === 'full') {
+            setCompactMode(payload.compact_mode)
+          }
+          if (typeof payload?.compact_active === 'boolean') {
+            setCompactActive(payload.compact_active)
           }
         }
 

@@ -1719,6 +1719,13 @@ export interface Translations {
       openContextUsage: string
       session: string
       runtimeSessionElapsed: string
+      agentMode: string
+      agentModeAuto: string
+      agentModeAutoLabel: string
+      agentModeCompact: string
+      agentModeCompactLabel: string
+      agentModeFull: string
+      agentModeFullLabel: string
       yoloOn: string
       yoloOff: string
       modelNone: string

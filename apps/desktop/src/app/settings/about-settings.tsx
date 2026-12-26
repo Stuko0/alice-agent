@@ -22,6 +22,7 @@ import {
   startActiveUpdate
 } from '@/store/updates'
 
+import { AgentModeSetting } from './agent-mode-setting'
 import { InteractionStatsPanel } from './interaction-stats-panel'
 import { ListRow, SectionHeading, SettingsContent } from './primitives'
 import { UninstallSection } from './uninstall-section'
@@ -224,6 +225,8 @@ export function AboutSettings() {
         )}
 
         <UninstallSection />
+
+        <AgentModeSetting />
 
         {/* Dev-only: renders nothing in a production build. */}
         <InteractionStatsPanel />

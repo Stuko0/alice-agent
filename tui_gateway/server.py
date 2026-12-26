@@ -3166,6 +3166,8 @@ def _session_info(agent, session: dict | None = None) -> dict:
         "service_tier": service_tier,
         "fast": service_tier == "priority",
         "yolo": yolo,
+        "compact_mode": str(getattr(agent, "_compact_mode", "auto") or "auto"),
+        "compact_active": bool(getattr(agent, "_compact_mode_active", False)),
         "tools": {},
         "skills": {},
         "cwd": cwd,
@@ -9363,6 +9365,15 @@ def _(rid, params: dict) -> dict:
         _write_config_key("display.tui_compact", nv_b)
         return _ok(rid, {"key": key, "value": "on" if nv_b else "off"})
 
+    if key == "compact_mode":
+        raw = str(value or "").strip().lower()
+        mapping = {"auto": "auto", "compact": "on", "on": "on", "full": "off", "off": "off"}
+        if raw not in mapping:
+            return _err(rid, 4002, f"unknown compact_mode value: {value}")
+        _write_config_key("model.compact_mode", mapping[raw])
+        # Deferred on purpose: never swap system prompt / toolsets mid-session.
+        return _ok(rid, {"key": key, "value": raw, "scope": "next_session"})
+
     if key == "statusbar":
         raw = str(value or "").strip().lower()
         display = _load_cfg().get("display")
@@ -10061,6 +10072,9 @@ def _(rid, params: dict) -> dict:
     if key == "compact":
         on = bool((_load_cfg().get("display") or {}).get("tui_compact", False))
         return _ok(rid, {"value": "on" if on else "off"})
+    if key == "compact_mode":
+        raw = (_load_cfg().get("model") or {}).get("compact_mode", "auto")
+        return _ok(rid, {"value": raw})
     if key == "statusbar":
         display = _load_cfg().get("display")
         raw = (
@@ -10564,6 +10578,19 @@ def _(rid, params: dict) -> dict:
     resolved = _resolve_name(name)
     if resolved != name:
         name = resolved
+    if name == "compactmode":
+        raw = str(params.get("arg", "") or "status").strip().lower()
+        mapping = {"auto": "auto", "compact": "on", "on": "on", "full": "off", "off": "off"}
+        if raw == "status":
+            cur = (_load_cfg().get("model") or {}).get("compact_mode", "auto")
+            return _ok(rid, {"type": "exec", "output": f"Agent mode: {cur} (takes effect next session)"})
+        if raw not in mapping:
+            return _ok(rid, {"type": "exec", "output": "Usage: /compactmode [auto|compact|full|status]"})
+        _write_config_key("model.compact_mode", mapping[raw])
+        return _ok(
+            rid,
+            {"type": "exec", "output": f"Agent mode set to '{raw}' — takes effect on the next session."},
+        )
     session = _sessions.get(params.get("session_id", ""))
 
     qcmds = _load_cfg().get("quick_commands", {})

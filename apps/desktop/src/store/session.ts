@@ -272,6 +272,12 @@ export const $yoloActive = atom(false)
 // Configurable threshold (display.long_paste_threshold) for turning a large
 // clipboard paste into a file attachment in the composer.
 export const $longPasteThreshold = atom(4000)
+// Agent runtime mode (auto | compact | full), mirrored from session.info.
+export type AgentCompactMode = 'auto' | 'compact' | 'full'
+export const $compactMode = atom<AgentCompactMode>('auto')
+export const $compactActive = atom(false)
+export const setCompactMode = (next: AgentCompactMode) => $compactMode.set(next)
+export const setCompactActive = (next: boolean) => $compactActive.set(next)
 export const $currentCwd = atom(getRememberedWorkspaceCwd())
 export const $currentBranch = atom('')
 export const $currentUsage = atom<UsageStats>({

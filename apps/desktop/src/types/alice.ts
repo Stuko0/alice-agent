@@ -422,6 +422,8 @@ export interface SessionRuntimeInfo {
   usage?: Partial<UsageStats>
   version?: string
   yolo?: boolean
+  compact_mode?: 'auto' | 'compact' | 'full'
+  compact_active?: boolean
 }
 
 export interface UsageStats {
