@@ -4000,6 +4000,24 @@ def _cfg_max_turns(cfg: dict, default: int) -> int:
     return int(agent_cfg.get("max_turns") or cfg.get("max_turns") or default)
 
 
+def _goal_max_turns(cfg: dict, default: int = 20) -> int:
+    """Cap autonomous goal turns on character-capped free endpoints.
+
+    A 20-turn goal on a compact-mode endpoint can burn hundreds of API calls
+    when the small routed model loops on idempotent tools; 5 turns is enough
+    to make concrete progress without runaway token spend.
+    """
+    try:
+        goals_cfg = cfg.get("goals") or {}
+        turns = int(goals_cfg.get("max_turns") or default)
+        model_cfg = cfg.get("model") or {}
+        if model_cfg.get("max_request_chars"):
+            turns = min(turns, 5)
+        return max(1, turns)
+    except (TypeError, ValueError):
+        return default
+
+
 def _parse_tui_skills_env() -> list[str]:
     raw = os.environ.get("ALICE_TUI_SKILLS", "")
     skills: list[str] = []
@@ -7887,8 +7905,7 @@ def _run_prompt_submit(rid, sid: str, session: dict, text: Any) -> None:
                     sid_key = session.get("session_key") or ""
                     if sid_key:
                         try:
-                            goals_cfg = _load_cfg().get("goals") or {}
-                            goal_max_turns = int(goals_cfg.get("max_turns", 20) or 20)
+                            goal_max_turns = _goal_max_turns(_load_cfg())
                         except Exception:
                             goal_max_turns = 20
                         goal_mgr = GoalManager(
@@ -10757,8 +10774,7 @@ def _(rid, params: dict) -> dict:
             return _err(rid, 4001, "no session key")
 
         try:
-            goals_cfg = _load_cfg().get("goals") or {}
-            max_turns = int(goals_cfg.get("max_turns", 20) or 20)
+            max_turns = _goal_max_turns(_load_cfg())
         except Exception:
             max_turns = 20
         mgr = GoalManager(session_id=sid_key, default_max_turns=max_turns)

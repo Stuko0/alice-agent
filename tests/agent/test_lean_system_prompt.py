@@ -30,6 +30,7 @@ def test_lean_prompt_fits_a_capped_request():
     assert "compact mode" in prompt
     assert "16,000" in prompt
     assert "read_file" in prompt
+    assert "Do not re-read files" in prompt and "or repeat searches" in prompt
 
 
 def test_lean_prompt_is_stable_across_turns():

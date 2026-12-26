@@ -1097,6 +1097,12 @@ def init_agent(
         if _budget > 0:
             agent.max_request_chars = _budget
             agent._lean_prompt = True
+            # Capped free endpoints usually route to small models that can
+            # loop on repeated idempotent tool calls. Bound the iteration
+            # budget so a stuck turn ends instead of burning hundreds of calls.
+            if agent.max_iterations > 25:
+                agent.max_iterations = 25
+                agent.iteration_budget = IterationBudget(25)
             # Tool schemas may take at most ~45% of the cap, leaving room
             # for the (already lean) prompt and the conversation.
             _tool_room = int(_budget * 0.45)
@@ -1281,11 +1287,16 @@ def init_agent(
     except Exception:
         _agent_cfg = {}
     try:
-        agent._tool_guardrails = ToolCallGuardrailController(
-            ToolCallGuardrailConfig.from_mapping(
-                _agent_cfg.get("tool_loop_guardrails", {})
-            )
+        _guardrails_cfg = ToolCallGuardrailConfig.from_mapping(
+            _agent_cfg.get("tool_loop_guardrails", {})
         )
+        # Compact/capped endpoints get circuit-breaker hard stops automatically
+        # (normal interactive sessions keep the opt-in soft-warning default).
+        if getattr(agent, "_lean_prompt", False) and _guardrails_cfg.warnings_enabled:
+            _guardrails_cfg = ToolCallGuardrailConfig(
+                **{**vars(_guardrails_cfg), "hard_stop_enabled": True}
+            )
+        agent._tool_guardrails = ToolCallGuardrailController(_guardrails_cfg)
     except Exception as _tlg_err:
         _ra().logger.warning("Tool loop guardrail config ignored: %s", _tlg_err)
     # Cache only the derived auxiliary compression context override that is
