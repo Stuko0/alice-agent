@@ -159,7 +159,7 @@ COMMAND_REGISTRY: list[CommandDef] = [
                args_hint="[normal|fast|status]",
                subcommands=("normal", "fast", "status", "on", "off")),
     CommandDef("compactmode", "Switch agent mode: Auto / Compact / Full (takes effect next session)", "Configuration",
-               args_hint="[auto|compact|full|status]",
+               cli_only=True, args_hint="[auto|compact|full|status]",
                subcommands=("auto", "compact", "full", "status")),
     CommandDef("skin", "Show or change the display skin/theme", "Configuration",
                cli_only=True, args_hint="[name]"),
