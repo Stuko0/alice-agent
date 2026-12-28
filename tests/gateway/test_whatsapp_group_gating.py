@@ -298,6 +298,102 @@ def test_config_bridges_whatsapp_allow_from(monkeypatch, tmp_path):
     assert __import__("os").environ["WHATSAPP_ALLOWED_USERS"] == "6281234567890@s.whatsapp.net"
 
 
+# --- Env allowlists must be honored by the adapter's intake gate ---
+
+
+def test_env_group_allowlist_is_honored_by_adapter(monkeypatch):
+    """Regression: .env-held WHATSAPP_GROUP_POLICY=allowlist +
+    WHATSAPP_GROUP_ALLOWED_USERS must let the listed group through intake.
+
+    Previously the adapter resolved the policy from env but built
+    ``_group_allow_from`` only from ``config.extra``, so every group message
+    was silently dropped with ``group_not_allowed``.
+    """
+    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+
+    monkeypatch.setenv("WHATSAPP_GROUP_POLICY", "allowlist")
+    monkeypatch.setenv("WHATSAPP_GROUP_ALLOWED_USERS", "120363001234567890@g.us")
+    monkeypatch.delenv("WHATSAPP_REQUIRE_MENTION", raising=False)
+
+    adapter = WhatsAppAdapter(PlatformConfig(enabled=True))
+
+    assert adapter._group_policy == "allowlist"
+    assert "120363001234567890@g.us" in adapter._group_allow_from
+    assert adapter._should_process_message(_group_message("hello")) is True
+    assert adapter._should_process_message(
+        _group_message("hello", chatId="999999999999@g.us")
+    ) is False
+
+
+def test_env_dm_allowlist_is_honored_by_adapter(monkeypatch):
+    """Sibling path of the group allowlist bug: allow_from from env."""
+    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+
+    monkeypatch.setenv("WHATSAPP_DM_POLICY", "allowlist")
+    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "6281234567890@s.whatsapp.net")
+
+    adapter = WhatsAppAdapter(PlatformConfig(enabled=True))
+
+    assert adapter._dm_policy == "allowlist"
+    assert adapter._should_process_message(_dm_message("hello")) is True
+    assert adapter._should_process_message(
+        _dm_message("hello", senderId="9999999999999@s.whatsapp.net")
+    ) is False
+
+
+def test_config_extra_allowlist_takes_precedence_over_env(monkeypatch):
+    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+
+    monkeypatch.setenv("WHATSAPP_GROUP_POLICY", "allowlist")
+    monkeypatch.setenv("WHATSAPP_GROUP_ALLOWED_USERS", "999999999999@g.us")
+    monkeypatch.setenv("WHATSAPP_ALLOWED_USERS", "9999999999999@s.whatsapp.net")
+    monkeypatch.setenv("WHATSAPP_DM_POLICY", "allowlist")
+
+    config = PlatformConfig(enabled=True, extra={
+        "group_allow_from": ["120363001234567890@g.us"],
+        "allow_from": ["6281234567890@s.whatsapp.net"],
+    })
+    adapter = WhatsAppAdapter(config)
+
+    assert adapter._should_process_message(_group_message("hello")) is True
+    assert adapter._should_process_message(
+        _group_message("hello", chatId="999999999999@g.us")
+    ) is False
+    assert adapter._should_process_message(_dm_message("hello")) is True
+
+
+def test_yaml_config_bridges_into_adapter_intake(monkeypatch, tmp_path):
+    """E2E: config.yaml -> load_gateway_config() -> env bridge -> adapter intake."""
+    from plugins.platforms.whatsapp.adapter import WhatsAppAdapter
+
+    alice_home = tmp_path / ".alice"
+    alice_home.mkdir()
+    (alice_home / "config.yaml").write_text(
+        "whatsapp:\n"
+        "  group_policy: allowlist\n"
+        "  group_allow_from:\n"
+        "    - \"120363001234567890@g.us\"\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.setenv("ALICE_HOME", str(alice_home))
+    for key in (
+        "WHATSAPP_GROUP_POLICY",
+        "WHATSAPP_GROUP_ALLOWED_USERS",
+        "WHATSAPP_REQUIRE_MENTION",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    config = load_gateway_config()
+    assert config is not None
+    adapter = WhatsAppAdapter(config.platforms[Platform.WHATSAPP])
+
+    assert adapter._should_process_message(_group_message("hello")) is True
+    assert adapter._should_process_message(
+        _group_message("hello", chatId="999999999999@g.us")
+    ) is False
+
+
 # --- Broadcast / status / newsletter pseudo-chats are always dropped ---
 
 
