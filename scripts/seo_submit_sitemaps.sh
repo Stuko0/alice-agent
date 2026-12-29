@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-# Submit every public sitemap to Google Search Console after OAuth re-auth.
-# Requires the google-workspace skill token with webmasters scopes:
-#   python skills/productivity/google-workspace/scripts/setup.py
+# Submit configured public sitemaps to Google Search Console.
+# Configuration lives in config.yaml under `seo` (site, sitemaps);
+# GSC_SITE overrides the property for a single run.
+# Requires the token with webmasters scopes (see skills/productivity/seo-search-console).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API="$REPO_ROOT/skills/productivity/google-workspace/scripts/google_api.py"
-SITE="${GSC_SITE:-sc-domain:stuko.dev}"
+CFG="$REPO_ROOT/skills/productivity/seo-search-console/scripts/seo_config.py"
 
-SITEMAPS=(
-  "https://stuko.dev/sitemap.xml"
-  "https://store.stuko.dev/sitemap-index.xml"
-  "https://alice-agent.stuko.dev/sitemap-index.xml"
-  "https://alice-agent.stuko.dev/docs/sitemap.xml"
-)
+SITE="$(python3 "$CFG" | python3 -c 'import sys,json; print(json.load(sys.stdin)["site"])')"
+if [ -z "$SITE" ]; then
+  echo "Set seo.site in config.yaml (or GSC_SITE) first." >&2
+  exit 1
+fi
 
 echo "Property: $SITE"
 python "$API" searchconsole sites
-for feed in "${SITEMAPS[@]}"; do
+mapfile -t FEEDS < <(python3 "$CFG" | python3 -c 'import sys,json; [print(u) for u in json.load(sys.stdin)["sitemaps"]]')
+if [ "${#FEEDS[@]}" -eq 0 ]; then
+  echo "No seo.sitemaps configured in config.yaml." >&2
+  exit 1
+fi
+for feed in "${FEEDS[@]}"; do
   echo "→ submitting $feed"
   python "$API" searchconsole sitemaps submit --site "$SITE" --feed "$feed"
 done

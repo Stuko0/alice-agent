@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
-# SEO report for alice-agent.stuko.dev using the google-workspace skill.
+# SEO report via Google Search Console (webmasters API).
+# Configuration lives in config.yaml under `seo` (site, inspect_urls);
+# GSC_SITE overrides the property for a single run.
 # Requires the token with webmasters scopes (see skills/productivity/seo-search-console).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 API="$REPO_ROOT/skills/productivity/google-workspace/scripts/google_api.py"
-SITE="${GSC_SITE:-sc-domain:stuko.dev}"
+CFG="$REPO_ROOT/skills/productivity/seo-search-console/scripts/seo_config.py"
+
+SITE="$(python3 "$CFG" | python3 -c 'import sys,json; print(json.load(sys.stdin)["site"])')"
+if [ -z "$SITE" ]; then
+  echo "Set seo.site in config.yaml (or GSC_SITE) first." >&2
+  exit 1
+fi
 
 echo "=== sitemaps ($SITE) ==="
 python "$API" searchconsole sitemaps list --site "$SITE"
 
-for url in \
-  "https://alice-agent.stuko.dev/en/" \
-  "https://alice-agent.stuko.dev/en/features/" \
-  "https://alice-agent.stuko.dev/en/blog/ai-agent-memory-across-sessions/" \
-  "https://alice-agent.stuko.dev/en/blog/ai-agent-skills-that-actually-reuse/" \
-  "https://alice-agent.stuko.dev/en/blog/open-source-computer-use-agent-grounding/" \
-  "https://store.stuko.dev/" \
-  "https://stuko.dev/en/"; do
+mapfile -t URLS < <(python3 "$CFG" | python3 -c 'import sys,json; [print(u) for u in json.load(sys.stdin)["inspect_urls"]]')
+for url in "${URLS[@]}"; do
   echo "=== inspect $url ==="
   python "$API" searchconsole inspect "$url" --site "$SITE" \
     | grep -E '"verdict"|"coverageState"|"lastCrawlTime"|"googleCanonical"|"userCanonical"|"robotsTxtState"' \

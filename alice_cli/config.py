@@ -2402,6 +2402,13 @@ DEFAULT_CONFIG = {
         "allowed_rooms": "",           # If set, bot ONLY responds in these room IDs (whitelist)
     },
 
+    # SEO / Search Console settings (seo-search-console skill)
+    "seo": {
+        "site": "",            # GSC property, e.g. sc-domain:example.com
+        "sitemaps": [],        # Public sitemap feed URLs
+        "inspect_urls": [],    # Key URLs for SEO baseline/inspection reports
+    },
+
     # Android device QA over ADB (mobile toolset)
     "mobile": {
         "transport": "local",     # local | vercel_android (build-test loop on ARM64)
