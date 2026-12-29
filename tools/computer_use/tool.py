@@ -264,7 +264,13 @@ def _get_backend() -> ComputerUseBackend:
     with _backend_lock:
         if _backend is None:
             backend_name = _configured_backend_name()
-            if backend_name in {"cua", "cua-driver"}:
+            if backend_name in {"portal", "xdg-portal"}:
+                from tools.computer_use.portal_backend import XDGPortalBackend
+                _backend = XDGPortalBackend()
+            elif backend_name == "terminator":
+                from tools.computer_use.terminator_backend import TerminatorBackend
+                _backend = TerminatorBackend()
+            elif backend_name in {"cua", "cua-driver"}:
                 from tools.computer_use.cua_backend import CuaDriverBackend
                 _backend = CuaDriverBackend()
             elif backend_name == "wayland":
@@ -283,6 +289,12 @@ def _get_backend() -> ComputerUseBackend:
                 # actions) over the window-only compositor path. cua-driver's
                 # Linux path is X11-only, so on Wayland it is the fallback.
                 if sys.platform == "linux":
+                    from tools.computer_use.portal_backend import (
+                        XDGPortalBackend,
+                        portal_available,
+                    )
+                    if portal_available():
+                        _backend = XDGPortalBackend()
                     from tools.computer_use.atspi_backend import (
                         ATSPIBackend,
                         atspi_available,
@@ -324,6 +336,14 @@ def _get_backend() -> ComputerUseBackend:
                         from tools.computer_use.cua_backend import CuaDriverBackend
                         _backend = CuaDriverBackend()
                 elif sys.platform == "win32":
+                    # Terminator MCP first (UIA tree over MCP), then cua-driver
+                    # and the native Windows fallback.
+                    from tools.computer_use.terminator_backend import (
+                        TerminatorBackend,
+                        terminator_available,
+                    )
+                    if terminator_available():
+                        _backend = TerminatorBackend()
                     # cua-driver first (UIA + SendInput); the native Windows
                     # backend is the fallback when the binary is absent.
                     from tools.computer_use.cua_backend import (

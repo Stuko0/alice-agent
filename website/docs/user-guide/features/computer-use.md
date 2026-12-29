@@ -25,9 +25,17 @@ The `computer_use` toolset chooses a backend per host:
 
 | Platform | Accessibility tree | Input dispatch |
 |---|---|---|
-| macOS | AX via cua-driver (private SkyLight SPIs) | pid-scoped, no cursor warp |
-| Windows | UIA via cua-driver, or native `uiautomation` fallback | `SendInput` / UIA patterns |
-| Linux | AT-SPI over D-Bus (widgets) + Hyprland/KWin windows | AT-SPI actions first; `ydotool`/`wtype`/`kdotool` fallback |
+| Linux (primary) | XDG Desktop Portal ScreenCast/Screenshot + AT-SPI widgets | XDG Desktop Portal RemoteDesktop (`gdbus`) |
+| Windows (secondary) | UIA tree via Terminator MCP, cua-driver, or native `uiautomation` | Terminator MCP, `SendInput` / UIA patterns |
+| macOS (deferred) | AX via cua-driver (private SkyLight SPIs) | pid-scoped, no cursor warp |
+
+On Linux, Alice prefers the **XDG Desktop Portal** backend when the session
+portal advertises both `org.freedesktop.portal.RemoteDesktop` and
+`org.freedesktop.portal.ScreenCast` (GNOME, KDE Plasma, modern wlroots
+compositors with `xdg-desktop-portal-wlr`). If those interfaces are absent,
+Alice falls back to the compositor-specific backends. On Windows, Alice
+prefers **Terminator**'s MCP stdio server (`terminator-mcp-agent` on `PATH`)
+when available, then cua-driver and the native fallback.
 
 The model sees a `capabilities` block on every capture: element source,
 input backend, `background_input` (`true` / `false` / `partial`),
@@ -311,11 +319,19 @@ Override the driver binary path (tests / CI / local builds):
 ALICE_CUA_DRIVER_CMD=/path/to/your/cua-driver
 ```
 
-Swap the backend entirely (for testing):
+Swap the backend explicitly (or use `computer_use.backend` in `config.yaml`):
 
 ```
-ALICE_COMPUTER_USE_BACKEND=noop   # records calls, no side effects
+ALICE_COMPUTER_USE_BACKEND=portal       # Linux XDG Desktop Portal
+ALICE_COMPUTER_USE_BACKEND=terminator   # Windows Terminator MCP
+ALICE_COMPUTER_USE_BACKEND=noop         # records calls, no side effects
 ```
+
+For Terminator on Windows, install `terminator-mcp-agent` on `PATH` or set
+`TERMINATOR_MCP_CMD` to its executable. For Linux Portal, install a portal
+implementation (`xdg-desktop-portal-gnome`, `xdg-desktop-portal-kde`, or
+`xdg-desktop-portal-wlr`) and confirm both interfaces with
+`gdbus introspect --session --dest org.freedesktop.portal.Desktop --object-path /org/freedesktop/portal/desktop`.
 
 ### Telemetry
 
