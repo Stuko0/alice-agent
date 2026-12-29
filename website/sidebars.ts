@@ -103,6 +103,7 @@ const sidebars: SidebarsConfig = {
             'user-guide/features/browser',
             'user-guide/features/computer-use',
             'user-guide/features/mobile-qa',
+            'user-guide/features/mobile-qa',
             'user-guide/features/vision',
             'user-guide/features/image-generation',
             'user-guide/features/spotify',
@@ -259,6 +260,15 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'category',
+                  label: 'mobile',
+                  key: 'skills-bundled-mobile',
+                  collapsed: true,
+                  items: [
+                    'user-guide/skills/bundled/mobile/mobile-android-qa',
+                  ],
+                },
+                {
+                  type: 'category',
                   label: 'note-taking',
                   key: 'skills-bundled-note-taking',
                   collapsed: true,
@@ -328,6 +338,7 @@ const sidebars: SidebarsConfig = {
                     'user-guide/skills/bundled/software-development/software-development-simplify-code',
                     'user-guide/skills/bundled/software-development/software-development-systematic-debugging',
                     'user-guide/skills/bundled/software-development/software-development-test-driven-development',
+                    'user-guide/skills/bundled/software-development/software-development-website-clone',
                   ],
                 },
               ],
