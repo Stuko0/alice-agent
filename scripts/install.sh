@@ -2124,7 +2124,54 @@ configure_browser_env_from_system_browser() {
     log_success "Configured browser tools to use $browser_path"
 }
 
+# agent-browser 0.45.x is a native Rust CLI distributed as precompiled
+# platform binaries. Install the pinned binary directly (no npm in the Python
+# project root) so browser tools work even without Node.js on the host.
+AGENT_BROWSER_PINNED_VERSION="0.45.1"
+
+install_agent_browser_binary() {
+    local _bin_dir="$ALICE_HOME/bin"
+    local _target_bin="$_bin_dir/agent-browser"
+    local _os _arch _asset _url
+
+    case "$(uname -s)" in
+        Linux)  _os="linux" ;;
+        Darwin) _os="darwin" ;;
+        MINGW*|MSYS*|CYGWIN*) _os="win32" ;;
+        *) log_info "No precompiled agent-browser binary for $(uname -s)"; return 0 ;;
+    esac
+    case "$(uname -m)" in
+        x86_64|amd64) _arch="x64" ;;
+        aarch64|arm64) _arch="arm64" ;;
+        *) log_info "No precompiled agent-browser binary for $(uname -m)"; return 0 ;;
+    esac
+
+    _asset="agent-browser-${_os}-${_arch}"
+    if [ "$_os" = "win32" ]; then
+        _asset="${_asset}.exe"
+    elif [ "$_os" = "linux" ] && ! ldd --version 2>&1 | grep -qi glibc; then
+        _asset="agent-browser-linux-musl-${_arch}"
+    fi
+
+    if [ -x "$_target_bin" ] && "$_target_bin" --version 2>/dev/null | grep -q "$AGENT_BROWSER_PINNED_VERSION"; then
+        return 0
+    fi
+
+    _url="https://github.com/vercel-labs/agent-browser/releases/download/v${AGENT_BROWSER_PINNED_VERSION}/${_asset}"
+    mkdir -p "$_bin_dir"
+    log_info "Installing pinned agent-browser ${AGENT_BROWSER_PINNED_VERSION} (${_asset})..."
+    if curl -fsSL --max-time 180 -o "$_target_bin" "$_url" \
+        && chmod +x "$_target_bin" \
+        && "$_target_bin" --version 2>/dev/null | grep -q "$AGENT_BROWSER_PINNED_VERSION"; then
+        log_success "agent-browser installed to $_target_bin"
+    else
+        rm -f "$_target_bin"
+        log_warn "Could not fetch precompiled agent-browser binary (browser tools may use an existing installation)"
+    fi
+}
+
 install_node_deps() {
+    install_agent_browser_binary
     if [ "$HAS_NODE" = false ]; then
         log_info "Skipping Node.js dependencies (Node not installed)"
         return 0

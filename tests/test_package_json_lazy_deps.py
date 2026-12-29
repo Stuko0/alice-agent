@@ -54,16 +54,26 @@ def test_camofox_is_not_in_root_dependencies() -> None:
     )
 
 
-def test_agent_browser_stays_eager() -> None:
-    """agent-browser is the default backend; it must remain eager."""
+def test_agent_browser_is_distributed_as_precompiled_binary() -> None:
+    """agent-browser 0.45.x is a native Rust CLI, not a root npm dependency.
+
+    It is installed by scripts/install.sh from pinned GitHub release assets
+    into $ALICE_HOME/bin, keeping npm out of the Python project root.
+    """
     deps = _root_package_json().get("dependencies", {})
-    assert "agent-browser" in deps, (
-        "agent-browser is the default browser-tool backend used by every "
-        "session that doesn't have a cloud browser provider configured. "
-        "It must stay in root package.json dependencies so it is present "
-        "after `alice setup` / `alice update` without an explicit "
-        "post_setup step."
+    assert "agent-browser" not in deps, (
+        "agent-browser must be distributed as a precompiled binary via "
+        "scripts/install.sh, not installed through root package.json."
     )
+    install_sh = (REPO_ROOT / "scripts" / "install.sh").read_text(encoding="utf-8")
+    assert 'AGENT_BROWSER_PINNED_VERSION="0.45.1"' in install_sh
+    assert "install_agent_browser_binary()" in install_sh
+    assert "agent-browser-${_os}-${_arch}" in install_sh
+
+    desktop_pkg = json.loads(
+        (REPO_ROOT / "apps" / "desktop" / "package.json").read_text(encoding="utf-8")
+    )
+    assert desktop_pkg["dependencies"]["@streamdown/math"] == "1.0.2"
 
 
 def test_root_lockfile_has_no_camofox_entries() -> None:

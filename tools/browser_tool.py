@@ -486,6 +486,31 @@ def _get_cdp_override() -> str:
     return ""
 
 
+def _get_auto_connect() -> bool:
+    """Whether to attach to an existing CDP browser via ``--auto-connect``.
+
+    Config: ``browser.auto_connect: true`` in config.yaml (or the backend
+    opt-in env var ``AGENT_BROWSER_AUTO_CONNECT``). agent-browser 0.45.x
+    owns CDP auto-discovery; browsers attached this way remain externally
+    owned.
+    """
+    env_val = os.environ.get("AGENT_BROWSER_AUTO_CONNECT", "").strip().lower()
+    if env_val in {"true", "1", "yes", "on"}:
+        return True
+    if env_val in {"false", "0", "no", "off"}:
+        return False
+    try:
+        from alice_cli.config import read_raw_config
+
+        cfg = read_raw_config()
+        browser_cfg = cfg.get("browser", {}) if isinstance(cfg, dict) else {}
+        if isinstance(browser_cfg, dict):
+            return bool(browser_cfg.get("auto_connect", False))
+    except Exception as e:
+        logger.debug("Could not read browser.auto_connect from config: %s", e)
+    return False
+
+
 def _get_dialog_policy_config() -> Tuple[str, float]:
     """Read ``browser.dialog_policy`` + ``browser.dialog_timeout_s`` from config.
 
@@ -772,9 +797,12 @@ from alice_constants import is_termux as _is_termux_environment
 
 
 def _browser_install_hint() -> str:
+    # agent-browser 0.45.x ships a precompiled native Rust binary (installed
+    # by scripts/install.sh into $ALICE_HOME/bin); Chrome is fetched by its
+    # own installer. No npm install is required for browser tools.
     if _is_termux_environment():
-        return "npm install -g agent-browser && agent-browser install"
-    return "npm install -g agent-browser && agent-browser install --with-deps"
+        return "agent-browser install"
+    return "agent-browser install --with-deps"
 
 
 def _requires_real_termux_browser_install(browser_cmd: str) -> bool:
@@ -2457,10 +2485,14 @@ def _run_browser_command(
     # Local mode: --session <name> launches a local headless Chromium.
     # The rest of the command (--json, command, args) is identical.
     if session_info.get("cdp_url"):
-        # Cloud mode — connect to remote Browserbase browser via CDP
-        # IMPORTANT: Do NOT use --session with --cdp. In agent-browser >=0.13,
-        # --session creates a local browser instance and silently ignores --cdp.
+        # Cloud / CDP override mode — connect to an externally owned browser
+        # via CDP. IMPORTANT: Do NOT use --session with --cdp. In agent-browser
+        # >=0.13, --session creates a local browser instance and silently
+        # ignores --cdp.
         backend_args = ["--cdp", session_info["cdp_url"]]
+    elif _get_auto_connect() and not _surface_active():
+        # agent-browser 0.45.x native CDP auto-connect to an existing browser.
+        backend_args = ["--auto-connect"]
     else:
         # Local mode — launch a headless Chromium instance
         backend_args = ["--session", session_info["session_name"]]
