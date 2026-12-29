@@ -146,11 +146,16 @@ anthropic = ["anthropic==0.87.0"]  # CVE-2026-34450, CVE-2026-34452
 exa = ["exa-py==2.10.2"]
 firecrawl = ["firecrawl-py==4.17.0"]
 parallel-web = ["parallel-web==0.4.2"]
-# Image generation backends
+# Image generation backends — direct FAL queue REST (tools/fal_rest.py, core
+# httpx) is preferred; this exact-pinned SDK extra remains for the managed
+# gateway queue-origin path and back-compat.
 fal = ["fal-client==0.13.1"]
 # Edge TTS — default TTS provider but still optional (users can pick
 # ElevenLabs / OpenAI / MiniMax instead).
 edge-tts = ["edge-tts==7.2.7"]
+# Deprecated terminal sandbox SDKs — kept as exact-pinned back-compat extras,
+# but new deployments should use the unified SSH/OCI runtime daemon
+# (`terminal.runtime_daemon` in config.yaml, no per-provider SDK).
 modal = ["modal==1.3.4"]
 daytona = ["daytona==0.155.0"]
 hindsight = ["hindsight-client==0.6.1"]

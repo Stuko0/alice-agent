@@ -108,19 +108,26 @@ Before that stash step, Alice also restores tracked `package-lock.json` diffs le
 
 ## Terminal Backend Configuration
 
-Alice supports six terminal backends. Each determines where the agent's shell commands actually execute — your local machine, a Docker container, a remote server via SSH, a Modal cloud sandbox, a Daytona workspace, or a Singularity/Apptainer container.
+Alice supports seven terminal backends. Each determines where the agent's shell commands actually execute — your local machine, a Docker container, a remote server via SSH, a unified Agent-Daemon over SSH/OCI, a Modal cloud sandbox, a Daytona workspace, or a Singularity/Apptainer container.
 
 ```yaml
 terminal:
-  backend: local    # local | docker | ssh | modal | daytona | singularity
+  backend: local    # local | docker | ssh | runtime_daemon | modal | daytona | singularity
   cwd: "."          # Gateway/cron working directory (CLI always uses launch dir)
   timeout: 180      # Per-command timeout in seconds
   home_mode: auto   # auto | real | profile — subprocess HOME policy
   env_passthrough: []  # Env var names to forward to sandboxed execution (terminal + execute_code)
   singularity_image: "docker://nikolaik/python-nodejs:python3.11-nodejs20"  # Container image for Singularity backend
-  modal_image: "nikolaik/python-nodejs:python3.11-nodejs20"                 # Container image for Modal backend
-  daytona_image: "nikolaik/python-nodejs:python3.11-nodejs20"               # Container image for Daytona backend
+  modal_image: "nikolaik/python-nodejs:python3.11-nodejs20"                 # Container image for Modal backend (deprecated)
+  daytona_image: "nikolaik/python-nodejs:python3.11-nodejs20"               # Container image for Daytona backend (deprecated)
+  runtime_daemon:
+    ssh_target: "user@host"          # Required for runtime_daemon
+    container: "alice-oci"           # Optional OCI container on the target host
+    # control_path: "~/.alice/ssh/alice-%r@%h:%p.sock"
+    # ssh_options: ["-p", "2222"]
 ```
+
+`runtime_daemon` is the preferred remote/container backend: one multiplexed SSH control channel provides `exec`, `stream_output`, `upload`, `download` and `pty_resize` for Docker, Singularity, VMs and cloud sandboxes without installing a provider-specific SDK. `modal` and `daytona` remain available as deprecated back-compat extras.
 
 For cloud sandboxes such as Modal and Daytona, `container_persistent: true` means Alice will try to preserve filesystem state across sandbox recreation. It does not promise that the same live sandbox, PID space, or background processes will still be running later.
 
@@ -131,8 +138,9 @@ For cloud sandboxes such as Modal and Daytona, `container_persistent: true` mean
 | **local** | Your machine directly | None | Development, personal use |
 | **docker** | Single persistent Docker container (shared across session, `/new`, subagents) | Full (namespaces, cap-drop) | Safe sandboxing, CI/CD |
 | **ssh** | Remote server via SSH | Network boundary | Remote dev, powerful hardware |
-| **modal** | Modal cloud sandbox | Full (cloud VM) | Ephemeral cloud compute, evals |
-| **daytona** | Daytona workspace | Full (cloud container) | Managed cloud dev environments |
+| **runtime_daemon** | Any OCI/VM/HPC node over multiplexed SSH | Network + optional OCI | Unified remote execution (preferred) |
+| **modal** (deprecated) | Modal cloud sandbox | Full (cloud VM) | Legacy cloud compute |
+| **daytona** (deprecated) | Daytona workspace | Full (cloud container) | Legacy managed dev environments |
 | **singularity** | Singularity/Apptainer container | Namespaces (--containall) | HPC clusters, shared machines |
 
 ### Local Backend
