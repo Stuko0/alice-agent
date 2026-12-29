@@ -6,7 +6,7 @@ description: "Set up Alice Agent as a Matrix bot"
 
 # Matrix Setup
 
-Alice Agent integrates with Matrix, the open, federated messaging protocol. Matrix lets you run your own homeserver or use a public one like matrix.org — either way, you keep control of your communications. The bot connects via the `mautrix` Python SDK, processes messages through the Alice Agent pipeline (including tool use, memory, and reasoning), and responds in real time. It supports text, file attachments, images, audio, video, and optional end-to-end encryption (E2EE).
+Alice Agent integrates with Matrix, the open, federated messaging protocol. Matrix lets you run your own homeserver or use a public one like matrix.org — either way, you keep control of your communications. The preferred transport is a lightweight **Go sidecar built on mautrix-go** (`maunium.net/go/mautrix`), with the older `mautrix` Python SDK kept as a fallback when the Go binary is absent. Alice processes messages through its normal agent pipeline (including tool use, memory, and reasoning) and responds in real time. It supports text, file attachments, images, audio, video, and optional end-to-end encryption (E2EE).
 
 Alice works with any Matrix homeserver — Synapse, Conduit, Dendrite, or matrix.org.
 
@@ -250,7 +250,14 @@ Run the guided setup command:
 alice gateway setup
 ```
 
-Select **Matrix** when prompted, then provide your homeserver URL, access token (or user ID + password), and allowed user IDs when asked.
+Select **Matrix** when prompted, then provide your homeserver URL, access token (or user ID + password), and allowed user IDs when asked. To enable the optional Go transport wizard/binary build:
+
+```bash
+cd scripts/matrix-go-sidecar
+GOEXPERIMENT=jsonv2 go build -o ~/.alice/bin/alice-matrix-sidecar .
+```
+
+Then set `matrix.transport: go` (the default) and `matrix.encryption: required` in `config.yaml` if you need E2EE via the sidecar's SQLite Olm store. If the binary is missing, Alice falls back to the `mautrix` Python SDK automatically.
 
 ### Option B: Manual Configuration
 

@@ -2170,8 +2170,25 @@ install_agent_browser_binary() {
     fi
 }
 
+# Build the Matrix mautrix-go sidecar when a Go toolchain is available.
+# Alice falls back to the legacy Python mautrix SDK if this binary is absent.
+install_matrix_go_sidecar() {
+    local _go_bin
+    _go_bin="$(command -v go 2>/dev/null || true)"
+    [ -n "$_go_bin" ] || return 0
+    local _src="$INSTALL_DIR/scripts/matrix-go-sidecar"
+    local _out="$ALICE_HOME/bin/alice-matrix-sidecar"
+    [ -f "$_src/go.mod" ] || return 0
+    mkdir -p "$ALICE_HOME/bin"
+    log_info "Building Matrix Go sidecar (mautrix-go)..."
+    (cd "$_src" && GOEXPERIMENT=jsonv2 "$_go_bin" build -o "$_out" .) || {
+        log_warn "Matrix Go sidecar build failed (Matrix will use the Python fallback)"
+    }
+}
+
 install_node_deps() {
     install_agent_browser_binary
+    install_matrix_go_sidecar
     if [ "$HAS_NODE" = false ]; then
         log_info "Skipping Node.js dependencies (Node not installed)"
         return 0

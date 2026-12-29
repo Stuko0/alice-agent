@@ -807,6 +807,7 @@ class MatrixAdapter(BasePlatformAdapter):
         )
 
         self._client: Any = None  # mautrix.client.Client
+        self._go: Any = None      # MatrixGoTransport (mautrix-go sidecar)
         self._crypto_db: Any = None  # mautrix.util.async_db.Database
         self._sync_task: Optional[asyncio.Task] = None
         self._invite_join_tasks: Dict[str, asyncio.Task] = {}
@@ -1138,6 +1139,38 @@ class MatrixAdapter(BasePlatformAdapter):
 
     async def connect(self, *, is_reconnect: bool = False) -> bool:
         """Connect to the Matrix homeserver and start syncing."""
+        # Preferred path: mautrix-go sidecar (no mautrix-python / python-olm).
+        from plugins.platforms.matrix.go_transport import (
+            matrix_go_binary,
+            matrix_transport,
+        )
+        if matrix_transport() == "go" and matrix_go_binary():
+            from plugins.platforms.matrix.go_transport import MatrixGoTransport
+            try:
+                from alice_cli.config import read_raw_config as _mread
+                _mcfg = (_mread() or {}).get("matrix") or {}
+                encryption = str(os.getenv("MATRIX_ENCRYPTION") or _mcfg.get("encryption") or "auto").strip().lower()
+            except Exception:
+                encryption = os.getenv("MATRIX_ENCRYPTION", "auto").strip().lower()
+            encryption = {
+                "required": "required",
+                "auto": "preferred",
+                "preferred": "preferred",
+                "disabled": "",
+            }.get(encryption, "preferred")
+            self._go = MatrixGoTransport(
+                homeserver=self._homeserver,
+                access_token=self._access_token or "",
+                user_id=self._user_id or "",
+                encryption=encryption,
+                crypto_store=os.getenv("MATRIX_CRYPTO_STORE", ""),
+                port=int(os.getenv("MATRIX_SIDECAR_PORT", "8790")),
+            )
+            await self._go.start()
+            self._go.start_inbound_reader(self._handle_go_event)
+            logger.info("Matrix: connected via mautrix-go sidecar")
+            return True
+
         from mautrix.api import HTTPAPI
         from mautrix.client import Client
         from mautrix.client.state_store import MemoryStateStore, MemorySyncStore
@@ -1503,6 +1536,13 @@ class MatrixAdapter(BasePlatformAdapter):
             except Exception as exc:
                 logger.debug("Matrix: could not close crypto DB on disconnect: %s", exc)
 
+        if self._go:
+            try:
+                await self._go.stop()
+            except Exception as exc:
+                logger.debug("Matrix: could not stop Go sidecar: %s", exc)
+            self._go = None
+
         if self._client:
             try:
                 await self._client.api.session.close()
@@ -1526,6 +1566,12 @@ class MatrixAdapter(BasePlatformAdapter):
 
         formatted = self.format_message(content)
         chunks = self.truncate_message(formatted, MAX_MESSAGE_LENGTH)
+
+        if self._go:
+            last_event_id = None
+            for chunk in chunks:
+                last_event_id = await self._go.send(chat_id, chunk, reply_to=reply_to)
+            return SendResult(success=True, message_id=last_event_id)
 
         last_event_id = None
         for i, chunk in enumerate(chunks):
@@ -1637,6 +1683,12 @@ class MatrixAdapter(BasePlatformAdapter):
         self, chat_id: str, metadata: Optional[Dict[str, Any]] = None
     ) -> None:
         """Send a typing indicator."""
+        if self._go:
+            try:
+                await self._go.set_typing(chat_id, True)
+            except Exception:
+                pass
+            return
         if self._client:
             try:
                 await self._client.set_typing(RoomID(chat_id), timeout=30000)
@@ -1645,6 +1697,12 @@ class MatrixAdapter(BasePlatformAdapter):
 
     async def stop_typing(self, chat_id: str) -> None:
         """Clear the typing indicator."""
+        if self._go:
+            try:
+                await self._go.set_typing(chat_id, False)
+            except Exception:
+                pass
+            return
         if self._client:
             try:
                 await self._client.set_typing(RoomID(chat_id), timeout=0)
@@ -2612,6 +2670,23 @@ class MatrixAdapter(BasePlatformAdapter):
         self._background_read_receipt(room_id, event_id)
 
         return body, is_dm, chat_type, thread_id, display_name, source
+
+    async def _handle_go_event(self, ev: Dict[str, Any]) -> None:
+        """Normalize a Go sidecar inbound event into Alice's message pipeline."""
+        body = str(ev.get("body") or "")
+        if not body:
+            return
+        relates_to: Dict[str, Any] = {}
+        if ev.get("reply_to"):
+            relates_to["m.in_reply_to"] = {"event_id": ev["reply_to"]}
+        await self._handle_text_message(
+            room_id=str(ev.get("room_id") or ""),
+            sender=str(ev.get("sender") or ""),
+            event_id=str(ev.get("event_id") or ""),
+            event_ts=float(ev.get("timestamp") or 0) / 1000.0,
+            source_content={"body": body, "msgtype": "m.text"},
+            relates_to=relates_to,
+        )
 
     async def _handle_text_message(
         self,

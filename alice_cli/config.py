@@ -2395,6 +2395,8 @@ DEFAULT_CONFIG = {
 
     # Matrix platform settings (gateway mode)
     "matrix": {
+        "transport": "go",             # go (mautrix-go sidecar, preferred) | python (legacy fallback)
+        "encryption": "auto",          # auto | required | disabled (Go sidecar E2EE)
         "require_mention": True,       # Require @mention to respond in rooms
         "free_response_rooms": "",     # Comma-separated room IDs where bot responds without mention
         "allowed_rooms": "",           # If set, bot ONLY responds in these room IDs (whitelist)
