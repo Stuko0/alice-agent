@@ -948,6 +948,10 @@ from tools.environments.local import LocalEnvironment as _LocalEnvironment
 from tools.environments.singularity import SingularityEnvironment as _SingularityEnvironment
 from tools.environments.ssh import SSHEnvironment as _SSHEnvironment
 from tools.environments.docker import DockerEnvironment as _DockerEnvironment
+from tools.environments.runtime_daemon import (
+    RuntimeDaemonEnvironment as _RuntimeDaemonEnvironment,
+    daemon_config as _runtime_daemon_config,
+)
 from tools.environments.modal import ModalEnvironment as _ModalEnvironment
 from tools.environments.managed_modal import ManagedModalEnvironment as _ManagedModalEnvironment
 from tools.managed_tool_gateway import is_managed_tool_gateway_ready
@@ -1213,7 +1217,7 @@ def _safe_getcwd() -> str:
 # cwd looks when it leaks toward a Linux container's ``-w`` flag.
 _HOST_CWD_PREFIXES = ("/Users/", "/home/", "C:\\", "C:/")
 
-_CONTAINER_BACKENDS = frozenset({"docker", "singularity", "modal", "daytona"})
+_CONTAINER_BACKENDS = frozenset({"docker", "singularity", "modal", "daytona", "runtime_daemon"})
 
 
 def _is_unusable_container_cwd(cwd: str) -> bool:
@@ -1380,7 +1384,7 @@ def _create_environment(env_type: str, image: str, cwd: str, timeout: int,
     
     Args:
         env_type: One of "local", "docker", "singularity", "modal",
-            "daytona", "ssh"
+            "daytona", "ssh", "runtime_daemon"
         image: Docker/Singularity/Modal image name (ignored for local/ssh)
         cwd: Working directory
         timeout: Default command timeout
@@ -1404,7 +1408,19 @@ def _create_environment(env_type: str, image: str, cwd: str, timeout: int,
 
     if env_type == "local":
         return _LocalEnvironment(cwd=cwd, timeout=timeout)
-    
+
+    elif env_type == "runtime_daemon":
+        daemon = _runtime_daemon_config(cc.get("daemon"))
+        return _RuntimeDaemonEnvironment(
+            ssh_target=str(daemon.get("ssh_target") or os.getenv("TERMINAL_DAEMON_SSH_TARGET") or ""),
+            cwd=cwd,
+            timeout=timeout,
+            control_path=daemon.get("control_path"),
+            container=daemon.get("container") or image,
+            ssh_options=list(daemon.get("ssh_options") or []),
+            task_id=task_id,
+        )
+
     elif env_type == "docker":
         # One-shot orphan reaper: clean up labeled containers left behind by
         # prior Alice processes that hit SIGKILL / OOM / a closed terminal
