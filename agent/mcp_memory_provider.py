@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -102,6 +103,10 @@ class MCPMemoryProvider(MemoryProvider):
                 self._headers["Authorization"] = f"Bearer {token}"
         for k, v in (self._config.get("headers") or {}).items():
             self._headers[str(k)] = str(v)
+        if "Authorization" not in self._headers:
+            token = os.getenv("MCP_MEMORY_AUTH_TOKEN", "").strip()
+            if token:
+                self._headers["Authorization"] = f"Bearer {token}"
         self._client = httpx.Client(timeout=20.0, headers=self._headers)
         try:
             self._rpc("initialize", {

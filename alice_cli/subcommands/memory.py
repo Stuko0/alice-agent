@@ -15,10 +15,10 @@ def build_memory_parser(subparsers, *, cmd_memory: Callable) -> None:
         "memory",
         help="Configure external memory provider",
         description=(
-            "Set up and manage external memory provider plugins.\n\n"
-            "Available providers: honcho, openviking, mem0, hindsight,\n"
-            "holographic, retaindb, byterover.\n\n"
-            "Only one external provider can be active at a time.\n"
+            "Set up and manage external memory providers.\n\n"
+            "Available provider: mcp (generic external memory MCP server).\n"
+            "In-tree third-party memory plugins were removed; their code\n"
+            "remains recoverable from git history.\n\n"
             "Built-in memory (MEMORY.md/USER.md) is always active."
         ),
     )

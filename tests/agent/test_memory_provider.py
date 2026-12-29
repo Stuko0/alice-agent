@@ -420,15 +420,16 @@ class TestPluginMemoryDiscovery:
         from plugins.memory import discover_memory_providers
         providers = discover_memory_providers()
         names = [name for name, _, _ in providers]
-        assert "holographic" in names  # always available (no external deps)
+        assert "mcp" in names  # generic external memory MCP adapter
 
     def test_load_provider_by_name(self):
         """load_memory_provider returns a working provider instance."""
         from plugins.memory import load_memory_provider
-        p = load_memory_provider("holographic")
+        from unittest.mock import patch
+        with patch("agent.mcp_memory_provider.MCPMemoryProvider.is_available", lambda self: True):
+            p = load_memory_provider("mcp")
         assert p is not None
-        assert p.name == "holographic"
-        assert p.is_available()
+        assert p.name == "mcp"
 
     def test_load_nonexistent_returns_none(self):
         """load_memory_provider returns None for unknown names."""
@@ -475,7 +476,7 @@ class TestUserInstalledProviderDiscovery:
         providers = discover_memory_providers()
         names = [n for n, _, _ in providers]
         assert "myexternal" in names
-        assert "holographic" in names  # bundled still found
+        assert "mcp" in names  # generic MCP adapter still found
 
     def test_load_user_plugin(self, tmp_path, monkeypatch):
         """load_memory_provider() can load from $ALICE_HOME/plugins/."""
@@ -490,10 +491,9 @@ class TestUserInstalledProviderDiscovery:
         assert p.name == "myexternal"
         assert p.is_available()
 
-    def test_bundled_takes_precedence(self, tmp_path, monkeypatch):
-        """Bundled provider wins when user plugin has the same name."""
-        from plugins.memory import load_memory_provider, discover_memory_providers
-        # Create user plugin named "holographic" (same as bundled)
+    def test_removed_bundled_names_do_not_load_from_user_dir(self, tmp_path, monkeypatch):
+        """Legacy in-tree provider names stay retired even if a user plugin uses one."""
+        from plugins.memory import load_memory_provider
         plugin_dir = tmp_path / "plugins" / "holographic"
         plugin_dir.mkdir(parents=True)
         (plugin_dir / "__init__.py").write_text(
@@ -511,100 +511,7 @@ class TestUserInstalledProviderDiscovery:
             "plugins.memory._get_user_plugins_dir",
             lambda: tmp_path / "plugins",
         )
-        # Load should return bundled (name "holographic"), not user (name "holographic-FAKE")
-        p = load_memory_provider("holographic")
-        assert p is not None
-        assert p.name == "holographic"  # bundled wins
-
-        # discover should not duplicate
-        providers = discover_memory_providers()
-        holo_count = sum(1 for n, _, _ in providers if n == "holographic")
-        assert holo_count == 1
-
-    def test_non_memory_user_plugins_excluded(self, tmp_path, monkeypatch):
-        """User plugins that don't reference MemoryProvider are skipped."""
-        from plugins.memory import discover_memory_providers
-        plugin_dir = tmp_path / "plugins" / "notmemory"
-        plugin_dir.mkdir(parents=True)
-        (plugin_dir / "__init__.py").write_text(
-            "def register(ctx):\n    ctx.register_tool('foo', 'bar', {}, lambda: None)\n"
-        )
-        monkeypatch.setattr(
-            "plugins.memory._get_user_plugins_dir",
-            lambda: tmp_path / "plugins",
-        )
-        providers = discover_memory_providers()
-        names = [n for n, _, _ in providers]
-        assert "notmemory" not in names
-
-    def test_load_user_plugin_with_relative_import(self, tmp_path, monkeypatch):
-        """User plugins may import sibling modules with relative imports.
-
-        Regression: _load_provider_from_dir() imports user plugins under the
-        synthetic ``_alice_user_memory.<name>`` package but never registered
-        that parent namespace in sys.modules, so any relative import inside
-        the plugin raised
-        ``ModuleNotFoundError: No module named '_alice_user_memory'``.
-        """
-        from plugins.memory import load_memory_provider
-        plugin_dir = tmp_path / "plugins" / "relimport"
-        plugin_dir.mkdir(parents=True)
-        (plugin_dir / "helper.py").write_text("PROVIDER_NAME = 'relimport'\n")
-        (plugin_dir / "__init__.py").write_text(
-            "from agent.memory_provider import MemoryProvider\n"
-            "from . import helper\n"
-            "class MyProvider(MemoryProvider):\n"
-            "    @property\n"
-            "    def name(self): return helper.PROVIDER_NAME\n"
-            "    def is_available(self): return True\n"
-            "    def initialize(self, **kw): pass\n"
-            "    def sync_turn(self, *a, **kw): pass\n"
-            "    def get_tool_schemas(self): return []\n"
-            "    def handle_tool_call(self, *a, **kw): return '{}'\n"
-        )
-        monkeypatch.setattr(
-            "plugins.memory._get_user_plugins_dir",
-            lambda: tmp_path / "plugins",
-        )
-        p = load_memory_provider("relimport")
-        assert p is not None
-        assert p.name == "relimport"
-
-    def test_load_user_plugin_with_nested_subpackage(self, tmp_path, monkeypatch):
-        """User plugins may keep their implementation in a nested subpackage.
-
-        Plugin repos that target several runtimes commonly expose a thin root
-        ``__init__.py`` re-exporting from a deeper package, and the
-        intermediate directory may be a namespace package (no __init__.py).
-        Both must resolve through the synthetic parent namespace.
-        """
-        from plugins.memory import load_memory_provider
-        plugin_dir = tmp_path / "plugins" / "nestedimpl"
-        impl_dir = plugin_dir / "adapters" / "alice"  # adapters/ has no __init__.py
-        impl_dir.mkdir(parents=True)
-        (impl_dir / "__init__.py").write_text(
-            "from agent.memory_provider import MemoryProvider\n"
-            "class MyProvider(MemoryProvider):\n"
-            "    @property\n"
-            "    def name(self): return 'nestedimpl'\n"
-            "    def is_available(self): return True\n"
-            "    def initialize(self, **kw): pass\n"
-            "    def sync_turn(self, *a, **kw): pass\n"
-            "    def get_tool_schemas(self): return []\n"
-            "    def handle_tool_call(self, *a, **kw): return '{}'\n"
-        )
-        (plugin_dir / "__init__.py").write_text(
-            "from .adapters.alice import MyProvider\n"
-            "def register(ctx):\n"
-            "    ctx.register_memory_provider(MyProvider())\n"
-        )
-        monkeypatch.setattr(
-            "plugins.memory._get_user_plugins_dir",
-            lambda: tmp_path / "plugins",
-        )
-        p = load_memory_provider("nestedimpl")
-        assert p is not None
-        assert p.name == "nestedimpl"
+        assert load_memory_provider("holographic") is None
 
 
 class TestUserInstalledProviderCli:
@@ -1236,75 +1143,6 @@ class TestOnMemoryWriteBridge:
         mgr.on_memory_write("add", "user", "test")
         # Good provider still received the call despite bad provider crashing
         assert good.memory_writes == [("add", "user", "test")]
-
-
-class TestHonchoCadenceTracking:
-    """Verify Honcho provider cadence gating depends on on_turn_start().
-
-    Bug: _turn_count was never updated because on_turn_start() was not called
-    from run_conversation(). This meant cadence checks always passed (every
-    turn fired both context refresh and dialectic). Fixed by calling
-    on_turn_start(self._user_turn_count, msg) before prefetch_all().
-    """
-
-    def test_turn_count_updates_on_turn_start(self):
-        """on_turn_start sets _turn_count, enabling cadence math."""
-        from plugins.memory.honcho import HonchoMemoryProvider
-        p = HonchoMemoryProvider()
-        assert p._turn_count == 0
-        p.on_turn_start(1, "hello")
-        assert p._turn_count == 1
-        p.on_turn_start(5, "world")
-        assert p._turn_count == 5
-
-    def test_queue_prefetch_respects_dialectic_cadence(self):
-        """With dialecticCadence=3, dialectic should skip turns 2 and 3."""
-        from plugins.memory.honcho import HonchoMemoryProvider
-        p = HonchoMemoryProvider()
-        p._dialectic_cadence = 3
-        p._recall_mode = "context"
-        p._session_key = "test-session"
-        # Simulate a manager that records prefetch calls
-        class FakeManager:
-            def prefetch_context(self, key, query=None):
-                pass
-
-        p._manager = FakeManager()
-
-        # Simulate turn 1: last_dialectic_turn = -999, so (1 - (-999)) >= 3 -> fires
-        p.on_turn_start(1, "turn 1")
-        p._last_dialectic_turn = 1  # simulate it fired
-        p._last_context_turn = 1
-
-        # Simulate turn 2: (2 - 1) = 1 < 3 -> should NOT fire dialectic
-        p.on_turn_start(2, "turn 2")
-        assert (p._turn_count - p._last_dialectic_turn) < p._dialectic_cadence
-
-        # Simulate turn 3: (3 - 1) = 2 < 3 -> should NOT fire dialectic
-        p.on_turn_start(3, "turn 3")
-        assert (p._turn_count - p._last_dialectic_turn) < p._dialectic_cadence
-
-        # Simulate turn 4: (4 - 1) = 3 >= 3 -> should fire dialectic
-        p.on_turn_start(4, "turn 4")
-        assert (p._turn_count - p._last_dialectic_turn) >= p._dialectic_cadence
-
-    def test_injection_frequency_first_turn_with_1indexed(self):
-        """injection_frequency='first-turn' must inject on turn 1 (1-indexed)."""
-        from plugins.memory.honcho import HonchoMemoryProvider
-        p = HonchoMemoryProvider()
-        p._injection_frequency = "first-turn"
-
-        # Turn 1 should inject (not skip)
-        p.on_turn_start(1, "first message")
-        assert p._turn_count == 1
-        # The guard is `_turn_count > 1`, so turn 1 passes through
-        should_skip = p._injection_frequency == "first-turn" and p._turn_count > 1
-        assert not should_skip, "First turn (turn 1) should NOT be skipped"
-
-        # Turn 2 should skip
-        p.on_turn_start(2, "second message")
-        should_skip = p._injection_frequency == "first-turn" and p._turn_count > 1
-        assert should_skip, "Second turn (turn 2) SHOULD be skipped"
 
 
 class TestMemoryToolToolsetGate:

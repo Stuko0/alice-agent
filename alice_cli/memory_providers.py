@@ -4,7 +4,7 @@ Each memory provider *declares* its configurable surface here — the fields, th
 types, which values are secrets, and (for selects) the allowed options. A single
 generic renderer in the desktop UI and a single generic ``GET/PUT
 /api/memory/providers/{name}/config`` endpoint pair drive the whole experience,
-so adding a new provider (mem0, honcho, ...) is pure declaration with zero
+so declaring an external memory MCP server is pure data with zero
 bespoke UI components or endpoints.
 
 This module is intentionally pure data: it imports nothing from the config/env
@@ -74,63 +74,30 @@ class MemoryProvider:
     fields: tuple[ProviderField, ...] = dataclass_field(default_factory=tuple)
 
 
-HINDSIGHT = MemoryProvider(
-    name="hindsight",
-    label="Hindsight",
+MCP = MemoryProvider(
+    name="mcp",
+    label="External Memory MCP Server",
     fields=(
         ProviderField(
-            key="mode",
-            label="Mode",
-            kind=KIND_SELECT,
-            default="cloud",
-            description="How Alice connects to Hindsight.",
-            options=(
-                ProviderFieldOption(
-                    "cloud",
-                    "Cloud",
-                    "Hindsight Cloud API (lightweight, just needs an API key)",
-                ),
-                ProviderFieldOption(
-                    "local_external",
-                    "Local External",
-                    "Connect to an existing Hindsight instance",
-                ),
-            ),
+            key="url",
+            label="MCP endpoint URL",
+            kind=KIND_TEXT,
+            description="Streamable-HTTP endpoint of an external memory MCP server.",
+            placeholder="https://memory.example.com/mcp",
         ),
         ProviderField(
-            key="api_key",
-            label="API key",
+            key="server_name",
+            label="Server name",
+            kind=KIND_TEXT,
+            default="memory",
+            description="Logical name used in SSRF/OAuth policy.",
+        ),
+        ProviderField(
+            key="auth_token",
+            label="Bearer token",
             kind=KIND_SECRET,
-            env_key="HINDSIGHT_API_KEY",
-            description="Used to authenticate with the Hindsight API.",
-            placeholder="Enter Hindsight API key",
-        ),
-        ProviderField(
-            key="api_url",
-            label="API URL",
-            kind=KIND_TEXT,
-            default="https://api.hindsight.vectorize.io",
-            aliases=("apiUrl",),
-            env_fallbacks=("HINDSIGHT_API_URL",),
-        ),
-        ProviderField(
-            key="bank_id",
-            label="Bank ID",
-            kind=KIND_TEXT,
-            default="alice",
-            aliases=("bankId",),
-        ),
-        ProviderField(
-            key="recall_budget",
-            label="Recall budget",
-            kind=KIND_SELECT,
-            default="mid",
-            aliases=("budget",),
-            options=(
-                ProviderFieldOption("low", "low"),
-                ProviderFieldOption("mid", "mid"),
-                ProviderFieldOption("high", "high"),
-            ),
+            env_key="MCP_MEMORY_AUTH_TOKEN",
+            description="Optional bearer token for the external MCP server.",
         ),
     ),
 )
@@ -139,7 +106,7 @@ HINDSIGHT = MemoryProvider(
 # Registry of providers that expose a desktop config surface. Providers without
 # an entry here (e.g. ``builtin``) simply render no config panel.
 MEMORY_PROVIDERS: dict[str, MemoryProvider] = {
-    HINDSIGHT.name: HINDSIGHT,
+    MCP.name: MCP,
 }
 
 

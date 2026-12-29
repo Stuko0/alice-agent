@@ -199,6 +199,15 @@ def load_memory_provider(name: str) -> Optional["MemoryProvider"]:
         provider = MCPMemoryProvider()
         return provider if provider.is_available() else None
 
+    if name in {"honcho", "openviking", "mem0", "hindsight",
+                "holographic", "retaindb", "byterover", "supermemory"}:
+        logger.warning(
+            "Memory provider '%s' was removed from core. Configure an external "
+            "memory MCP server with memory.provider: mcp and memory.mcp.url in "
+            "config.yaml (legacy plugin code remains in git history).", name,
+        )
+        return None
+
     provider_dir = find_provider_dir(name)
     if not provider_dir:
         logger.debug("Memory provider '%s' not found in bundled or user plugins", name)

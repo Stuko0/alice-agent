@@ -363,68 +363,32 @@ class TestWebServerEndpoints:
         return {field["key"]: field for field in payload["fields"]}
 
     def test_get_memory_provider_config_returns_safe_defaults(self):
-        resp = self.client.get("/api/memory/providers/hindsight/config")
+        resp = self.client.get("/api/memory/providers/mcp/config")
 
         assert resp.status_code == 200
         data = resp.json()
-        assert data["name"] == "hindsight"
-        assert data["label"] == "Hindsight"
+        assert data["name"] == "mcp"
+        assert data["label"] == "External Memory MCP Server"
 
         fields = self._provider_field_map(data)
-        assert fields["mode"]["kind"] == "select"
-        assert fields["mode"]["value"] == "cloud"
-        assert {opt["value"] for opt in fields["mode"]["options"]} == {"cloud", "local_external"}
-        assert fields["api_url"]["value"] == "https://api.hindsight.vectorize.io"
-        assert fields["bank_id"]["value"] == "alice"
-        assert fields["recall_budget"]["value"] == "mid"
-        assert fields["api_key"]["kind"] == "secret"
-        assert fields["api_key"]["is_set"] is False
+        assert fields["url"]["kind"] == "text"
+        assert fields["server_name"]["value"] == "memory"
 
-    def test_put_memory_provider_config_writes_config_and_secret(self):
+    def test_put_memory_provider_config_writes_config(self):
         from alice_constants import get_alice_home
-        from alice_cli.config import load_config, load_env
+        from alice_cli.config import load_config
 
         resp = self.client.put(
-            "/api/memory/providers/hindsight/config",
-            json={
-                "values": {
-                    "mode": "local_external",
-                    "api_url": "http://localhost:8888",
-                    "api_key": "hs-test-key",
-                    "bank_id": "ben-bank",
-                    "recall_budget": "high",
-                }
-            },
+            "/api/memory/providers/mcp/config",
+            json={"values": {"url": "https://memory.example.com/mcp", "server_name": "memory"}},
         )
 
         assert resp.status_code == 200
         assert resp.json() == {"ok": True}
-        assert load_config()["memory"]["provider"] == "hindsight"
-        assert load_env()["HINDSIGHT_API_KEY"] == "hs-test-key"
-
-        config_path = get_alice_home() / "hindsight" / "config.json"
+        assert load_config()["memory"]["provider"] == "mcp"
+        config_path = get_alice_home() / "mcp" / "config.json"
         provider_config = json.loads(config_path.read_text(encoding="utf-8"))
-        assert provider_config == {
-            "mode": "local_external",
-            "api_url": "http://localhost:8888",
-            "bank_id": "ben-bank",
-            "recall_budget": "high",
-        }
-
-    def test_put_memory_provider_config_rejects_unsupported_select_value(self):
-        resp = self.client.put(
-            "/api/memory/providers/hindsight/config",
-            json={
-                "values": {
-                    "mode": "local_embedded",
-                    "api_url": "http://localhost:8888",
-                    "bank_id": "alice",
-                    "recall_budget": "mid",
-                }
-            },
-        )
-
-        assert resp.status_code == 400
+        assert provider_config["url"] == "https://memory.example.com/mcp"
 
     def test_put_unknown_memory_provider_returns_404(self):
         resp = self.client.put(
@@ -441,26 +405,17 @@ class TestWebServerEndpoints:
 
     def test_get_memory_provider_config_does_not_return_secret(self):
         self.client.put(
-            "/api/memory/providers/hindsight/config",
-            json={
-                "values": {
-                    "mode": "cloud",
-                    "api_url": "https://api.hindsight.vectorize.io",
-                    "api_key": "secret-value",
-                    "bank_id": "alice",
-                    "recall_budget": "mid",
-                }
-            },
+            "/api/memory/providers/mcp/config",
+            json={"values": {"url": "https://memory.example.com/mcp", "auth_token": "secret-value"}},
         )
 
-        resp = self.client.get("/api/memory/providers/hindsight/config")
+        resp = self.client.get("/api/memory/providers/mcp/config")
 
         assert resp.status_code == 200
         data = resp.json()
         fields = self._provider_field_map(data)
-        assert fields["api_key"]["is_set"] is True
-        assert fields["api_key"]["value"] == ""
-        assert "secret-value" not in json.dumps(data)
+        assert fields["auth_token"]["is_set"] is True
+        assert "secret-value" not in resp.text
 
     def test_get_moa_models_returns_provider_model_slots(self):
         resp = self.client.get("/api/model/moa")
