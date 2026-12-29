@@ -255,7 +255,7 @@ class TestFileOpsCwdSanitizedAtCallSite:
             monkeypatch, "/Users/me/workspace", env_type="singularity")
         assert cwd == "/workspace"
 
-    def test_host_override_sanitized_on_modal(self, monkeypatch):
+    def test_host_override_sanitized_on_runtime_daemon(self, monkeypatch):
         cwd = self._run_and_capture_cwd(
-            monkeypatch, "/Users/me/workspace", env_type="modal")
+            monkeypatch, "/Users/me/workspace", env_type="runtime_daemon")
         assert cwd == "/workspace"

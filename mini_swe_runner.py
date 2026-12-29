@@ -142,12 +142,16 @@ def create_environment(
         from tools.environments.docker import DockerEnvironment
         return DockerEnvironment(image=image, cwd=cwd, timeout=timeout, **kwargs)
     
-    elif env_type == "modal":
-        from tools.environments.modal import ModalEnvironment
-        return ModalEnvironment(image=image, cwd=cwd, timeout=timeout, **kwargs)
-    
+    elif env_type == "runtime_daemon":
+        from tools.environments.runtime_daemon import RuntimeDaemonEnvironment
+        return RuntimeDaemonEnvironment(
+            ssh_target=kwargs.get("ssh_target", ""),
+            cwd=cwd, timeout=timeout,
+            container=image or None,
+        )
+
     else:
-        raise ValueError(f"Unknown environment type: {env_type}. Use 'local', 'docker', or 'modal'")
+        raise ValueError(f"Unknown environment type: {env_type}. Use 'local', 'docker', or 'runtime_daemon'")
 
 
 # ============================================================================

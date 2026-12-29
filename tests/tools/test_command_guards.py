@@ -66,12 +66,8 @@ class TestContainerSkip:
         result = check_all_command_guards("rm -rf /", "singularity")
         assert result["approved"] is True
 
-    def test_modal_skips_both(self):
-        result = check_all_command_guards("rm -rf /", "modal")
-        assert result["approved"] is True
-
-    def test_daytona_skips_both(self):
-        result = check_all_command_guards("rm -rf /", "daytona")
+    def test_runtime_daemon_skips_both(self):
+        result = check_all_command_guards("rm -rf /", "runtime_daemon")
         assert result["approved"] is True
 
 

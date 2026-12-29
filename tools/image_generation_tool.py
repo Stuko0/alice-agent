@@ -736,7 +736,7 @@ def _agent_cache_base_for_env(env: Any) -> str | None:
             return f"{str(remote_home).rstrip('/')}/.alice"
 
         env_name = env.__class__.__name__
-        if env_name in {"DockerEnvironment", "SingularityEnvironment", "ModalEnvironment"}:
+        if env_name in {"DockerEnvironment", "SingularityEnvironment", "RuntimeDaemonEnvironment"}:
             return "/root/.alice"
 
     # If no environment has been created yet, only backends with deterministic

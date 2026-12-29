@@ -551,7 +551,7 @@ def get_sandbox_mirror_warning(path: str) -> Optional[str]:
     return (
         f"Sandbox-mirror write blocked by soft guard: {info['target_path']} "
         f"sits under {info['mirror_root']!r}, which is a per-task mirror "
-        f"created by a non-local terminal backend (docker/daytona/etc.). "
+        f"created by a non-local terminal backend (docker/runtime_daemon/etc.). "
         f"Writes here land on a copy that the host Alice process never "
         f"reads — the authoritative file is likely {info['inner_path']!r} "
         f"under the real ALICE_HOME. Use the host-side tool for "

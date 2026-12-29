@@ -1182,12 +1182,12 @@ class TestEnvironmentHints:
         """When the probe succeeds, its output must appear in the hint block."""
         import agent.prompt_builder as _pb
         monkeypatch.setattr(_pb, "is_wsl", lambda: False)
-        monkeypatch.setenv("TERMINAL_ENV", "modal")
+        monkeypatch.setenv("TERMINAL_ENV", "docker")
         fake_probe_output = "  OS: Linux 6.8.0\n  User: root\n  Home: /root\n  Working directory: /workspace"
         monkeypatch.setattr(_pb, "_probe_remote_backend", lambda _t: fake_probe_output)
         _pb._clear_backend_probe_cache()
         result = _pb.build_environment_hints()
-        assert "Terminal backend: modal" in result
+        assert "Terminal backend: docker" in result
         assert "Linux 6.8.0" in result
         assert "/workspace" in result
 
@@ -1234,7 +1234,7 @@ class TestEnvironmentHints:
     def test_remote_backend_list_covers_known_sandboxes(self):
         """Regression guard: if someone adds a remote backend, they must list it here."""
         import agent.prompt_builder as _pb
-        for backend in ("docker", "singularity", "modal", "daytona", "ssh"):
+        for backend in ("docker", "singularity", "ssh", "runtime_daemon"):
             assert backend in _pb._REMOTE_TERMINAL_BACKENDS, (
                 f"{backend!r} must be in _REMOTE_TERMINAL_BACKENDS so its host "
                 f"info is suppressed in the system prompt"

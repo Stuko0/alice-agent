@@ -303,7 +303,6 @@ def _process_single_prompt(
         from tools.terminal_tool import register_task_env_overrides
         overrides = {
             "docker_image": container_image,
-            "modal_image": container_image,
             "singularity_image": f"docker://{container_image}",
             "daytona_image": container_image,
         }

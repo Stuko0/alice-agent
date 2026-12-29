@@ -387,18 +387,16 @@ def test_codex_setup_uses_runtime_access_token_for_live_model_list(tmp_path, mon
     assert reloaded["model"]["provider"] == "openai-codex"
 
 
-def test_modal_setup_persists_direct_mode(tmp_path, monkeypatch):
+def test_runtime_daemon_setup_persists_ssh_target(tmp_path, monkeypatch):
     monkeypatch.setenv("ALICE_HOME", str(tmp_path))
-    monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
-    monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
     config = load_config()
 
     def fake_prompt_choice(question, choices, default=0):
         if question == "Select terminal backend:":
-            return 2
+            return 3
         raise AssertionError(f"Unexpected prompt_choice call: {question}")
 
-    prompt_values = iter(["token-id", "token-secret", ""])
+    prompt_values = iter(["ops@example.com", "alice-oci", ""])
 
     monkeypatch.setattr("alice_cli.setup.prompt_choice", fake_prompt_choice)
     monkeypatch.setattr("alice_cli.setup.prompt", lambda *args, **kwargs: next(prompt_values))
@@ -409,8 +407,9 @@ def test_modal_setup_persists_direct_mode(tmp_path, monkeypatch):
 
     setup_terminal_backend(config)
 
-    assert config["terminal"]["backend"] == "modal"
-    assert config["terminal"]["modal_mode"] == "direct"
+    assert config["terminal"]["backend"] == "runtime_daemon"
+    assert config["terminal"]["runtime_daemon"]["ssh_target"] == "ops@example.com"
+    assert config["terminal"]["runtime_daemon"]["container"] == "alice-oci"
 
 
 # test_setup_slack_* moved to tests/gateway/test_slack_plugin_setup.py — the

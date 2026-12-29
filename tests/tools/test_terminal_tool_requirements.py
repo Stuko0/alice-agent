@@ -42,22 +42,12 @@ class TestTerminalRequirements:
         assert "terminal" in names
         assert {"read_file", "write_file", "patch", "search_files"}.issubset(names)
 
-    def test_terminal_and_execute_code_tools_resolve_for_managed_modal(self, monkeypatch, tmp_path):
-        monkeypatch.setattr("tools.tool_backend_helpers.managed_tool_gateway_enabled", lambda: True)
-        monkeypatch.setattr(terminal_tool_module, "managed_tool_gateway_enabled", lambda: True)
-        monkeypatch.setenv("HOME", str(tmp_path))
-        monkeypatch.setenv("USERPROFILE", str(tmp_path))
-        monkeypatch.delenv("MODAL_TOKEN_ID", raising=False)
-        monkeypatch.delenv("MODAL_TOKEN_SECRET", raising=False)
+    def test_terminal_and_execute_code_tools_resolve_for_runtime_daemon(self, monkeypatch):
+        monkeypatch.setenv("TERMINAL_RUNTIME_DAEMON_SSH_TARGET", "ops@example.com")
         monkeypatch.setattr(
             terminal_tool_module,
             "_get_env_config",
-            lambda: {"env_type": "modal", "modal_mode": "managed"},
-        )
-        monkeypatch.setattr(
-            terminal_tool_module,
-            "is_managed_tool_gateway_ready",
-            lambda _vendor: True,
+            lambda: {"env_type": "runtime_daemon"},
         )
         tools = get_tool_definitions(enabled_toolsets=["terminal", "code_execution"], quiet_mode=True)
         names = {tool["function"]["name"] for tool in tools}

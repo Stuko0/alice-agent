@@ -108,18 +108,16 @@ Before that stash step, Alice also restores tracked `package-lock.json` diffs le
 
 ## Terminal Backend Configuration
 
-Alice supports seven terminal backends. Each determines where the agent's shell commands actually execute — your local machine, a Docker container, a remote server via SSH, a unified Agent-Daemon over SSH/OCI, a Modal cloud sandbox, a Daytona workspace, or a Singularity/Apptainer container.
+Alice supports five terminal backends. Each determines where the agent's shell commands actually execute — your local machine, a Docker container, a remote server via SSH, a unified Agent-Daemon over SSH/OCI, or a Singularity/Apptainer container.
 
 ```yaml
 terminal:
-  backend: local    # local | docker | ssh | runtime_daemon | modal | daytona | singularity
+  backend: local    # local | docker | ssh | runtime_daemon | singularity
   cwd: "."          # Gateway/cron working directory (CLI always uses launch dir)
   timeout: 180      # Per-command timeout in seconds
   home_mode: auto   # auto | real | profile — subprocess HOME policy
   env_passthrough: []  # Env var names to forward to sandboxed execution (terminal + execute_code)
   singularity_image: "docker://nikolaik/python-nodejs:python3.11-nodejs20"  # Container image for Singularity backend
-  modal_image: "nikolaik/python-nodejs:python3.11-nodejs20"                 # Container image for Modal backend (deprecated)
-  daytona_image: "nikolaik/python-nodejs:python3.11-nodejs20"               # Container image for Daytona backend (deprecated)
   runtime_daemon:
     ssh_target: "user@host"          # Required for runtime_daemon
     container: "alice-oci"           # Optional OCI container on the target host
@@ -127,9 +125,7 @@ terminal:
     # ssh_options: ["-p", "2222"]
 ```
 
-`runtime_daemon` is the preferred remote/container backend: one multiplexed SSH control channel provides `exec`, `stream_output`, `upload`, `download` and `pty_resize` for Docker, Singularity, VMs and cloud sandboxes without installing a provider-specific SDK. `modal` and `daytona` remain available as deprecated back-compat extras.
-
-For cloud sandboxes such as Modal and Daytona, `container_persistent: true` means Alice will try to preserve filesystem state across sandbox recreation. It does not promise that the same live sandbox, PID space, or background processes will still be running later.
+`runtime_daemon` is the preferred remote/container backend: one multiplexed SSH control channel provides `exec`, `stream_output`, `upload`, `download` and `pty_resize` for Docker, Singularity, VMs and cloud sandboxes without installing a provider-specific SDK.
 
 ### Backend Overview
 
@@ -139,8 +135,6 @@ For cloud sandboxes such as Modal and Daytona, `container_persistent: true` mean
 | **docker** | Single persistent Docker container (shared across session, `/new`, subagents) | Full (namespaces, cap-drop) | Safe sandboxing, CI/CD |
 | **ssh** | Remote server via SSH | Network boundary | Remote dev, powerful hardware |
 | **runtime_daemon** | Any OCI/VM/HPC node over multiplexed SSH | Network + optional OCI | Unified remote execution (preferred) |
-| **modal** (deprecated) | Modal cloud sandbox | Full (cloud VM) | Legacy cloud compute |
-| **daytona** (deprecated) | Daytona workspace | Full (cloud container) | Legacy managed dev environments |
 | **singularity** | Singularity/Apptainer container | Namespaces (--containall) | HPC clusters, shared machines |
 
 ### Local Backend
@@ -336,44 +330,6 @@ TERMINAL_SSH_USER=ubuntu
 
 **How it works:** Connects at init time with `BatchMode=yes` and `StrictHostKeyChecking=accept-new`. Persistent shell keeps a single `bash -l` process alive on the remote host, communicating via temporary files. Commands that need `stdin_data` or `sudo` automatically fall back to one-shot mode.
 
-### Modal Backend
-
-Runs commands in a [Modal](https://modal.com) cloud sandbox. Each task gets an isolated VM with configurable CPU, memory, and disk. Filesystem can be snapshot/restored across sessions.
-
-```yaml
-terminal:
-  backend: modal
-  container_cpu: 1                 # CPU cores
-  container_memory: 5120           # MB (5GB)
-  container_disk: 51200            # MB (50GB)
-  container_persistent: true       # Snapshot/restore filesystem
-```
-
-**Required:** Either `MODAL_TOKEN_ID` + `MODAL_TOKEN_SECRET` environment variables, or a `~/.modal.toml` config file.
-
-**Persistence:** When enabled, the sandbox filesystem is snapshotted on cleanup and restored on next session. Snapshots are tracked in `~/.alice/modal_snapshots.json`. This preserves filesystem state, not live processes, PID space, or background jobs.
-
-**Credential files:** Automatically mounted from `~/.alice/` (OAuth tokens, etc.) and synced before each command.
-
-### Daytona Backend
-
-Runs commands in a [Daytona](https://daytona.io) managed workspace. Supports stop/resume for persistence.
-
-```yaml
-terminal:
-  backend: daytona
-  container_cpu: 1                 # CPU cores
-  container_memory: 5120           # MB → converted to GiB
-  container_disk: 10240            # MB → converted to GiB (max 10 GiB)
-  container_persistent: true       # Stop/resume instead of delete
-```
-
-**Required:** `DAYTONA_API_KEY` environment variable.
-
-**Persistence:** When enabled, sandboxes are stopped (not deleted) on cleanup and resumed on next session. Sandbox names follow the pattern `alice-{task_id}`.
-
-**Disk limit:** Daytona enforces a 10 GiB maximum. Requests above this are capped with a warning.
-
 ### Singularity/Apptainer Backend
 
 Runs commands in a [Singularity/Apptainer](https://apptainer.org) container. Designed for HPC clusters and shared machines where Docker isn't available.
@@ -402,15 +358,14 @@ If terminal commands fail immediately or the terminal tool is reported as disabl
 - **Local** — No special requirements. The safest default when getting started.
 - **Docker** — Run `docker version` to verify Docker is working. If it fails, fix Docker or `alice config set terminal.backend local`.
 - **SSH** — Both `TERMINAL_SSH_HOST` and `TERMINAL_SSH_USER` must be set. Alice logs a clear error if either is missing.
-- **Modal** — Needs `MODAL_TOKEN_ID` env var or `~/.modal.toml`. Run `alice doctor` to check.
-- **Daytona** — Needs `DAYTONA_API_KEY`. The Daytona SDK handles server URL configuration.
+- **Runtime Daemon** — Needs `terminal.runtime_daemon.ssh_target` in config.yaml and the `ssh` client on PATH.
 - **Singularity** — Needs `apptainer` or `singularity` in `$PATH`. Common on HPC clusters.
 
 When in doubt, set `terminal.backend` back to `local` and verify that commands run there first.
 
 ### Remote-to-Host File Sync on Teardown
 
-For the **SSH**, **Modal**, and **Daytona** backends (anywhere the agent's working tree lives on a different machine than the host running Alice), Alice tracks files the agent touched inside the remote sandbox and, on session teardown / sandbox cleanup, **syncs the modified files back to the host** under `~/.alice/cache/remote-syncs/<session-id>/`.
+For the **SSH** and **runtime_daemon** backends (anywhere the agent's working tree lives on a different machine than the host running Alice), Alice tracks files the agent touched inside the remote sandbox and, on session teardown / sandbox cleanup, **syncs the modified files back to the host** under `~/.alice/cache/remote-syncs/<session-id>/`.
 
 - Triggers on: session close, `/new`, `/reset`, gateway message timeout, `delegate_task` subagent completion when the child used a remote backend.
 - Covers the whole tree the agent modified, not just files it explicitly opened. Additions, edits, and deletions are all captured.
@@ -423,7 +378,7 @@ terminal:
   file_sync_enabled: true   # default — set false to skip the sync entirely
 ```
 
-This is how you recover results from ephemeral cloud sandboxes that get destroyed after the session ends, without having to tell the agent to explicitly `scp` or `modal volume put` every artifact.
+This is how you recover results from ephemeral cloud sandboxes that get destroyed after the session ends, without having to tell the agent to explicitly `scp` every artifact.
 
 ### Docker Volume Mounts
 
@@ -1975,7 +1930,7 @@ See also:
 |---------|---------|
 | **CLI (`alice`)** | Current directory where you run the command |
 | **Messaging gateway** | `terminal.cwd` from `~/.alice/config.yaml`; if unset, home directory `~` |
-| **Docker / Singularity / Modal / SSH** | User's home directory inside the container or remote machine |
+| **Docker / Singularity / SSH / Runtime Daemon** | User's home directory inside the container or remote machine |
 
 Override the working directory:
 ```yaml

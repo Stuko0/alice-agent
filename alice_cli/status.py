@@ -270,9 +270,11 @@ def show_status(args):
     elif terminal_env == "docker":
         docker_image = os.getenv("TERMINAL_DOCKER_IMAGE", "python:3.11-slim")
         print(f"  Docker Image: {docker_image}")
-    elif terminal_env == "daytona":
-        daytona_image = os.getenv("TERMINAL_DAYTONA_IMAGE", "nikolaik/python-nodejs:python3.11-nodejs20")
-        print(f"  Daytona Image: {daytona_image}")
+    elif terminal_env == "runtime_daemon":
+        from tools.environments.runtime_daemon import daemon_config
+        daemon = daemon_config()
+        print(f"  Daemon SSH:   {daemon.get('ssh_target', '(not set)')}")
+        print(f"  Daemon OCI:   {daemon.get('container', '(host)')}")
 
     sudo_password = os.getenv("SUDO_PASSWORD", "")
     print(f"  Sudo:         {check_mark(bool(sudo_password))} {'enabled' if sudo_password else 'disabled'}")

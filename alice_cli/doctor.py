@@ -1441,26 +1441,17 @@ def run_doctor(args):
                 issues,
             )
     
-    # Daytona (if using daytona backend)
-    if terminal_env == "daytona":
-        daytona_key = os.getenv("DAYTONA_API_KEY")
-        if daytona_key:
-            check_ok("Daytona API key", "(configured)")
+    # Runtime daemon (SSH/OCI unified execution)
+    if terminal_env == "runtime_daemon":
+        from tools.environments.runtime_daemon import daemon_config
+        target = str(daemon_config().get("ssh_target") or os.getenv("TERMINAL_RUNTIME_DAEMON_SSH_TARGET") or "")
+        if target:
+            check_ok("Runtime daemon SSH target", target)
         else:
             _fail_and_issue(
-                "DAYTONA_API_KEY not set",
-                "(required for TERMINAL_ENV=daytona)",
-                "Set DAYTONA_API_KEY environment variable",
-                issues,
-            )
-        try:
-            from daytona import Daytona  # noqa: F401 — SDK presence check
-            check_ok("daytona SDK", "(installed)")
-        except ImportError:
-            _fail_and_issue(
-                "daytona SDK not installed",
-                "(pip install daytona)",
-                "Install daytona SDK: pip install daytona",
+                "Runtime daemon SSH target not set",
+                "(required for terminal.runtime_daemon.ssh_target)",
+                "Configure terminal.runtime_daemon.ssh_target in config.yaml",
                 issues,
             )
 
