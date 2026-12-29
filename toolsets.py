@@ -189,14 +189,15 @@ TOOLSETS = {
 
     "mobile": {
         "description": (
-            "Android device QA over ADB — list devices, screenshots for "
-            "vision_analyze, tap/swipe/text, APK install, UI hierarchy and "
-            "logcat. Service-gated on `adb` with a connected device."
+            "Android device QA over ADB (local device/emulator or Vercel "
+            "Android Sandbox) — screenshots for vision_analyze, tap/swipe/"
+            "text, APK install, UI hierarchy, logcat. Service-gated on `adb` "
+            "or the Vercel `sandbox` CLI."
         ),
         "tools": [
             "mobile_devices", "mobile_screenshot", "mobile_tap", "mobile_swipe",
             "mobile_input_text", "mobile_install_apk", "mobile_ui_dump",
-            "mobile_logcat",
+            "mobile_logcat", "mobile_sandbox",
         ],
         "includes": []
     },

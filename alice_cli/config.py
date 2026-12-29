@@ -2404,8 +2404,16 @@ DEFAULT_CONFIG = {
 
     # Android device QA over ADB (mobile toolset)
     "mobile": {
+        "transport": "local",     # local | vercel_android (build-test loop on ARM64)
         "adb_path": "",           # Optional explicit path to the adb binary
         "default_device": "",     # Optional ADB device serial when multiple are connected
+        "vercel_android": {
+            "name": "android",
+            "region": "iad1",
+            "vcpus": 8,
+            "timeout_minutes": 30,
+            "image": "vercel-labs/sandbox/android:latest",
+        },
     },
 
     # Microsoft Teams platform settings (gateway mode)

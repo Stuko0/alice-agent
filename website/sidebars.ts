@@ -102,6 +102,7 @@ const sidebars: SidebarsConfig = {
             'user-guide/features/x-search',
             'user-guide/features/browser',
             'user-guide/features/computer-use',
+            'user-guide/features/mobile-qa',
             'user-guide/features/vision',
             'user-guide/features/image-generation',
             'user-guide/features/spotify',

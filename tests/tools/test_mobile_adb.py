@@ -73,3 +73,66 @@ def test_toolset_resolves_mobile_tools():
     from toolsets import get_toolset
     tools = get_toolset("mobile")["tools"]
     assert "mobile_screenshot" in tools
+
+
+@pytest.fixture
+def fake_vercel_sandbox(monkeypatch, tmp_path):
+    script = tmp_path / "sandbox"
+    script.write_text(r"""#!/bin/sh
+if [ "$1" = "ps" ]; then
+  echo 'android running'
+  exit 0
+fi
+if [ "$1" = "create" ]; then
+  echo 'ANDROID_READY=1'
+  echo 'LIVE_URL=https://example.vercel.run/#token=supersecret'
+  exit 0
+fi
+if [ "$1" = "cp" ]; then
+  exit 0
+fi
+if [ "$1" = "exec" ]; then
+  # args: exec android -- adb ...
+  if [ "$5" = "exec-out" ]; then
+    python3 -c 'import sys; sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\nVERCELPNG")'
+  else
+    echo "OK: $*"
+  fi
+  exit 0
+fi
+echo 'OK'
+""")
+    script.chmod(0o755)
+    monkeypatch.setattr(ma, "_sandbox_bin", lambda: str(script))
+    monkeypatch.setattr(ma, "_mobile_config", lambda: {
+        "transport": "vercel_android",
+        "vercel_android": {"name": "android", "vcpus": 4, "region": "iad1"},
+    })
+    return script
+
+
+def test_vercel_transport_gating_and_scrubbing(fake_vercel_sandbox):
+    assert ma.check_mobile_requirements() is True
+    status = json.loads(ma.mobile_sandbox("status"))
+    assert status["success"] is True
+    started = json.loads(ma.mobile_sandbox("start"))
+    assert started["success"] is True
+    assert "supersecret" not in started["output"]
+    assert "LIVE_URL" not in started["output"]
+
+
+def test_vercel_transport_routes_adb_and_screenshot(fake_vercel_sandbox, tmp_path):
+    res = json.loads(ma.mobile_tap(10, 20))
+    assert res["success"] is True
+    out = tmp_path / "vercel.png"
+    shot = json.loads(ma.mobile_screenshot(path=str(out)))
+    assert shot["success"] is True
+    assert shot["device"] == "sandbox:android"
+    assert out.read_bytes().startswith(b"\x89PNG")
+
+
+def test_vercel_apk_install_copies_into_sandbox(fake_vercel_sandbox, tmp_path):
+    apk = tmp_path / "app-debug.apk"
+    apk.write_bytes(b"APK")
+    res = json.loads(ma.mobile_install_apk(str(apk)))
+    assert res["success"] is True

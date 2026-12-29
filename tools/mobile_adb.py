@@ -35,6 +35,32 @@ logger = logging.getLogger(__name__)
 
 _DEVICE_LINE_RE = re.compile(r"^(\S+)\s+(device|unauthorized|offline)\b")
 _SERIAL_RE = re.compile(r"^[A-Za-z0-9:._-]+$")
+# Viewer links contain access tokens — never surface them in logs or chat.
+_LIVE_URL_RE = re.compile(r"LIVE_URL=\S+|#token=\S+")
+
+
+def _sandbox_config() -> Dict[str, Any]:
+    cfg = _mobile_config().get("vercel_android") or {}
+    return dict(cfg) if isinstance(cfg, dict) else {}
+
+
+def _transport() -> str:
+    return str(_mobile_config().get("transport") or "local").strip().lower()
+
+
+def _sandbox_bin() -> str:
+    return shutil.which("sandbox") or ""
+
+
+def _sandbox_name() -> str:
+    name = str(_sandbox_config().get("name") or "android").strip()
+    if not _SERIAL_RE.match(name):
+        raise ValueError("Invalid Vercel Sandbox name")
+    return name
+
+
+def _scrub_token(text: str) -> str:
+    return _LIVE_URL_RE.sub("[redacted-viewer-link]", text or "")
 
 
 def _mobile_config() -> Dict[str, Any]:
@@ -90,20 +116,31 @@ def _list_devices() -> List[Dict[str, str]]:
 
 
 def check_mobile_requirements() -> bool:
+    if _transport() == "vercel_android":
+        return bool(_sandbox_bin())
     return bool(_adb_bin()) and any(d["state"] == "device" for d in _list_devices())
 
 
-def _adb(*args: str, timeout: int = 30, device: Optional[str] = None) -> str:
+def _adb_cmd(args: List[str], device: Optional[str] = None) -> List[str]:
+    if _transport() == "vercel_android":
+        sb = _sandbox_bin()
+        if not sb:
+            raise RuntimeError("Vercel Sandbox CLI not found (`npm install -g sandbox`)")
+        return [sb, "exec", _sandbox_name(), "--", "adb", *args]
     adb = _adb_bin()
     if not adb:
         raise RuntimeError("ADB not found; install Android platform-tools and set mobile.adb_path if needed")
     serial = _select_device(device)
-    cmd = [adb, "-s", serial, *args]
+    return [adb, "-s", serial, *args]
+
+
+def _adb(*args: str, timeout: int = 30, device: Optional[str] = None) -> str:
+    cmd = _adb_cmd(list(args), device)
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
     if res.returncode != 0:
-        detail = (res.stderr or res.stdout or "").strip()[:400]
+        detail = _scrub_token((res.stderr or res.stdout or "").strip()[:400])
         raise RuntimeError(f"adb {' '.join(args[:2])} failed: {detail}")
-    return res.stdout
+    return _scrub_token(res.stdout)
 
 
 def _payload(fn):
@@ -135,22 +172,22 @@ def mobile_screenshot(path: str = "", device: str = "") -> str:
     def _run():
         output = Path(path) if path else get_alice_home() / "cache" / "mobile" / "screenshot.png"
         output.parent.mkdir(parents=True, exist_ok=True)
-        adb = _adb_bin()
-        if not adb:
-            raise RuntimeError("ADB not found")
-        serial = _select_device(device)
-        res = subprocess.run(
-            [adb, "-s", serial, "exec-out", "screencap", "-p"],
-            capture_output=True, timeout=30, check=False,
-        )
+        cmd = _adb_cmd(["exec-out", "screencap", "-p"], device)
+        res = subprocess.run(cmd, capture_output=True, timeout=30, check=False)
         if res.returncode != 0 or not res.stdout.startswith(b"\x89PNG"):
-            raise RuntimeError((res.stderr.decode("utf-8", "replace") or "screencap failed")[:400])
+            raise RuntimeError(_scrub_token(
+                (res.stderr.decode("utf-8", "replace") or "screencap failed")[:400]
+            ))
         output.write_bytes(res.stdout)
         return {
             "success": True,
             "path": str(output),
             "bytes": len(res.stdout),
-            "device": serial,
+            "device": (
+                "sandbox:" + _sandbox_name()
+                if _transport() == "vercel_android"
+                else _select_device(device)
+            ),
             "hint": "Pass 'path' to vision_analyze to inspect the screen.",
         }
     return _payload(_run)
@@ -190,8 +227,20 @@ def mobile_install_apk(apk_path: str, device: str = "") -> str:
     def _run():
         if not apk_path or not Path(apk_path).is_file():
             raise ValueError(f"APK not found: {apk_path}")
-        _adb("install", "-r", str(apk_path), timeout=180, device=device)
-        return {"success": True, "action": "install", "apk": str(apk_path)}
+        apk = Path(apk_path)
+        if _transport() == "vercel_android":
+            sb = _sandbox_bin()
+            if not sb:
+                raise RuntimeError("Vercel Sandbox CLI not found")
+            remote = f"/tmp/{apk.name}"
+            cp = subprocess.run([sb, "cp", str(apk), f"{_sandbox_name()}:{remote}"],
+                                capture_output=True, text=True, timeout=180, check=False)
+            if cp.returncode != 0:
+                raise RuntimeError(_scrub_token((cp.stderr or cp.stdout or "sandbox cp failed")[:400]))
+            _adb("install", "-r", remote, timeout=180, device=device)
+        else:
+            _adb("install", "-r", str(apk), timeout=180, device=device)
+        return {"success": True, "action": "install", "apk": str(apk)}
     return _payload(_run)
 
 
@@ -215,6 +264,49 @@ def mobile_logcat(lines: int = 100, tag: str = "", device: str = "") -> str:
                 raise ValueError("Invalid logcat tag")
             args += ["-s", tag]
         return {"success": True, "log": _adb("shell", *args, device=device)[:40000]}
+    return _payload(_run)
+
+
+def mobile_sandbox(action: str = "status") -> str:
+    """Manage the Vercel Android Sandbox build-test loop (start/stop/status/reset).
+
+    Viewer links and their tokens are redacted from all returned output.
+    """
+    def _run():
+        if _transport() != "vercel_android":
+            raise RuntimeError("Set mobile.transport: vercel_android in config.yaml first")
+        sb = _sandbox_bin()
+        if not sb:
+            raise RuntimeError("Vercel Sandbox CLI not found (`npm install -g sandbox`)")
+        cfg = _sandbox_config()
+        name = _sandbox_name()
+        act = str(action or "status").strip().lower()
+        if act == "status":
+            cmd = [sb, "ps"]
+        elif act == "stop":
+            cmd = [sb, "stop", name]
+        elif act == "start":
+            vcpus = max(1, min(int(cfg.get("vcpus") or 8), 8))
+            region = str(cfg.get("region") or "iad1").strip()
+            image = str(cfg.get("image") or "vercel-labs/sandbox/android:latest").strip()
+            minutes = max(1, min(int(cfg.get("timeout_minutes") or 30), 60))
+            cmd = [sb, "create", "--name", name, "--vcpus", str(vcpus),
+                   "--timeout", f"{minutes}m", "-p", "8080", "--region", region,
+                   "--image", image]
+        elif act == "reset":
+            cmd = [sb, "exec", name, "--", "android-up", "--wait", "--reset",
+                   "--url", f"$({sb} domain {name} 8080)"]
+        else:
+            raise ValueError(f"Unknown sandbox action: {act}")
+        res = subprocess.run(cmd, capture_output=True, text=True, timeout=300, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(_scrub_token((res.stderr or res.stdout or "sandbox command failed")[:600]))
+        return {
+            "success": True,
+            "action": act,
+            "sandbox": name,
+            "output": _scrub_token((res.stdout or "").strip()[:2000]),
+        }
     return _payload(_run)
 
 
@@ -261,3 +353,6 @@ _register("mobile_ui_dump", mobile_ui_dump,
 _register("mobile_logcat", mobile_logcat,
           "Read recent Android logcat output, optionally filtered by tag.",
           {"lines": {"type": "integer"}, "tag": {"type": "string"}, "device": _DEVICE_PARAM}, "📄")
+_register("mobile_sandbox", mobile_sandbox,
+          "Manage the Vercel Android Sandbox build-test loop (start/stop/status/reset).",
+          {"action": {"type": "string", "enum": ["start", "stop", "status", "reset"]}}, "☁️")

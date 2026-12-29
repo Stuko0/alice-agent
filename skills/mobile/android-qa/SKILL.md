@@ -30,8 +30,13 @@ from `alice mcp catalog`.
 
 - Android platform-tools (`adb`) on `PATH`, or `mobile.adb_path` in `config.yaml`.
 - A connected device or running emulator authorized for ADB (`adb devices`).
-- Enable the `mobile` toolset (service-gated: hidden until ADB sees a device).
+- Enable the `mobile` toolset (service-gated: hidden until ADB sees a device,
+  or when `mobile.transport: vercel_android` and the Vercel `sandbox` CLI is present).
 - Optional: `mobile.default_device` in `config.yaml` when several devices are connected.
+- For persistent cloud devices or cloud emulators, install `mobilerun` or
+  `limrun` from `alice mcp catalog` instead of ADB.
+- Never paste a Vercel Sandbox `LIVE_URL` / `#token=` into chat or logs; Alice
+  redacts them from `mobile_sandbox` output.
 
 ## How to Run
 
