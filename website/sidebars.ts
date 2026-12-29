@@ -325,8 +325,12 @@ const sidebars: SidebarsConfig = {
                   items: [
                     'user-guide/skills/bundled/security/security-agent-redteam',
                     'user-guide/skills/bundled/security/security-ast10-skill-review',
+                    'user-guide/skills/bundled/security/security-cloud-hardening',
+                    'user-guide/skills/bundled/security/security-detection-engineering',
                     'user-guide/skills/bundled/security/security-identity-audit',
                     'user-guide/skills/bundled/security/security-secure-diff-review',
+                    'user-guide/skills/bundled/security/security-secure-module-builder',
+                    'user-guide/skills/bundled/security/security-threat-model-project',
                   ],
                 },
                 {
