@@ -28,174 +28,16 @@ logger = logging.getLogger(__name__)
 
 CDP_DOCS_URL = "https://chromedevtools.github.io/devtools-protocol/"
 
-# ``websockets`` is a direct alice-agent dependency because the browser CDP
-# supervisor and browser_dialog tool import it during tool discovery. Wrap the
-# import so a clean error surfaces if an environment is stale or incomplete.
-try:
-    import websockets
-    from websockets.exceptions import WebSocketException
+# Single CDP transport shared with the rest of the browser surface.
+from tools.browser_cdp_transport import (
+    cdp_call as _cdp_call,
+    cdp_ws_available as _cdp_ws_available,
+    resolve_cdp_endpoint as _resolve_cdp_endpoint,
+    run_async as _run_async,
+)
+from websockets.exceptions import WebSocketException
 
-    _WS_AVAILABLE = True
-except ImportError:
-    websockets = None  # type: ignore[assignment]
-    WebSocketException = Exception  # type: ignore[assignment,misc]
-    _WS_AVAILABLE = False
-
-
-# ---------------------------------------------------------------------------
-# Async-from-sync bridge (matches the pattern in homeassistant_tool.py)
-# ---------------------------------------------------------------------------
-
-
-def _run_async(coro):
-    """Run an async coroutine from a sync handler, safe inside or outside a loop."""
-    try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        loop = None
-
-    if loop and loop.is_running():
-        import concurrent.futures
-
-        with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(asyncio.run, coro)
-            return future.result()
-    return asyncio.run(coro)
-
-
-# ---------------------------------------------------------------------------
-# Endpoint resolution
-# ---------------------------------------------------------------------------
-
-
-def _surface_cdp_url() -> str:
-    """CDP endpoint of the visible desktop surface, when one is attached."""
-    try:
-        from tools.browser_surface import surface_mode_active, surface_status
-
-        if not surface_mode_active():
-            return ""
-        return str(surface_status().get("cdp_url") or "")
-    except Exception:
-        return ""
-
-
-def _resolve_cdp_endpoint() -> str:
-    """Return the normalized CDP WebSocket URL, or empty string if unavailable.
-
-    Delegates to ``tools.browser_tool._get_cdp_override`` so precedence stays
-    consistent with the rest of the browser tool surface:
-
-    1. ``BROWSER_CDP_URL`` env var (live override from ``/browser connect``)
-    2. ``browser.cdp_url`` in ``config.yaml``
-    """
-    try:
-        from tools.browser_tool import _get_cdp_override  # type: ignore[import-not-found]
-
-        override = (_get_cdp_override() or "").strip()
-        if override:
-            return override
-    except Exception as exc:  # pragma: no cover — defensive
-        logger.debug("browser_cdp: failed to resolve CDP endpoint: %s", exc)
-    # Desktop surface: the panel's Chromium is the current browser even though
-    # it is driven through its agent-browser session rather than --cdp.
-    return _surface_cdp_url()
-
-
-# ---------------------------------------------------------------------------
-# Core CDP call
-# ---------------------------------------------------------------------------
-
-
-async def _cdp_call(
-    ws_url: str,
-    method: str,
-    params: Dict[str, Any],
-    target_id: Optional[str],
-    timeout: float,
-) -> Dict[str, Any]:
-    """Make a single CDP call, optionally attaching to a target first.
-
-    When ``target_id`` is provided, we call ``Target.attachToTarget`` with
-    ``flatten=True`` to multiplex a page-level session over the same
-    browser-level WebSocket, then send ``method`` with that ``sessionId``.
-    When ``target_id`` is None, ``method`` is sent at browser level — which
-    works for ``Target.*``, ``Browser.*``, ``Storage.*`` and a few other
-    globally-scoped domains.
-    """
-    assert websockets is not None  # guarded by _WS_AVAILABLE at call-site
-
-    async with websockets.connect(
-        ws_url,
-        max_size=None,  # CDP responses (e.g. DOM.getDocument) can be large
-        open_timeout=timeout,
-        close_timeout=5,
-        ping_interval=None,  # CDP server doesn't expect pings
-    ) as ws:
-        next_id = 1
-        session_id: Optional[str] = None
-
-        # --- Step 1: attach to target if requested ---
-        if target_id:
-            attach_id = next_id
-            next_id += 1
-            await ws.send(
-                json.dumps(
-                    {
-                        "id": attach_id,
-                        "method": "Target.attachToTarget",
-                        "params": {"targetId": target_id, "flatten": True},
-                    }
-                )
-            )
-            deadline = asyncio.get_running_loop().time() + timeout
-            while True:
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0:
-                    raise TimeoutError(
-                        f"Timed out attaching to target {target_id}"
-                    )
-                raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
-                msg = json.loads(raw)
-                if msg.get("id") == attach_id:
-                    if "error" in msg:
-                        raise RuntimeError(
-                            f"Target.attachToTarget failed: {msg['error']}"
-                        )
-                    session_id = msg.get("result", {}).get("sessionId")
-                    if not session_id:
-                        raise RuntimeError(
-                            "Target.attachToTarget did not return a sessionId"
-                        )
-                    break
-                # Ignore events (messages without "id") while waiting
-
-        # --- Step 2: dispatch the real method ---
-        call_id = next_id
-        next_id += 1
-        req: Dict[str, Any] = {
-            "id": call_id,
-            "method": method,
-            "params": params or {},
-        }
-        if session_id:
-            req["sessionId"] = session_id
-        await ws.send(json.dumps(req))
-
-        deadline = asyncio.get_running_loop().time() + timeout
-        while True:
-            remaining = deadline - asyncio.get_running_loop().time()
-            if remaining <= 0:
-                raise TimeoutError(
-                    f"Timed out waiting for response to {method}"
-                )
-            raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
-            msg = json.loads(raw)
-            if msg.get("id") == call_id:
-                if "error" in msg:
-                    raise RuntimeError(f"CDP error: {msg['error']}")
-                return msg.get("result", {})
-            # Ignore events / out-of-order responses
+_WS_AVAILABLE = _cdp_ws_available()
 
 
 # ---------------------------------------------------------------------------
@@ -565,7 +407,7 @@ def _browser_cdp_check() -> bool:
         return False
     if not check_browser_requirements():
         return False
-    return bool(_get_cdp_override() or _surface_cdp_url())
+    return bool(_resolve_cdp_endpoint())
 
 
 registry.register(
