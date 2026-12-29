@@ -455,6 +455,23 @@ async function startSocket() {
   }), ANTIBAN_CONFIG);
   sock = socket;
 
+  // WhatsApp group chats rarely emit DELIVERY_ACK / READ (status 3/4) to
+  // linked-device sessions. Without any receipt, baileys-antiban's
+  // DeliveryTracker measures 0% delivery, logs "possible soft ban" and
+  // permanently throttles to 25%. Treat SERVER_ACK (status 2) on our own
+  // outbound group messages as a delivery signal — DeliveryTracker only
+  // records IDs it already saw via afterSend(), so this cannot inflate
+  // delivery for messages that were never sent. DMs still use 3/4 receipts.
+  socket.ev.on('messages.update', (updates) => {
+    for (const update of updates || []) {
+      const status = update?.update?.status;
+      const jid = update?.key?.remoteJid || '';
+      if (status === 2 && jid.endsWith('@g.us') && update?.key?.id) {
+        socket.antiban?.onDeliveryReceipt(update.key.id);
+      }
+    }
+  });
+
   const isCurrent = () => generation === socketGeneration;
 
   socket.ev.on('creds.update', () => { saveCreds(); lidToPhone = buildLidMap(); });
@@ -873,7 +890,7 @@ app.post('/send', async (req, res) => {
     await sock.sendPresenceUpdate('composing', chatId).catch(() => {});
     await sleep(gaussianRandom(2200, 700, 1200, 4200));
     for (let i = 0; i < chunks.length; i += 1) {
-      const sent = await sendWithTimeout(chatId, { text: chunks[i] });
+      const sent = await sendWithTimeout(chatId, { text: chunks[i], linkPreview: null });
       trackSentMessageId(sent);
       if (sent?.key?.id) messageIds.push(sent.key.id);
       if (chunks.length > 1 && i < chunks.length - 1) {
@@ -910,10 +927,10 @@ app.post('/edit', async (req, res) => {
     const chunks = splitLongMessage(formatOutgoingMessage(message));
     const messageIds = [];
 
-    await sendWithTimeout(chatId, { text: chunks[0], edit: key });
+    await sendWithTimeout(chatId, { text: chunks[0], edit: key, linkPreview: null });
     if (chunks.length > 1) {
       for (let i = 1; i < chunks.length; i += 1) {
-        const sent = await sendWithTimeout(chatId, { text: chunks[i] });
+        const sent = await sendWithTimeout(chatId, { text: chunks[i], linkPreview: null });
         trackSentMessageId(sent);
         if (sent?.key?.id) messageIds.push(sent.key.id);
         if (i < chunks.length - 1) {
@@ -1088,6 +1105,7 @@ app.get('/health', (req, res) => {
       id: sock?.user?.id || null,
       lid: sock?.user?.lid || null,
     },
+    antiban: sock?.antiban?.getStats() || null,
   });
 });
 

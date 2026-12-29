@@ -446,6 +446,14 @@ def _prepare_gateway_status_message(platform: Any, event_type: str, message: str
         return None
     if _looks_like_gateway_provider_error(text):
         return _gateway_provider_error_reply(text)
+    # Chat-first surfaces (WhatsApp): tool guardrail explanations, lifecycle
+    # notices and similar status chatter are permanent chat messages and
+    # consume the bridge's anti-ban message budget. Only actionable
+    # provider-error replies above survive; explanations belong in the
+    # assistant's final response, not standalone bubbles.
+    from gateway.display_config import is_chat_first_platform
+    if is_chat_first_platform(_gateway_platform_value(platform)):
+        return None
     return text
 
 

@@ -131,12 +131,13 @@ _PLATFORM_DEFAULTS: dict[str, dict[str, Any]] = {
 
     # Tier 3 — no edit support, progress messages are permanent
     "signal":          _TIER_LOW,
-    "whatsapp":        _TIER_MEDIUM,  # Baileys bridge supports /edit
-    # WhatsApp Cloud API: Meta added message editing in 2023 but the
-    # Alice Cloud adapter doesn't implement edit_message yet, so we
-    # stay on TIER_LOW (tool_progress off) to avoid spamming each
-    # status update as a separate message. Promote to TIER_MEDIUM once
-    # Cloud's edit_message lands.
+    # WhatsApp (Baileys bridge): even though /edit exists, WhatsApp group
+    # messages are irreversible in practice — interim assistant commentary,
+    # tool-progress bubbles and "⏳ Working" heartbeats are delivered as
+    # separate permanent messages that read like a CLI session in the chat
+    # and consume the bridge's anti-ban message budget. Chat-first by
+    # default; opt in explicitly via display.platforms.whatsapp.*.
+    "whatsapp":        _TIER_LOW,
     "whatsapp_cloud":  _TIER_LOW,
     "bluebubbles":     _TIER_LOW,
 
@@ -150,6 +151,26 @@ _PLATFORM_DEFAULTS: dict[str, dict[str, Any]] = {
 
 # Canonical set of per-platform overrideable keys (for validation).
 OVERRIDEABLE_KEYS = frozenset(_GLOBAL_DEFAULTS.keys())
+
+# Chat-first messaging surfaces where global display verbosity (e.g.
+# ``display.tool_progress: verbose`` set for the CLI) must NOT override the
+# platform's quiet default. Every intermediate message here is a permanent
+# chat message and eats into the WhatsApp bridge's anti-ban budget. Users
+# can still opt in per platform via ``display.platforms.<platform>.*`` or
+# the legacy ``display.tool_progress_overrides.<platform>``.
+_CHAT_FIRST_PLATFORMS = frozenset({"whatsapp", "whatsapp_cloud"})
+_CHAT_FIRST_PROTECTED_KEYS = frozenset({
+    "tool_progress",
+    "interim_assistant_messages",
+    "long_running_notifications",
+    "busy_ack_detail",
+    "streaming",
+})
+
+
+def is_chat_first_platform(platform_key: str) -> bool:
+    """Whether *platform_key* defaults to final-answer-first chat behavior."""
+    return platform_key in _CHAT_FIRST_PLATFORMS
 
 
 def resolve_display_setting(
@@ -186,7 +207,14 @@ def resolve_display_setting(
         if val is not None:
             return _normalise(setting, val)
 
+    _chat_first_override = (
+        platform_key in _CHAT_FIRST_PLATFORMS
+        and setting in _CHAT_FIRST_PROTECTED_KEYS
+    )
+
     # 1b. Backward compat: display.tool_progress_overrides.<platform>
+    # Legacy per-platform overrides are explicit, so they still win on
+    # chat-first platforms.
     if setting == "tool_progress":
         legacy = display_cfg.get("tool_progress_overrides")
         if isinstance(legacy, dict):
@@ -197,7 +225,10 @@ def resolve_display_setting(
     # 2. Global user setting (display.<key>).  Skip display.streaming because
     # that key controls only CLI terminal streaming; gateway token streaming is
     # governed by the top-level streaming config plus per-platform overrides.
-    if setting != "streaming":
+    # Chat-first platforms also skip the global setting: a verbose CLI setting
+    # must not turn WhatsApp into a streaming tool-log, unless the user opted
+    # in explicitly for that platform in step 1 / 1b.
+    if setting != "streaming" and not _chat_first_override:
         val = display_cfg.get(setting)
         if val is not None:
             return _normalise(setting, val)

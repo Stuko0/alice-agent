@@ -338,13 +338,43 @@ class TestBridgeEventMetadata:
 # ---------------------------------------------------------------------------
 
 class TestWhatsAppTier:
-    """WhatsApp should be classified as TIER_MEDIUM."""
+    """WhatsApp is chat-first: final answer only, no streaming or tool-log."""
 
-    def test_whatsapp_streaming_follows_global(self):
+    def test_whatsapp_streaming_is_off(self):
         from gateway.display_config import resolve_display_setting
-        # TIER_MEDIUM has streaming: None (follow global), not False
-        assert resolve_display_setting({}, "whatsapp", "streaming") is None
+        assert resolve_display_setting({}, "whatsapp", "streaming") is False
 
-    def test_whatsapp_tool_progress_is_new(self):
+    def test_whatsapp_tool_progress_is_off(self):
         from gateway.display_config import resolve_display_setting
-        assert resolve_display_setting({}, "whatsapp", "tool_progress") == "new"
+        assert resolve_display_setting({}, "whatsapp", "tool_progress") == "off"
+
+    def test_global_verbose_does_not_override_whatsapp_chat_first(self):
+        """A global ``display.tool_progress: verbose`` (e.g. for CLI) must not
+        turn WhatsApp groups into a streaming tool-log. Explicit per-platform
+        opt-in still works.
+        """
+        from gateway.display_config import resolve_display_setting
+
+        cfg = {"display": {"tool_progress": "verbose"}}
+        for key in (
+            "tool_progress",
+            "interim_assistant_messages",
+            "long_running_notifications",
+            "busy_ack_detail",
+            "streaming",
+        ):
+            expected = "off" if key == "tool_progress" else False
+            assert resolve_display_setting(cfg, "whatsapp", key) == expected, key
+        # Other platforms keep honoring global verbose.
+        assert resolve_display_setting(cfg, "discord", "tool_progress") == "verbose"
+
+    def test_explicit_platform_opt_in_wins_over_chat_first(self):
+        from gateway.display_config import resolve_display_setting
+
+        cfg = {
+            "display": {
+                "tool_progress": "verbose",
+                "platforms": {"whatsapp": {"tool_progress": "new"}},
+            }
+        }
+        assert resolve_display_setting(cfg, "whatsapp", "tool_progress") == "new"
