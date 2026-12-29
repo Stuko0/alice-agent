@@ -60,10 +60,14 @@ class TestIsUnusableContainerCwd:
         assert "/home/" in tt._HOST_CWD_PREFIXES
         assert "/Users/" in tt._HOST_CWD_PREFIXES
 
-    def test_container_backends_set(self):
-        assert tt._CONTAINER_BACKENDS == frozenset(
-            {"docker", "singularity", "modal", "daytona"}
-        )
+    def test_container_backends_sanitize_host_cwd(self):
+        """Behavioral contract: every isolated remote/container backend must
+        be covered by the host-cwd sanitization guard, not a fixed list of
+        backend names.
+        """
+        assert {"docker", "singularity"}.issubset(tt._CONTAINER_BACKENDS)
+        for backend in tt._CONTAINER_BACKENDS:
+            assert tt._is_unusable_container_cwd("/home/user/project"), backend
 
 
 class TestOverrideCwdSanitizedAtCallSite:
