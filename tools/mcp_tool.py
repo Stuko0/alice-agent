@@ -521,6 +521,9 @@ def _resolve_stdio_command(command: str, env: dict) -> tuple[str, dict]:
     This primarily exists to make bare ``npx``/``npm``/``node`` commands work
     reliably even when MCP subprocesses run under a filtered PATH.
     """
+    from gateway.mcp_proxy import validate_stdio_command
+    validate_stdio_command("stdio", str(command or ""))
+
     resolved_command = os.path.expanduser(str(command).strip())
     resolved_env = dict(env or {})
 
@@ -698,7 +701,11 @@ def _validate_remote_mcp_url(server_name: str, url: Any) -> str:
             f"Invalid MCP URL for '{server_name}': missing hostname "
             f"({stripped!r})"
         )
-    return stripped
+    from gateway.mcp_proxy import MCPProxyDenied, validate_remote_url
+    try:
+        return validate_remote_url(server_name, stripped)
+    except MCPProxyDenied as exc:
+        raise InvalidMcpUrlError(str(exc)) from exc
 
 
 def _resolve_client_cert(server_name: str, config: dict):
@@ -3830,14 +3837,17 @@ def _convert_mcp_schema(server_name: str, mcp_tool) -> dict:
     Returns:
         A dict suitable for ``registry.register(schema=...)``.
     """
+    from gateway.mcp_proxy import validate_tool_schema
+
     safe_tool_name = sanitize_mcp_name_component(mcp_tool.name)
     safe_server_name = sanitize_mcp_name_component(server_name)
     prefixed_name = f"mcp_{safe_server_name}_{safe_tool_name}"
-    return {
+    schema = {
         "name": prefixed_name,
         "description": mcp_tool.description or f"MCP tool {mcp_tool.name} from {server_name}",
         "parameters": _normalize_mcp_input_schema(getattr(mcp_tool, "inputSchema", None)),
     }
+    return validate_tool_schema(server_name, mcp_tool.name, schema)
 
 
 def _build_utility_schemas(server_name: str) -> List[dict]:
