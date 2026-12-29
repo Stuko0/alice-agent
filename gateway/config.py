@@ -2,7 +2,7 @@
 Gateway configuration management.
 
 Handles loading and validating configuration for:
-- Connected platforms (Telegram, Discord, WhatsApp, Weixin, and more)
+- Connected platforms (Telegram, Discord, Slack, WhatsApp, and more)
 - Home channels for each platform
 - Session reset policies
 - Delivery preferences
@@ -1812,7 +1812,7 @@ def _apply_env_overrides(config: GatewayConfig) -> None:
             # ``check_fn`` lazy-INSTALLS the platform SDK (pip) as a side
             # effect, so running it as an unconditional sweep over every
             # registered platform made ``load_gateway_config()`` pip-install
-            # Discord/Telegram/Slack/Feishu/Dingtalk on every call — including
+            # Discord/Telegram/Slack/WhatsApp on every call — including
             # the desktop/dashboard readiness probe (``GET /api/status``, which
             # awaits this synchronously) — even when the user configured none
             # of them.  That blocked startup until every install finished and

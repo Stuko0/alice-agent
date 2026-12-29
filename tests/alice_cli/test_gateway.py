@@ -492,7 +492,7 @@ def test_gateway_start_ignores_legacy_platform_selector(monkeypatch):
     calls = []
     monkeypatch.setattr(gateway, "systemd_start", lambda system=False: calls.append(system))
 
-    args = SimpleNamespace(gateway_command="start", system=False, all=False, platform="photon")
+    args = SimpleNamespace(gateway_command="start", system=False, all=False, platform="irc")
     gateway.gateway_command(args)
 
     assert calls == [False]

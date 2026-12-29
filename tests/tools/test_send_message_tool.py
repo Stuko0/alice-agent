@@ -1485,8 +1485,8 @@ class TestParseTargetRefE164:
         assert chat_id == "+15551234567"
         assert is_explicit is True
 
-    def test_photon_e164_is_explicit(self):
-        chat_id, _, is_explicit = _parse_target_ref("photon", "+15551234567")
+    def test_signal_e164_is_explicit(self):
+        chat_id, _, is_explicit = _parse_target_ref("signal", "+15551234567")
         assert chat_id == "+15551234567"
         assert is_explicit is True
 

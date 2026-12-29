@@ -4092,8 +4092,8 @@ class SlackAdapter(BasePlatformAdapter):
     def _slack_mention_patterns(self) -> List["re.Pattern"]:
         """Compile optional regex wake-word patterns for channel triggers.
 
-        Parity with the other adapters (Telegram, DingTalk, Mattermost,
-        WhatsApp, BlueBubbles, Photon): when ``require_mention`` is on, a
+        Parity with the other adapters (Telegram, Mattermost,
+        WhatsApp, BlueBubbles): when ``require_mention`` is on, a
         channel message matching one of these patterns triggers the bot even
         without a literal ``<@BOTUID>`` mention. Reads ``slack.mention_patterns``
         (a list or single string) or ``SLACK_MENTION_PATTERNS`` (a JSON list, or

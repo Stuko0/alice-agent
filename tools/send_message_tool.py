@@ -35,7 +35,7 @@ _NUMERIC_TOPIC_RE = _TELEGRAM_TOPIC_TARGET_RE
 # below and falls through to channel-name resolution, which has no way to
 # resolve a raw phone number. Keeping the '+' preserves the E.164 form that
 # downstream adapters (signal, etc.) expect.
-_PHONE_PLATFORMS = frozenset({"photon", "signal", "sms", "whatsapp"})
+_PHONE_PLATFORMS = frozenset({"signal", "sms", "whatsapp"})
 _E164_TARGET_RE = re.compile(r"^\s*\+(\d{7,15})\s*$")
 # WhatsApp JIDs: group chats (<digits>@g.us), individual users
 # (<phone>@s.whatsapp.net), linked identities (<id>@lid), and broadcast /
@@ -151,7 +151,7 @@ SEND_MESSAGE_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": ["send", "list", "react", "unreact"],
-                "description": "Action to perform. 'send' (default) sends a message. 'list' returns all available channels/contacts across connected platforms. 'react' attaches an emoji reaction to a message (platforms that support it, e.g. photon/iMessage tapbacks). 'unreact' retracts a previously-added reaction."
+                "description": "Action to perform. 'send' (default) sends a message. 'list' returns all available channels/contacts across connected platforms. 'react' attaches an emoji reaction to a message (platforms that support it). 'unreact' retracts a previously-added reaction."
             },
             "target": {
                 "type": "string",
@@ -205,8 +205,8 @@ def _handle_react(args, remove=False):
     via a live gateway adapter.
 
     Only adapters that expose ``add_reaction(chat_id, emoji, message_id)`` /
-    ``remove_reaction(chat_id, message_id)`` coroutines support this (e.g.
-    photon/iMessage tapbacks). Requires the gateway to be running in this
+    ``remove_reaction(chat_id, message_id)`` coroutines support this. Requires
+    the gateway to be running in this
     process — there is no standalone fallback, since reacting needs the
     adapter's live message-id state.
     """
@@ -232,9 +232,9 @@ def _handle_react(args, remove=False):
                 resolved = resolve_channel_name(platform_name, target_ref)
             except Exception:
                 resolved = None
-            # Opaque platform-native ids (e.g. photon space GUIDs like
-            # 'any;-;+1555...') match no parser pattern and no directory
-            # entry — pass them through verbatim; the adapter validates.
+            # Opaque platform-native ids match no parser pattern and no
+            # directory entry — pass them through verbatim; the adapter
+            # validates them.
             chat_id = resolved or target_ref
 
     try:
@@ -698,7 +698,7 @@ async def _send_to_platform(platform, pconfig, chat_id, message, thread_id=None,
     except ImportError:
         _telegram_available = False
 
-    # Feishu adapter migrated to a plugin (#41112); its max_message_length
+    # Plugin adapters may define their own max_message_length; its
     # (8000) now flows through the registry fallback below.
 
     media_files = media_files or []
@@ -709,7 +709,7 @@ async def _send_to_platform(platform, pconfig, chat_id, message, thread_id=None,
 
     # Platform message length limits (from adapter class attributes for
     # built-in platforms; from PlatformEntry.max_message_length for plugins,
-    # resolved via the registry fallback below — covers Slack and Feishu, both
+    # resolved via the registry fallback below — covers Slack and other adapters
     # migrated to plugins in #41112).
     _MAX_LENGTHS = {
         Platform.TELEGRAM: TelegramAdapter.MAX_MESSAGE_LENGTH if _telegram_available else 4096,

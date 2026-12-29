@@ -167,7 +167,7 @@ alice gateway status       Check status
 alice gateway setup        Configure platforms
 ```
 
-Supported platforms (20+): Telegram, Discord, Slack, WhatsApp (Baileys bridge + official Business Cloud API), iMessage (Photon — `alice photon setup`, the BlueBubbles successor with no Mac relay), Signal, Email, SMS, Matrix, Mattermost, Microsoft Teams, LINE, SimpleX, ntfy, Google Chat, Home Assistant, DingTalk, Feishu, WeCom, Weixin (WeChat), Raft (agent network), API Server, Webhooks. Open WebUI connects via the API Server adapter. Most adapters ship under `plugins/platforms/`, so new ones drop in without touching core.
+Supported platforms: Telegram, Discord, Slack, WhatsApp (Baileys bridge + official Business Cloud API), Signal, Email, SMS, Matrix, Mattermost, Microsoft Teams, LINE, SimpleX, ntfy, Google Chat, Home Assistant, Raft (agent network), API Server, Webhooks. Open WebUI connects via the API Server adapter. Most adapters ship under `plugins/platforms/`, so new ones drop in without touching core.
 
 Platform docs: https://alice-agent.stuko.dev/docs/user-guide/messaging/
 
@@ -253,7 +253,7 @@ alice claw migrate         Migrate from OpenClaw
 alice uninstall            Uninstall Alice
 ```
 
-For the full, authoritative command list run `alice --help` (and `alice <command> --help`). Plugin- and provider-supplied subcommands (e.g. `alice photon setup` for iMessage) only appear once their plugin is installed/active.
+For the full, authoritative command list run `alice --help` (and `alice <command> --help`). Plugin- and provider-supplied subcommands only appear once their plugin is installed/active.
 
 ---
 

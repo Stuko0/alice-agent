@@ -90,7 +90,7 @@ def test_gateway_accept_hooks_flag():
 def test_gateway_lifecycle_accepts_legacy_platform_flag():
     p = _gateway_parser()
     for action in ("start", "restart", "status"):
-        ns = p.parse_args(["gateway", action, "--platform", "photon"])
+        ns = p.parse_args(["gateway", action, "--platform", "irc"])
         assert ns.gateway_command == action
-        assert ns.platform == "photon"
+        assert ns.platform == "irc"
         assert ns.func is _h_gateway
