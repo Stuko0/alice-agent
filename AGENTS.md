@@ -1132,6 +1132,50 @@ Full user-facing docs: `website/docs/user-guide/features/kanban.md`.
 
 ---
 
+## External Integrations & Lifecycle
+
+The core is a narrow waist; third-party capability lives at the edges (see
+"The Footprint Ladder" above). To keep that boundary maintainable as external
+services evolve, prefer **standard protocols over vendored SDKs**:
+
+- **Browser**: one CDP-based interface (`agent-browser` Rust binary, `--cdp` /
+  `--auto-connect`, accessibility refs `@eN`). Do not maintain parallel Python
+  CDP clients per backend; engines that speak CDP are swappable without
+  changing tool schemas. Distribute precompiled binaries during install/build
+  rather than depending on npm in the Python project root. Heavy niche
+  backends (e.g. Camofox) run as opt-in external microservices.
+- **Messaging / services**: prefer direct HTTP/REST with `httpx`, CDP, or MCP
+  over heavy proprietary SDKs and in-tree monkey-patches of `node_modules`.
+  A small Node/Go sidecar is acceptable only when no Python SDK exists and
+  the protocol is inherently non-HTTP (long-lived gRPC/streaming).
+- **External MCP surfaces**: route through one security proxy
+  (`gateway/mcp_proxy.py`) that owns SSRF policy, tool-schema pinning, and
+  stdio transport isolation, using `tools/mcp_oauth_manager.py` as the
+  credential engine. `managed_tool_gateway.py` is a retired inert shim — do
+  not build new features on it.
+- **Runtimes / media**: one execution protocol for remote terminals
+  (OCI + SSH / daemon) and HTTP-compatible contracts for media providers;
+  isolate heavy or quarantined dependencies in external workers/MCP servers.
+
+### Sunset and support tiers
+
+- In-tree third-party adapters and plugins have a lifecycle. When an
+  integration becomes high-maintenance or superseded by a standard protocol,
+  remove it from the core tree (or move it to a standalone plugin/MCP repo)
+  with a documented migration path rather than keeping parallel legacy code
+  paths indefinitely.
+- Platform support tiers: **Linux primary**, **Windows secondary**,
+  **macOS deferred**. Linux desktop control standardizes on XDG Desktop
+  Portal (ScreenCast + RemoteDesktop); Windows desktop control may use an
+  external MCP backend.
+
+The closed-set policies under "Plugins" (no new in-tree memory providers;
+no new third-party-product plugins in-tree) remain in force. New external
+memory or tool providers integrate via the generic MCP/HTTP adapter, never
+by growing the core toolset or the in-tree provider list.
+
+---
+
 ## Important Policies
 
 ### Prompt Caching Must Not Break
