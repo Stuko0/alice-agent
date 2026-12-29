@@ -389,8 +389,9 @@ TOOL_CATEGORIES = {
         # fresh install — pressing Enter must land on the free, no-key local
         # backend:
         #   - "Local Browser" — non-cloud option, no CloudBrowserProvider.
-        #   - "Camofox" — anti-detection local Firefox; short-circuits the
-        #     cloud-provider dispatch path via _is_camofox_mode().
+        #   - "Camofox" — optional external anti-detection browser
+        #     microservice; short-circuits the cloud-provider dispatch path
+        #     via _is_camofox_mode() when CAMOFOX_URL is set.
         "providers": [
             {
                 "name": "Local Browser",
@@ -974,29 +975,13 @@ def _run_post_setup(post_setup_key: str):
             _print_info("    Run manually: npx agent-browser install --with-deps")
 
     elif post_setup_key == "camofox":
-        camofox_dir = PROJECT_ROOT / "node_modules" / "@askjo" / "camofox-browser"
-        _npm_bin = shutil.which("npm")
-        if not camofox_dir.exists() and _npm_bin:
-            _print_info("    Installing Camofox browser server...")
-            import subprocess
-            # Absolute npm path so .cmd shim executes on Windows.
-            result = subprocess.run(
-                # --workspaces=false avoids resolving apps/desktop. See #38772.
-                [_npm_bin, "install", "--silent", "--workspaces=false"],
-                capture_output=True, text=True, cwd=str(PROJECT_ROOT)
-            )
-            if result.returncode == 0:
-                _print_success("    Camofox installed")
-            else:
-                _print_warning("    npm install failed - run manually: npm install --workspaces=false")
-        if camofox_dir.exists():
-            _print_info("    Start the Camofox server:")
-            _print_info("      npx @askjo/camofox-browser")
-            _print_info("    First run downloads the Camoufox engine (~300MB)")
-            _print_info("    Or use Docker: docker run -p 9377:9377 -e CAMOFOX_PORT=9377 jo-inc/camofox-browser")
-        elif not shutil.which("npm"):
-            _print_warning("    Node.js not found. Install Camofox via Docker:")
-            _print_info("      docker run -p 9377:9377 -e CAMOFOX_PORT=9377 jo-inc/camofox-browser")
+        # Camofox runs as an optional external microservice; Alice only holds
+        # the REST client (tools/browser_camofox.py) and never installs its
+        # ~300MB browser engine into the Python project tree via npm.
+        _print_info("    Camofox is an external opt-in browser microservice.")
+        _print_info("    Start it separately with Docker:")
+        _print_info("      docker run -p 9377:9377 -e CAMOFOX_PORT=9377 jo-inc/camofox-browser")
+        _print_info("    Then set CAMOFOX_URL=http://localhost:9377 in ~/.alice/.env")
 
     elif post_setup_key == "cua_driver":
         install_cua_driver(upgrade=False)

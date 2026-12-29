@@ -2514,39 +2514,10 @@ print_success() {
 }
 
 ensure_browser() {
-    if ! command -v node >/dev/null 2>&1; then
-        local node_bin="$ALICE_HOME/node/bin/node"
-        if [ -x "$node_bin" ]; then
-            export PATH="$ALICE_HOME/node/bin:$PATH"
-        else
-            log_error "Node.js not found. Run with --ensure node first."
-            return 1
-        fi
-    fi
-
-    local npm_bin
-    npm_bin="$(command -v npm 2>/dev/null || echo "$ALICE_HOME/node/bin/npm")"
-    if [ ! -x "$npm_bin" ]; then
-        log_error "npm not found"
-        return 1
-    fi
-
-    log_info "Installing agent-browser..."
-    local log_file
-    log_file="$(mktemp)"
-    # Time-boxed (#39219): a stalled npm registry fetch here would otherwise
-    # hang the installer with no progress, same class as the desktop build.
-    if ! run_with_timeout "$NODE_DEPS_TIMEOUT" "$npm_bin" install -g --prefix "$ALICE_HOME/node" --silent --ignore-scripts \
-        "agent-browser@^0.26.0" \
-        "@askjo/camofox-browser@^1.5.2" \
-        >"$log_file" 2>&1; then
-        log_error "npm install failed or timed out:"
-        cat "$log_file" >&2
-        rm -f "$log_file"
-        return 1
-    fi
-    rm -f "$log_file"
-    export PATH="$ALICE_HOME/node/bin:$PATH"
+    # agent-browser 0.45.x is a native Rust binary; Camofox is an opt-in
+    # external microservice (no npm browsers installed in-tree).
+    install_agent_browser_binary
+    export PATH="$ALICE_HOME/bin:$PATH"
 
     strip_snap_browser_override
     local sys_browser
