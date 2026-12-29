@@ -812,3 +812,25 @@ class TestShippedCatalog:
             assert entry.name
             assert entry.description
             assert entry.transport.type in ("stdio", "http")
+
+
+def test_official_mobile_and_github_catalog_entries(monkeypatch):
+    """Mobilerun, Limrun and GitHub manifests are curated and parse cleanly."""
+    monkeypatch.delenv("ALICE_OPTIONAL_MCPS", raising=False)
+    from alice_cli import mcp_catalog
+
+    names = {entry.name for entry in mcp_catalog.list_catalog()}
+    assert {"mobilerun", "limrun", "github"}.issubset(names)
+
+    mobilerun = mcp_catalog.get_entry("mobilerun")
+    assert mobilerun.transport.url == "https://cloud.mobilerun.ai/api/mcp"
+    assert mobilerun.auth.type == "oauth"
+
+    limrun = mcp_catalog.get_entry("limrun")
+    assert limrun.transport.url == "https://mcp.limrun.com/mcp"
+    assert limrun.auth.type == "oauth"
+
+    github = mcp_catalog.get_entry("github")
+    assert github.transport.command == "npx"
+    assert github.auth.type == "api_key"
+    assert github.auth.env[0].name == "GITHUB_PERSONAL_ACCESS_TOKEN"

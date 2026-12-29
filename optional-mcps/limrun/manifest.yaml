@@ -1,0 +1,29 @@
+# Alice MCP catalog entry — curated via PR review.
+manifest_version: 1
+
+name: limrun
+description: "Cloud Android emulators and iOS simulators for mobile QA."
+source: https://docs.limrun.com/guides/mobile-simulator-mcp
+
+transport:
+  type: http
+  url: https://mcp.limrun.com/mcp
+
+auth:
+  type: oauth
+  # Sign in with a Limrun account on first connect; API-key auth is also
+  # supported for headless agents via `alice mcp add`.
+
+tools:
+  default_enabled:
+    - create-android-emulator
+    - android-screenshot-and-element-tree
+    - android-use
+    - android-logs
+    - stream-device
+    - delete-instance
+
+post_install: |
+  Limrun MCP controls cloud emulators/simulators. Building and installing
+  a local APK requires the `lim` CLI (MCP cannot read local files).
+  Start a new Alice session to load the tools.

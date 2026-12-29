@@ -1,0 +1,34 @@
+# Alice MCP catalog entry — curated via PR review.
+manifest_version: 1
+
+name: mobilerun
+description: "Persistent cloud Android/iOS devices, screenshots and mobile automation."
+source: https://docs.mobilerun.ai/mcp-server
+
+transport:
+  type: http
+  url: https://cloud.mobilerun.ai/api/mcp
+
+auth:
+  type: oauth
+  # Native MCP OAuth 2.1 discovery (browser sign-in on first connect).
+  # For headless/CI, set MOBILERUN_API_KEY in ~/.alice/.env and use the
+  # same endpoint with an Authorization: Bearer header via `alice mcp add`.
+
+tools:
+  default_enabled:
+    - list_devices
+    - get_device
+    - get_device_screenshot
+    - get_device_ui_state
+    - device_action_tap
+    - manage_device_apps_install
+    - run_task
+    - get_task_status
+    - get_task_media_screenshot
+
+post_install: |
+  Mobilerun can create billed cloud devices. Only approve purchases or
+  paid resource creation after explicit user confirmation.
+  On first connection Alice opens a browser for Mobilerun OAuth.
+  Start a new Alice session to load the tools.

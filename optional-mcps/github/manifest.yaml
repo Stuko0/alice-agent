@@ -1,0 +1,40 @@
+# Alice MCP catalog entry — curated via PR review.
+manifest_version: 1
+
+name: github
+description: "GitHub issues, PRs, code review and repository automation."
+source: https://github.com/modelcontextprotocol/servers/tree/main/src/github
+
+transport:
+  type: stdio
+  command: "npx"
+  args:
+    - "-y"
+    - "@modelcontextprotocol/server-github"
+
+auth:
+  type: api_key
+  env:
+    - name: GITHUB_PERSONAL_ACCESS_TOKEN
+      prompt: "GitHub personal access token (fine-grained, repo scope)"
+      required: true
+      secret: true
+
+tools:
+  default_enabled:
+    - get_issue
+    - list_issues
+    - create_issue
+    - update_issue
+    - get_pull_request
+    - list_pull_requests
+    - create_pull_request
+    - get_pull_request_diff
+    - create_pull_request_review
+    - search_repositories
+    - get_file_contents
+
+post_install: |
+  Store the token only in ~/.alice/.env (secrets only). Use a fine-grained
+  PAT with the minimum scopes needed for the repositories you work on.
+  Start a new Alice session to load the GitHub tools.
