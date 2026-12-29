@@ -450,12 +450,20 @@ def _get_managed_fal_client(managed_gateway):
 
 def _submit_fal_request(model: str, arguments: Dict[str, Any]):
     """Submit a FAL request using direct credentials or the managed queue gateway."""
-    # Trigger the lazy import on first call. Idempotent.
-    _load_fal_client()
     request_headers = {"x-idempotency-key": str(uuid.uuid4())}
     managed_gateway = _resolve_managed_fal_gateway()
     if managed_gateway is None:
+        if os.getenv("FAL_DIRECT_REST", "").strip().lower() in {"1", "true", "yes", "on"}:
+            from tools.fal_rest import FALRestClient
+            return FALRestClient().submit(model, arguments=arguments, headers=request_headers)
+        try:
+            _load_fal_client()
+        except Exception:
+            from tools.fal_rest import FALRestClient
+            return FALRestClient().submit(model, arguments=arguments, headers=request_headers)
         return fal_client.submit(model, arguments=arguments, headers=request_headers)
+    # Managed gateway uses the SDK's queue-origin/priority headers.
+    _load_fal_client()
 
     managed_client = _get_managed_fal_client(managed_gateway)
     try:

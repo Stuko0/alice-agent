@@ -363,12 +363,21 @@ def _submit_fal_video_request(endpoint: str, arguments: Dict[str, Any]):
 
     Returns a request handle whose ``.get()`` blocks until the result is ready.
     """
-    _load_fal_client()
     request_headers = {"x-idempotency-key": str(uuid.uuid4())}
     managed_gateway = _resolve_managed_fal_video_gateway()
     if managed_gateway is None:
+        import os
+        if os.getenv("FAL_DIRECT_REST", "").strip().lower() in {"1", "true", "yes", "on"}:
+            from tools.fal_rest import FALRestClient
+            return FALRestClient().submit(endpoint, arguments=arguments, headers=request_headers)
+        try:
+            _load_fal_client()
+        except Exception:
+            from tools.fal_rest import FALRestClient
+            return FALRestClient().submit(endpoint, arguments=arguments, headers=request_headers)
         return _fal_client.submit(endpoint, arguments=arguments, headers=request_headers)
 
+    _load_fal_client()
     managed_client = _get_managed_fal_video_client(managed_gateway)
     try:
         return managed_client.submit(
