@@ -1,0 +1,20 @@
+{
+  "campaign": "example-launch",
+  "window": "2026-01-01..2026-01-07",
+  "actions": [
+    {
+      "action": "pause_campaign",
+      "target": "prospecting-2025-q4",
+      "reason": "zero conversions with spend (ad-hygiene)",
+      "status": "staged",
+      "approval": "approved-by:<operator-name>"
+    },
+    {
+      "action": "set_budget",
+      "target": "launch-search",
+      "reason": "reallocate paused spend, capped at +10%",
+      "status": "staged",
+      "approval": "approved-by:<operator-name>"
+    }
+  ]
+}

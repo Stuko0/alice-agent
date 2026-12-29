@@ -92,10 +92,20 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 
 | Skill | Description | Path |
 |-------|-------------|------|
+| [`ad-hygiene`](/docs/user-guide/skills/bundled/marketing/marketing-ad-hygiene) | Analyze exported ad campaigns for spend hygiene. | `marketing/ad-hygiene` |
+| [`brand-canon`](/docs/user-guide/skills/bundled/marketing/marketing-brand-canon) | Load the versioned Alice brand canon for marketing work. | `marketing/brand-canon` |
+| [`brand-critique`](/docs/user-guide/skills/bundled/marketing/marketing-brand-critique) | Check marketing copy against the versioned brand canon. | `marketing/brand-critique` |
+| [`competitive-battlecard`](/docs/user-guide/skills/bundled/marketing/marketing-competitive-battlecard) | Draft sourced competitive battlecards for sales. | `marketing/competitive-battlecard` |
+| [`creative-brief`](/docs/user-guide/skills/bundled/marketing/marketing-creative-brief) | Turn brand canon into versioned creative asset briefs. | `marketing/creative-brief` |
+| [`cro-copywriting`](/docs/user-guide/skills/bundled/marketing/marketing-cro-copywriting) | Audit landing pages and draft conversion copy. | `marketing/cro-copywriting` |
+| [`launch-plan`](/docs/user-guide/skills/bundled/marketing/marketing-launch-plan) | Plan a phased product launch with approval gates. | `marketing/launch-plan` |
+| [`marketing-execution-guard`](/docs/user-guide/skills/bundled/marketing/marketing-marketing-execution-guard) | Gate staged ad, CRM and send plans before execution. | `marketing/marketing-execution-guard` |
+| [`product-positioning`](/docs/user-guide/skills/bundled/marketing/marketing-product-positioning) | Build value props, ICP and messaging hierarchy. | `marketing/product-positioning` |
 | [`seo-audit`](/docs/user-guide/skills/bundled/marketing/marketing-seo-audit) | Run technical SEO, GEO/AEO and Core Web Vitals audits. | `marketing/seo-audit` |
 | [`seo-content`](/docs/user-guide/skills/bundled/marketing/marketing-seo-content) | Improve content for E-E-A-T, citations and programmatic SEO. | `marketing/seo-content` |
 | [`seo-drift`](/docs/user-guide/skills/bundled/marketing/marketing-seo-drift) | Detect SEO regressions between deploys with URL baselines. | `marketing/seo-drift` |
 | [`seo-schema`](/docs/user-guide/skills/bundled/marketing/marketing-seo-schema) | Draft and validate JSON-LD structured data for SEO. | `marketing/seo-schema` |
+| [`social-listening`](/docs/user-guide/skills/bundled/marketing/marketing-social-listening) | Research recent social and web sentiment with sources. | `marketing/social-listening` |
 
 ## media
 
