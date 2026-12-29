@@ -149,7 +149,12 @@ def discover_memory_providers() -> List[Tuple[str, str, bool]]:
     Returns list of (name, description, is_available) tuples.
     Bundled providers take precedence on name collisions.
     """
-    results = []
+    results = [("mcp", "Generic external memory MCP server (memory_store / memory_search)", False)]
+    try:
+        from agent.mcp_memory_provider import MCPMemoryProvider
+        results[0] = ("mcp", results[0][1], MCPMemoryProvider().is_available())
+    except Exception:
+        pass
 
     for name, child in _iter_provider_dirs():
         # Read description from plugin.yaml if available
@@ -189,6 +194,11 @@ def load_memory_provider(name: str) -> Optional["MemoryProvider"]:
 
     Returns None if the provider is not found or fails to load.
     """
+    if name == "mcp":
+        from agent.mcp_memory_provider import MCPMemoryProvider
+        provider = MCPMemoryProvider()
+        return provider if provider.is_available() else None
+
     provider_dir = find_provider_dir(name)
     if not provider_dir:
         logger.debug("Memory provider '%s' not found in bundled or user plugins", name)
