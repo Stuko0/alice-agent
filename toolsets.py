@@ -177,13 +177,27 @@ TOOLSETS = {
 
     "computer_use": {
         "description": (
-            "Desktop control (macOS cua-driver, Linux AT-SPI/Wayland/KWin, "
-            "Windows UIA/cua-driver) — screenshots, widgets, mouse, keyboard, "
+            "Desktop control (Linux XDG Desktop Portal, Windows Terminator "
+            "MCP, macOS cua-driver) — screenshots, widgets, mouse, keyboard, "
             "scroll, drag. Element actions prefer the accessibility tree; "
             "background input is platform-dependent (see the capabilities "
             "block). Works with any tool-capable model."
         ),
         "tools": ["computer_use"],
+        "includes": []
+    },
+
+    "mobile": {
+        "description": (
+            "Android device QA over ADB — list devices, screenshots for "
+            "vision_analyze, tap/swipe/text, APK install, UI hierarchy and "
+            "logcat. Service-gated on `adb` with a connected device."
+        ),
+        "tools": [
+            "mobile_devices", "mobile_screenshot", "mobile_tap", "mobile_swipe",
+            "mobile_input_text", "mobile_install_apk", "mobile_ui_dump",
+            "mobile_logcat",
+        ],
         "includes": []
     },
 

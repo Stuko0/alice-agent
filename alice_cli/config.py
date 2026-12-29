@@ -2402,6 +2402,12 @@ DEFAULT_CONFIG = {
         "allowed_rooms": "",           # If set, bot ONLY responds in these room IDs (whitelist)
     },
 
+    # Android device QA over ADB (mobile toolset)
+    "mobile": {
+        "adb_path": "",           # Optional explicit path to the adb binary
+        "default_device": "",     # Optional ADB device serial when multiple are connected
+    },
+
     # Microsoft Teams platform settings (gateway mode)
     "teams": {
         "transport": "rest",           # rest (Bot Framework REST, preferred) | python (legacy SDK)
