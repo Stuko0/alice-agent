@@ -347,6 +347,24 @@ TOOLSETS = {
     },
 
 
+    # Opt-in bundle for brand & product marketing workflows (no new core tools).
+    "marketing": {
+        "description": (
+            "Brand & product marketing toolkit: web/X research, browser "
+            "inspection, image/video generation, scheduled posts and skills. "
+            "Strategy skills stay deterministic; live campaign mutations "
+            "require MCP approval gates."
+        ),
+        "tools": [
+            "web_search", "web_extract", "x_search",
+            "image_generate", "video_generate",
+            "browser_navigate", "browser_snapshot", "browser_click",
+            "browser_screenshot", "browser_act", "browser_batch",
+            "send_message", "cronjob", "skills_list", "skill_view",
+        ],
+        "includes": [],
+    },
+
     # Scenario-specific toolsets
     
     "debugging": {

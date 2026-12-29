@@ -1,0 +1,42 @@
+# Versioned brand canon — loaded by marketing skills, never chat memory.
+# Edit in the repo with review; do not override mid-conversation.
+
+product:
+  name: "Alice Agent"
+  byline: "For Alice"
+  one_liner: "A personal AI agent that runs across CLI, messaging platforms, desktop and web."
+  positioning: "Self-improving personal agent with skills, plugins, memory and platform reach."
+
+voice:
+  tone: [clear, direct, technical-but-human]
+  avoid: [hype, filler, manufactured urgency, exaggerated claims]
+  banned_words: [powerful, revolutionary, seamless, game-changing, unbeatable, "#1"]
+  person: "second person for product copy; first person plural for release notes"
+
+claims:
+  require_evidence: true
+  never_claim:
+    - "guaranteed ban avoidance"
+    - "zero cost"
+    - "100% accuracy"
+    - "unlimited free usage"
+    - "official WhatsApp / Meta endorsement"
+  cite_sources_for: [benchmarks, pricing, integrations, security guarantees]
+
+language:
+  copy: en
+  no_locales: [zh, ja, ko]
+  product_reference: "Always 'For Alice'; never substitute another assistant's name."
+
+visuals:
+  palette: ["gold", "warm neutral", "dark terminal"]
+  style: "clean terminal-native, restrained emoji, monospace accents"
+  assets: "Store versioned templates under a project's brand/ directory."
+
+icp:
+  primary: "Technical builders and power users who live in terminal, IDE and chat."
+  secondary: "Small teams automating personal workflows across messaging platforms."
+  anti_icp: ["enterprise procurement-first buyers", "non-technical casual chat users"]
+
+compliance:
+  approval_required_before: ["budget changes", "audience changes", "live sends", "public posts"]
