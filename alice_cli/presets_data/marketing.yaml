@@ -1,0 +1,31 @@
+id: marketing
+label: Brand & product marketing
+description: Brand canon, positioning, GTM, CRO, ad hygiene and read-only reporting MCPs.
+skills:
+  - brand-canon
+  - brand-critique
+  - product-positioning
+  - launch-plan
+  - competitive-battlecard
+  - cro-copywriting
+  - social-listening
+  - ad-hygiene
+  - creative-brief
+  - marketing-execution-guard
+toolsets:
+  - web
+  - browser
+  - file
+  - image_gen
+  - video_gen
+  - x_search
+  - marketing
+  - skills
+  - todo
+  - memory
+  - clarify
+plugins: []
+mcps:
+  - adzviser
+  - supermetrics
+  - hubspot

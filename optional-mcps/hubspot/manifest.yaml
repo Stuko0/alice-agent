@@ -1,0 +1,39 @@
+# Alice MCP catalog entry — curated via PR review.
+# Presence in this directory = approval. Merged via PR review.
+manifest_version: 1
+
+name: hubspot
+description: "HubSpot CRM data via official remote MCP with OAuth."
+source: https://developers.hubspot.com/docs/build-with-ai/remote-mcp-server
+
+# HubSpot's official remote MCP server uses OAuth 2.1 + PKCE. It acts as the
+# signed-in HubSpot user and respects that user's permissions.
+transport:
+  type: http
+  url: https://mcp.hubspot.com/mcp
+
+auth:
+  type: oauth
+  scopes:
+    - crm.objects.contacts.read
+    - crm.objects.companies.read
+    - crm.objects.deals.read
+
+# Default to a read-only CRM surface. Write/update tools are deliberately not
+# enabled by default; grant them per session only when the operator approves.
+tools:
+  default_enabled:
+    - get_contact
+    - search_contacts
+    - get_company
+    - get_deal
+    - list_pipelines
+
+post_install: |
+  On first connection, Alice opens a browser for HubSpot OAuth. Grant only
+  the scopes you need; avoid broad crm.*.write scopes unless required.
+
+  This entry ships read-only by default. Any CRM write (contact updates,
+  list membership, lifecycle sends) must be staged first and explicitly
+  approved by a human via `marketing-execution-guard` — never auto-send
+  campaigns or mutate lifecycle enrolments from a raw prompt.

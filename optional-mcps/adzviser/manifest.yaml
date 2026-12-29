@@ -1,0 +1,39 @@
+# Alice MCP catalog entry — curated via PR review.
+# Presence in this directory = approval. Merged via PR review.
+manifest_version: 1
+
+name: adzviser
+description: "Read-only marketing reporting across ad platforms via hosted MCP."
+source: https://adzviser.com/mcp
+
+# Adzviser hosts the remote Streamable HTTP MCP server. No local install;
+# credentials live only in ~/.alice/.env.
+transport:
+  type: http
+  url: https://mcp.adzviser.com/api/http
+
+auth:
+  type: api_key
+  env:
+    - name: ADZVISER_API_KEY
+      prompt: "Adzviser API key (generate in Adzviser settings)"
+      required: true
+      secret: true
+
+# Read-only analytics surface. Do not enable ad-account write tools on this
+# entry; mutations require a separate, explicitly approved execution layer.
+tools:
+  default_enabled:
+    - list_data_sources
+    - list_metrics
+    - list_dimensions
+    - query_report
+    - get_campaign_performance
+
+post_install: |
+  Adzviser is a read-only reporting layer for Google Ads, Meta Ads, LinkedIn,
+  TikTok and other connectors. Add the key to ~/.alice/.env and restart Alice.
+
+  This entry is reporting-only: never treat a report response as authority to
+  change budgets, audiences or live campaigns. Pair with the `ad-hygiene` skill
+  and `marketing-execution-guard` approval workflow before any mutation.

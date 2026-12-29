@@ -1,0 +1,35 @@
+# Alice MCP catalog entry — curated via PR review.
+# Presence in this directory = approval. Merged via PR review.
+manifest_version: 1
+
+name: supermetrics
+description: "Hosted marketing data queries for ads, CRM and Shopify."
+source: https://mcp.supermetrics.com/llms.txt
+
+# Supermetrics remote Streamable HTTP MCP server with native OAuth 2.0 or
+# Bearer API key. Alice's MCP OAuth manager handles discovery/PKCE/refresh.
+transport:
+  type: http
+  url: https://mcp.supermetrics.com/mcp
+
+auth:
+  type: oauth
+  scopes:
+    - read
+
+# Curated read-only reporting tools; verify exact names on first probe and
+# prune anything that mutates a destination or account.
+tools:
+  default_enabled:
+    - get_data_sources
+    - get_fields
+    - query_data
+
+post_install: |
+  On first connection, authenticate with Supermetrics through the browser
+  OAuth flow (or set a Bearer API key in ~/.alice/.env if you prefer key auth).
+  Restart your Alice session to load the tools.
+
+  Use this entry for reporting guardrails only (ads, HubSpot, Salesforce,
+  Shopify). Report queries are read-only; staged campaign changes still require
+  human approval via `marketing-execution-guard`.
