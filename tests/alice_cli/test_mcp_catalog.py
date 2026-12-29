@@ -834,3 +834,21 @@ def test_official_mobile_and_github_catalog_entries(monkeypatch):
     assert github.transport.command == "npx"
     assert github.auth.type == "api_key"
     assert github.auth.env[0].name == "GITHUB_PERSONAL_ACCESS_TOKEN"
+
+
+def test_official_seo_catalog_entries(monkeypatch):
+    """SEO MCP manifests parse cleanly and ship disabled."""
+    monkeypatch.delenv("ALICE_OPTIONAL_MCPS", raising=False)
+    from alice_cli import mcp_catalog
+
+    names = {entry.name for entry in mcp_catalog.list_catalog()}
+    assert {"mcp-server-seo", "dataforseo"}.issubset(names)
+
+    seo = mcp_catalog.get_entry("mcp-server-seo")
+    assert seo.transport.type == "stdio"
+    assert seo.auth.type == "none"
+    assert seo.install.ref == "060900d259a0c88c6b2aae6d47a1633c5eb6d1ab"
+
+    dfs = mcp_catalog.get_entry("dataforseo")
+    assert dfs.transport.command == "npx"
+    assert {e.name for e in dfs.auth.env} == {"DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD"}

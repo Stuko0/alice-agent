@@ -21,7 +21,7 @@ Drive the browser for JS-rendered or interactive pages.
 | License | MIT |
 | Platforms | linux, macos, windows |
 | Tags | `browser`, `web`, `dom`, `automation`, `screenshots` |
-| Related skills | [`website-clone`](/docs/user-guide/skills/optional/software-development/software-development-website-clone) |
+| Related skills | [`website-clone`](/docs/user-guide/skills/bundled/software-development/software-development-website-clone) |
 
 ## Reference: full SKILL.md
 

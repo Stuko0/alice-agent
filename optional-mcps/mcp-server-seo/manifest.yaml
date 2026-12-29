@@ -1,0 +1,42 @@
+# Alice MCP catalog entry — curated via PR review.
+manifest_version: 1
+
+name: mcp-server-seo
+description: "Rust SEO evidence server: on-page audit, crawl, PSI, GSC, SERP."
+source: https://github.com/codeChap/mcp-server-seo
+
+transport:
+  type: stdio
+  command: "${INSTALL_DIR}/target/release/mcp-server-seo"
+
+install:
+  type: git
+  url: https://github.com/codeChap/mcp-server-seo.git
+  ref: 060900d259a0c88c6b2aae6d47a1633c5eb6d1ab
+  bootstrap:
+    - "cargo build --release"
+
+auth:
+  type: none
+  # Phase 1 tools need zero keys. Optional keys (GSC service account,
+  # PageSpeed API key, Serper/DataForSEO for paid SERP) go in
+  # ~/.config/mcp-server-seo/config.toml (chmod 600), never in config.yaml.
+
+tools:
+  default_enabled:
+    - status
+    - page_audit
+    - robots_check
+    - sitemap_coverage
+    - link_check
+    - extract_structured_data
+    - schema_validate
+    - internal_link_graph
+    - pagespeed_audit
+    - findings_diff
+
+post_install: |
+  Paid SERP/authority calls and GSC submissions are gated by confirm flags
+  (YES-PAY / YES-SUBMIT); never approve them without explicit user consent.
+  For JavaScript-rendered pages pair this server with agent-browser CDP.
+  Start a new Alice session to load the tools.

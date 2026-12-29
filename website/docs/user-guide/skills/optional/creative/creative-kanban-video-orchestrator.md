@@ -1,12 +1,13 @@
 ---
-title: "Kanban Video Orchestrator — Plan, set up, and monitor a multi-agent video production pipeline backed by Alice Kanban"
+title: "Kanban Video Orchestrator — kanban-video-orchestrator"
 sidebar_label: "Kanban Video Orchestrator"
-description: "Plan, set up, and monitor a multi-agent video production pipeline backed by Alice Kanban"
+description: "kanban-video-orchestrator"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Kanban Video Orchestrator
+
 
 
 ## Skill metadata

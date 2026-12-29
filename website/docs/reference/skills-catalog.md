@@ -88,6 +88,15 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 | [`gitlab-mr-workflow`](/docs/user-guide/skills/bundled/gitlab/gitlab-gitlab-mr-workflow) | GitLab MR lifecycle: branch, commit, open, CI, merge. | `gitlab/gitlab-mr-workflow` |
 | [`gitlab-repo-management`](/docs/user-guide/skills/bundled/gitlab/gitlab-gitlab-repo-management) | Clone/create/fork repos; manage remotes, releases. | `gitlab/gitlab-repo-management` |
 
+## marketing
+
+| Skill | Description | Path |
+|-------|-------------|------|
+| [`seo-audit`](/docs/user-guide/skills/bundled/marketing/marketing-seo-audit) | Run technical SEO, GEO/AEO and Core Web Vitals audits. | `marketing/seo-audit` |
+| [`seo-content`](/docs/user-guide/skills/bundled/marketing/marketing-seo-content) | Improve content for E-E-A-T, citations and programmatic SEO. | `marketing/seo-content` |
+| [`seo-drift`](/docs/user-guide/skills/bundled/marketing/marketing-seo-drift) | Detect SEO regressions between deploys with URL baselines. | `marketing/seo-drift` |
+| [`seo-schema`](/docs/user-guide/skills/bundled/marketing/marketing-seo-schema) | Draft and validate JSON-LD structured data for SEO. | `marketing/seo-schema` |
+
 ## media
 
 | Skill | Description | Path |
@@ -127,7 +136,7 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 | [`notion`](/docs/user-guide/skills/bundled/productivity/productivity-notion) | Notion API + ntn CLI: pages, databases, markdown, Workers. | `productivity/notion` |
 | [`ocr-and-documents`](/docs/user-guide/skills/bundled/productivity/productivity-ocr-and-documents) | Extract text from PDFs/scans (pymupdf, marker-pdf). | `productivity/ocr-and-documents` |
 | [`powerpoint`](/docs/user-guide/skills/bundled/productivity/productivity-powerpoint) | Create, read, edit .pptx decks, slides, notes, templates. | `productivity/powerpoint` |
-| [`seo-search-console`](/docs/user-guide/skills/bundled/productivity/productivity-seo-search-console) | SEO checks and sitemap submission via Google Search Console API. | `productivity/seo-search-console` |
+| [`seo-search-console`](/docs/user-guide/skills/bundled/productivity/productivity-seo-search-console) | Query Search Console data and submit sitemaps via API. | `productivity/seo-search-console` |
 | [`teams-meeting-pipeline`](/docs/user-guide/skills/bundled/productivity/productivity-teams-meeting-pipeline) | Operate the Teams meeting summary pipeline via Alice CLI — summarize meetings, inspect pipeline status, replay jobs, manage Microsoft Graph subscriptions. | `productivity/teams-meeting-pipeline` |
 
 ## research

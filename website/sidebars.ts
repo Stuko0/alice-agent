@@ -103,7 +103,6 @@ const sidebars: SidebarsConfig = {
             'user-guide/features/browser',
             'user-guide/features/computer-use',
             'user-guide/features/mobile-qa',
-            'user-guide/features/mobile-qa',
             'user-guide/features/vision',
             'user-guide/features/image-generation',
             'user-guide/features/spotify',
@@ -234,6 +233,18 @@ const sidebars: SidebarsConfig = {
                     'user-guide/skills/bundled/gitlab/gitlab-gitlab-issues',
                     'user-guide/skills/bundled/gitlab/gitlab-gitlab-mr-workflow',
                     'user-guide/skills/bundled/gitlab/gitlab-gitlab-repo-management',
+                  ],
+                },
+                {
+                  type: 'category',
+                  label: 'marketing',
+                  key: 'skills-bundled-marketing',
+                  collapsed: true,
+                  items: [
+                    'user-guide/skills/bundled/marketing/marketing-seo-audit',
+                    'user-guide/skills/bundled/marketing/marketing-seo-content',
+                    'user-guide/skills/bundled/marketing/marketing-seo-drift',
+                    'user-guide/skills/bundled/marketing/marketing-seo-schema',
                   ],
                 },
                 {

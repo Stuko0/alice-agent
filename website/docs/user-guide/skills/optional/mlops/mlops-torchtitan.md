@@ -1,12 +1,13 @@
 ---
-title: "Distributed Llm Pretraining Torchtitan"
+title: "Distributed Llm Pretraining Torchtitan — distributed-llm-pretraining-torchtitan"
 sidebar_label: "Distributed Llm Pretraining Torchtitan"
-description: "Provides PyTorch-native distributed LLM pretraining using torchtitan with 4D parallelism (FSDP2, TP, PP, CP)"
+description: "distributed-llm-pretraining-torchtitan"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Distributed Llm Pretraining Torchtitan
+
 
 
 ## Skill metadata
