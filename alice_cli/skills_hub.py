@@ -1089,6 +1089,21 @@ def do_audit(name: Optional[str] = None, console: Optional[Console] = None,
 
         if deep:
             c.print(format_ast_report(ast_scan_path(skill_path), skill_name=entry["name"]))
+            # OWASP AST10 governance review (bundled skill helper).
+            import importlib.util
+            ast10_script = (
+                Path(__file__).resolve().parents[1]
+                / "skills" / "security" / "ast10-skill-review" / "scripts" / "ast10_review.py"
+            )
+            if ast10_script.is_file():
+                spec = importlib.util.spec_from_file_location("alice_ast10_review", ast10_script)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                report = mod.review(skill_path)
+                c.print(
+                    f"[bold]AST10:[/] verdict={report['verdict']} "
+                    f"findings={len(report['findings'])} counts={report['counts']}"
+                )
 
         c.print()
 
