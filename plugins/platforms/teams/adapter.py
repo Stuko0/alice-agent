@@ -737,9 +737,15 @@ class TeamsAdapter(BasePlatformAdapter):
                 retryable=False,
             )
             return False
+        try:
+            from alice_cli.config import read_raw_config
+            _teams_cfg = (read_raw_config() or {}).get("teams") or {}
+            _service_url = str(_teams_cfg.get("service_url") or "").strip()
+        except Exception:
+            _service_url = ""
         self._rest = TeamsRestClient(
             self._client_id, self._client_secret, self._tenant_id,
-            service_url=os.getenv("TEAMS_SERVICE_URL", "").strip() or None,
+            service_url=os.getenv("TEAMS_SERVICE_URL", "").strip() or _service_url or None,
         )
 
         async def _handle_activity(request: "web.Request") -> "web.Response":

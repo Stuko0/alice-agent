@@ -2405,6 +2405,7 @@ DEFAULT_CONFIG = {
     # Microsoft Teams platform settings (gateway mode)
     "teams": {
         "transport": "rest",           # rest (Bot Framework REST, preferred) | python (legacy SDK)
+        "service_url": "",             # Optional Bot Framework service host (must be allowlisted)
     },
 
     # Approval mode for dangerous commands:
