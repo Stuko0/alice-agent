@@ -157,11 +157,8 @@ LAZY_DEPS: dict[str, tuple[str, ...]] = {
         "asyncpg==0.31.0",
         "aiohttp-socks==0.11.0",
     ),
-    # Microsoft Teams adapter — microsoft-teams-apps pulls a heavy tree
-    # (microsoft-teams-api/cards/common, dependency-injector, msal). Lazy-
-    # installed on demand like every other messaging platform; also exposed
-    # as the `teams` extra in pyproject for packagers / explicit installs.
-    "platform.teams": ("microsoft-teams-apps==2.0.13.4", "aiohttp==3.13.4"),
+    # Microsoft Teams uses direct Bot Framework REST with core aiohttp;
+    # microsoft-teams-apps SDK extra was removed.
 
     # ─── Skills ────────────────────────────────────────────────────────────
     "skill.google_workspace": (

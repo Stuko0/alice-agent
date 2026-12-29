@@ -2402,6 +2402,11 @@ DEFAULT_CONFIG = {
         "allowed_rooms": "",           # If set, bot ONLY responds in these room IDs (whitelist)
     },
 
+    # Microsoft Teams platform settings (gateway mode)
+    "teams": {
+        "transport": "rest",           # rest (Bot Framework REST, preferred) | python (legacy SDK)
+    },
+
     # Approval mode for dangerous commands:
     #   manual — always prompt the user (default)
     #   smart  — use auxiliary LLM to auto-approve low-risk commands, prompt for high-risk

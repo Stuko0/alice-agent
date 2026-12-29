@@ -703,13 +703,108 @@ class TeamsAdapter(BasePlatformAdapter):
             extra.get("port") or os.getenv("TEAMS_PORT", str(_DEFAULT_PORT))
         )
         self._app: Optional["App"] = None
+        self._rest: Any = None
         self._runner: Optional["web.AppRunner"] = None
         self._dedup = MessageDeduplicator(max_size=1000)
         # Maps chat_id → ConversationReference captured from incoming messages.
         # Used to send cards with the correct conversation type (personal/group/channel).
         self._conv_refs: Dict[str, Any] = {}
 
+    async def teams_transport(self) -> str:
+        """Resolve ``teams.transport`` from config.yaml (default: rest)."""
+        try:
+            from alice_cli.config import read_raw_config
+            section = (read_raw_config() or {}).get("teams") or {}
+            if isinstance(section, dict):
+                return str(section.get("transport") or "rest").strip().lower()
+        except Exception:
+            pass
+        return "rest"
+
+    async def _connect_rest(self) -> bool:
+        """Connect via direct Bot Framework REST (no microsoft-teams-apps SDK)."""
+        from plugins.platforms.teams.rest_transport import (
+            TeamsRestClient,
+            normalize_activity,
+        )
+        if not AIOHTTP_AVAILABLE:
+            self._set_fatal_error("MISSING_SDK", "aiohttp not installed", retryable=False)
+            return False
+        if not self._client_id or not self._client_secret or not self._tenant_id:
+            self._set_fatal_error(
+                "MISSING_CREDENTIALS",
+                "TEAMS_CLIENT_ID, TEAMS_CLIENT_SECRET, and TEAMS_TENANT_ID are all required",
+                retryable=False,
+            )
+            return False
+        self._rest = TeamsRestClient(
+            self._client_id, self._client_secret, self._tenant_id,
+            service_url=os.getenv("TEAMS_SERVICE_URL", "").strip() or None,
+        )
+
+        async def _handle_activity(request: "web.Request") -> "web.Response":
+            try:
+                payload = await request.json()
+            except Exception:
+                return web.Response(status=400, text="invalid JSON")
+            if not isinstance(payload, dict):
+                return web.Response(status=400, text="invalid activity")
+            activity_type = str(payload.get("type") or "message").lower()
+            ctx = normalize_activity(payload)
+            if activity_type == "invoke":
+                result = await self._on_card_action_rest(payload)
+                return web.json_response(result)
+            await self._on_message(ctx)
+            return web.Response(status=200, text="OK")
+
+        aiohttp_app = web.Application()
+        aiohttp_app.router.add_get("/health", lambda _: web.Response(text="ok"))
+        aiohttp_app.router.add_post(_WEBHOOK_PATH, _handle_activity)
+        self._runner = web.AppRunner(aiohttp_app)
+        await self._runner.setup()
+        site = web.TCPSite(self._runner, "0.0.0.0", self._port)
+        await site.start()
+        self._running = True
+        self._mark_connected()
+        logger.info("[teams] REST webhook server listening on 0.0.0.0:%d%s", self._port, _WEBHOOK_PATH)
+        return True
+
+    async def _on_card_action_rest(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Handle Action.Execute invoke payloads without the Teams SDK."""
+        from tools.approval import resolve_gateway_approval, has_blocking_approval
+
+        action = (((payload.get("value") or {}).get("action")) or {})
+        data = action.get("data") or {}
+        alice_action = data.get("alice_action", "")
+        session_key = data.get("session_key", "")
+        if not alice_action or not session_key:
+            return {"status": 200, "body": {"value": "Unknown action."}}
+        allowed_csv = os.getenv("TEAMS_ALLOWED_USERS", "").strip()
+        allow_all = os.getenv("TEAMS_ALLOW_ALL_USERS", "").strip().lower() in {"1", "true", "yes"}
+        if not allow_all:
+            allowed = {u.strip().lower() for u in allowed_csv.split(",") if u.strip()}
+            user_id = str(((payload.get("from") or {}).get("id") or "")).lower()
+            if not allowed_csv or user_id not in allowed:
+                return {"status": 403, "body": {"value": "Unauthorized."}}
+        if alice_action == "deny":
+            choice = "deny"
+        elif alice_action == "approve_once":
+            choice = "once"
+        elif alice_action == "approve_session":
+            choice = "session"
+        elif alice_action == "approve_always":
+            choice = "always"
+        else:
+            return {"status": 200, "body": {"value": "Unknown action."}}
+        if not has_blocking_approval(session_key):
+            return {"status": 200, "body": {"value": "No pending approval."}}
+        resolve_gateway_approval(session_key, choice)
+        return {"status": 200, "body": {"value": "Approval recorded."}}
+
     async def connect(self, *, is_reconnect: bool = False) -> bool:
+        if await self.teams_transport() == "rest":
+            return await self._connect_rest()
+        # Legacy SDK transport (opt-in via teams.transport: python).
         # Lazy-install the Teams SDK on demand (parity with Slack/Discord/etc.),
         # then re-check the module globals it rebinds.
         check_teams_requirements()
@@ -790,6 +885,9 @@ class TeamsAdapter(BasePlatformAdapter):
 
     async def disconnect(self) -> None:
         self._running = False
+        if self._rest:
+            await self._rest.close()
+            self._rest = None
         if self._runner:
             await self._runner.cleanup()
             self._runner = None
@@ -830,7 +928,10 @@ class TeamsAdapter(BasePlatformAdapter):
         activity = ctx.activity
 
         # Self-message filter
-        bot_id = self._app.id if self._app else None
+        bot_id = (
+            self._app.id if self._app else
+            (str(getattr(ctx, "bot_id", "") or "") or None)
+        )
         if bot_id and getattr(activity.from_, "id", None) == bot_id:
             return
 
@@ -1093,6 +1194,40 @@ class TeamsAdapter(BasePlatformAdapter):
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
         """Send an Adaptive Card approval prompt with Allow/Deny buttons."""
+        if self._rest:
+            btn_data_base = {
+                "session_key": session_key,
+                "cmd": command[:200] + "..." if len(command) > 200 else command,
+                "desc": description,
+            }
+            card_attachment = {
+                "contentType": "application/vnd.microsoft.card.adaptive",
+                "content": {
+                    "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                    "type": "AdaptiveCard",
+                    "version": "1.4",
+                    "body": [
+                        {"type": "TextBlock", "text": "⚠️ Command Approval Required", "wrap": True, "weight": "Bolder"},
+                        {"type": "TextBlock", "text": f"```\n{command[:2000]}\n```", "wrap": True},
+                        {"type": "TextBlock", "text": f"Reason: {description}", "wrap": True, "isSubtle": True},
+                    ],
+                    "actions": [
+                        {"type": "Action.Execute", "title": label, "verb": "alice_approve",
+                         "data": {**btn_data_base, "alice_action": action_id}}
+                        for label, action_id in (
+                            ("Allow Once", "approve_once"), ("Allow Session", "approve_session"),
+                            ("Always Allow", "approve_always"), ("Deny", "deny"),
+                        )
+                    ],
+                },
+            }
+            try:
+                msg_id = await self._rest.send_activity(
+                    chat_id, text="Approval required", attachments=[card_attachment],
+                )
+                return SendResult(success=True, message_id=msg_id)
+            except Exception as e:
+                return SendResult(success=False, error=str(e), retryable=True)
         if not self._app:
             return SendResult(success=False, error="Teams app not initialized")
 
@@ -1153,6 +1288,16 @@ class TeamsAdapter(BasePlatformAdapter):
         reply_to: Optional[str] = None,
         metadata: Optional[Dict[str, Any]] = None,
     ) -> SendResult:
+        if self._rest:
+            formatted = self.format_message(content)
+            chunks = self.truncate_message(formatted)
+            last_message_id = None
+            for chunk in chunks:
+                try:
+                    last_message_id = await self._rest.send_activity(chat_id, text=chunk, reply_to=reply_to)
+                except Exception as e:
+                    return SendResult(success=False, error=str(e), retryable=True)
+            return SendResult(success=True, message_id=last_message_id)
         if not self._app:
             return SendResult(success=False, error="Teams app not initialized")
 
@@ -1183,6 +1328,12 @@ class TeamsAdapter(BasePlatformAdapter):
         return SendResult(success=True, message_id=last_message_id)
 
     async def send_typing(self, chat_id: str, metadata: Optional[Dict[str, Any]] = None) -> None:
+        if self._rest:
+            try:
+                await self._rest.send_typing(chat_id)
+            except Exception:
+                pass
+            return
         if not self._app:
             return
         try:

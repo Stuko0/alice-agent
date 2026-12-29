@@ -399,11 +399,21 @@ class TestTeamsInteractiveSetup:
 
 class TestTeamsConnect:
     @pytest.mark.anyio
-    async def test_connect_fails_without_sdk(self, monkeypatch):
+    async def test_connect_succeeds_without_sdk_on_rest_transport(self, monkeypatch):
         monkeypatch.setattr(_teams_mod, "TEAMS_SDK_AVAILABLE", False)
-        # Simulate the SDK being unavailable AND not installable (offline /
-        # locked-down env): the lazy-installer can't rebind the globals, so
-        # TEAMS_SDK_AVAILABLE stays False and connect() must fail.
+        monkeypatch.setattr("alice_cli.config.read_raw_config", lambda: {"teams": {"transport": "rest"}})
+        adapter = TeamsAdapter(_make_config(
+            client_id="id", client_secret="secret", tenant_id="tenant",
+        ))
+        try:
+            assert await adapter.connect() is True
+        finally:
+            await adapter.disconnect()
+
+    @pytest.mark.anyio
+    async def test_legacy_python_transport_fails_without_sdk(self, monkeypatch):
+        monkeypatch.setattr(_teams_mod, "TEAMS_SDK_AVAILABLE", False)
+        monkeypatch.setattr("alice_cli.config.read_raw_config", lambda: {"teams": {"transport": "python"}})
         monkeypatch.setattr(
             "tools.lazy_deps.ensure_and_bind",
             lambda *_a, **_k: False,
@@ -411,8 +421,7 @@ class TestTeamsConnect:
         adapter = TeamsAdapter(_make_config(
             client_id="id", client_secret="secret", tenant_id="tenant",
         ))
-        result = await adapter.connect()
-        assert result is False
+        assert await adapter.connect() is False
 
     @pytest.mark.anyio
     async def test_connect_fails_without_credentials(self):
