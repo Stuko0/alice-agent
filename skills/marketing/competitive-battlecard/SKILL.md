@@ -1,0 +1,64 @@
+---
+name: competitive-battlecard
+description: "Draft sourced competitive battlecards for sales."
+version: 1.0.0
+author: Stuko (Stuko0)
+license: MIT
+platforms: [linux, macos, windows]
+metadata:
+  alice:
+    tags: [Product-Marketing, Battlecard, Competitive, Sales, Research]
+    related_skills: [product-positioning, social-listening, brand-critique]
+---
+
+# Competitive Battlecard Skill
+
+Build evidence-backed competitive battlecards using public docs, changelogs
+and `web_extract`. It never invents competitor defects or claims unverified
+pricing.
+
+## When to Use
+
+- Sales enablement for a specific competitor or category.
+- Comparing integration, license, deployment or security posture.
+- Preparing objection handling grounded in verifiable facts.
+
+## Prerequisites
+
+- `product-positioning` brief and `brand-canon`.
+- `web_search` / `web_extract` for primary sources.
+
+## How to Run
+
+1. Read `templates/battlecard.md` with `read_file`.
+2. Collect primary sources for both products (docs, pricing pages, repos).
+3. Fill comparisons with `source` per row; mark unknown cells `Unknown`.
+4. Derive talk tracks only from documented differences.
+5. Run `brand-critique` on the resulting card.
+
+## Quick Reference
+
+| Section | Content |
+|---|---|
+| Where we win | Verified differentiators + source |
+| Where they win | Honest parity gaps |
+| Objections | Question → response → source |
+| Traps | Claims to avoid making |
+
+## Procedure
+
+1. Quote or link sources; never paraphrase into stronger claims.
+2. Record the access/verification date for every source.
+3. Flag facts likely to change (pricing, model catalogs, limits).
+4. Escalate to human review before distribution.
+
+## Pitfalls
+
+- Do not use CJK sources or locales in Alice docs/cards.
+- Never claim «#1» or «guaranteed» superiority.
+- Stale battlecards mislead sales more than no battlecard.
+
+## Verification
+
+- Every comparison row has a source and date.
+- Unknowns are marked, not guessed; `brand-critique` passes.
