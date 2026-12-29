@@ -319,6 +319,18 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'category',
+                  label: 'security',
+                  key: 'skills-bundled-security',
+                  collapsed: true,
+                  items: [
+                    'user-guide/skills/bundled/security/security-agent-redteam',
+                    'user-guide/skills/bundled/security/security-ast10-skill-review',
+                    'user-guide/skills/bundled/security/security-identity-audit',
+                    'user-guide/skills/bundled/security/security-secure-diff-review',
+                  ],
+                },
+                {
+                  type: 'category',
                   label: 'smart-home',
                   key: 'skills-bundled-smart-home',
                   collapsed: true,
@@ -609,7 +621,6 @@ const sidebars: SidebarsConfig = {
                   collapsed: true,
                   items: [
                     'user-guide/skills/optional/security/security-1password',
-                    'user-guide/skills/optional/security/security-godmode',
                     'user-guide/skills/optional/security/security-oss-forensics',
                     'user-guide/skills/optional/security/security-sherlock',
                     'user-guide/skills/optional/security/security-web-pentest',
