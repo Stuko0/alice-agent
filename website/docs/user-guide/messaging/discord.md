@@ -686,6 +686,12 @@ Alice Agent supports Discord voice messages:
 - **Text-to-speech**: Use `/voice tts` to have the bot send spoken audio responses alongside text replies.
 - **Discord voice channels**: Alice can also join a voice channel, listen to users speaking, and talk back in the channel.
 
+The base `discord.py` install is intentionally lightweight (no `[voice]` extra).
+Voice channel encryption is opt-in: install `pynacl` (`pip install pynacl`) only
+if you enable Discord voice channels, or run an external Lavalink node for audio
+playback. Text, reactions, threads, slash commands and media require no voice
+dependencies.
+
 For the full setup and operational guide, see:
 - [Voice Mode](/user-guide/features/voice-mode)
 - [Use Voice Mode with Alice](/guides/use-voice-mode-with-alice)

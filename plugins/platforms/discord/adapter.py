@@ -529,9 +529,15 @@ class VoiceReceiver:
         encrypted = bytes(payload_with_nonce[:-4])
 
         try:
-            import nacl.secret  # noqa: E402 — delayed import, only in voice path
+            import nacl.secret  # noqa: E402 — opt-in voice dependency (PyNaCl)
             box = nacl.secret.Aead(self._secret_key)
             decrypted = box.decrypt(encrypted, header, bytes(nonce))
+        except ImportError:
+            logger.warning(
+                "Discord voice requires the optional PyNaCl package; "
+                "install it with `pip install pynacl` to enable voice"
+            )
+            return
         except Exception as e:
             if self._packet_debug_count <= 10:
                 logger.warning("NaCl decrypt failed: %s (hdr=%d, enc=%d)", e, header_size, len(encrypted))
