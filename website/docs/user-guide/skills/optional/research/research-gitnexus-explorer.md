@@ -100,7 +100,7 @@ cd "$GITNEXUS_DIR/gitnexus-web" && npx vite build
 
 ```bash
 cd /path/to/target-repo
-npx gitnexus analyze --skip-agents-md
+npx -y gitnexus@1.6.12 analyze --skip-agents-md
 rm -rf .claude/    # remove Claude Code-specific artifacts
 ```
 
@@ -165,7 +165,7 @@ http.createServer((req, res) => {
 
 ```bash
 # Terminal 1: GitNexus backend API
-npx gitnexus serve &
+npx -y gitnexus@1.6.12 serve &
 
 # Terminal 2: Proxy (web UI + API on one port)
 node "$GITNEXUS_DIR/proxy.mjs" "$GITNEXUS_DIR/gitnexus-web/dist" 8888 &
@@ -202,7 +202,7 @@ pkill -f cloudflared
 
 # Remove index from the target repo
 cd /path/to/target-repo
-npx gitnexus clean
+npx -y gitnexus@1.6.12 clean
 rm -rf .claude/
 ```
 
@@ -217,7 +217,7 @@ rm -rf .claude/
   proxy avoids this entirely.
 
 - **The web UI does NOT create `.claude/` or `CLAUDE.md`.** Those are created by
-  `npx gitnexus analyze`. Use `--skip-agents-md` to suppress the markdown files,
+  `npx -y gitnexus@1.6.12 analyze`. Use `--skip-agents-md` to suppress the markdown files,
   then `rm -rf .claude/` for the rest. These are Claude Code integrations that
   alice-agent users don't need.
 

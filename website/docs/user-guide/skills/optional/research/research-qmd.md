@@ -76,9 +76,9 @@ brew install sqlite
 ### Install qmd
 
 ```bash
-npm install -g @tobilu/qmd
+npm install -g @tobilu/qmd@2.9.0
 # or with Bun:
-bun install -g @tobilu/qmd
+bun install -g @tobilu/qmd@2.9.0
 ```
 
 First run auto-downloads 3 local GGUF models (~2GB total):

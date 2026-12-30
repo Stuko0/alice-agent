@@ -36,7 +36,7 @@ def test_optional_research_skills_follow_hardline():
 
 def test_research_cli_installs_are_version_pinned():
     install_re = re.compile(
-        r"\b(?:pip|pipx|npm)\s+install(?:\s+--upgrade)?\s+"
+        r"\b(?:pip|pipx|npm|bun)\s+install(?:\s+--upgrade)?\s+"
         r"(?:\"(?P<q>[^\"]+)\"|(?P<u>[^\s]+))",
         re.MULTILINE,
     )
