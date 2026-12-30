@@ -374,4 +374,5 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         except Exception as e:
             ctx._log.exception("POST /api/cron/blueprints/instantiate failed")
             raise ctx.HTTPException(status_code=400, detail=str(e))
-    globals().update({name: locals()[name] for name in ('list_cron_jobs', 'get_cron_job', 'list_cron_job_runs', 'create_cron_job', 'get_cron_delivery_targets', 'update_cron_job', 'pause_cron_job', 'resume_cron_job', 'trigger_cron_job', 'delete_cron_job', 'list_cron_blueprints', 'instantiate_blueprint')})
+    _handlers = locals()
+    globals().update({name: _handlers[name] for name in ('list_cron_jobs', 'get_cron_job', 'list_cron_job_runs', 'create_cron_job', 'get_cron_delivery_targets', 'update_cron_job', 'pause_cron_job', 'resume_cron_job', 'trigger_cron_job', 'delete_cron_job', 'list_cron_blueprints', 'instantiate_blueprint')})

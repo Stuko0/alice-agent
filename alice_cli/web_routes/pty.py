@@ -625,4 +625,5 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
                     if not subs:
                         event_channels.pop(channel, None)
-    globals().update({name: locals()[name] for name in ('transcribe_audio_upload', 'get_elevenlabs_voices', 'speak_text', 'pty_ws', 'api_upload', 'gateway_ws', 'events_ws')})
+    _handlers = locals()
+    globals().update({name: _handlers[name] for name in ('transcribe_audio_upload', 'get_elevenlabs_voices', 'speak_text', 'pty_ws', 'api_upload', 'gateway_ws', 'events_ws')})
