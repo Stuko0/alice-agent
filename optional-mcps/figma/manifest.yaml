@@ -1,0 +1,32 @@
+# Alice MCP catalog entry — curated via PR review.
+# Presence in this directory = approval. Merged via PR review.
+manifest_version: 1
+
+name: figma
+description: "Read Figma design context, variables and screenshots via MCP."
+source: https://developers.figma.com/docs/figma-mcp-server/
+
+# Figma's official remote Streamable HTTP MCP server with browser OAuth.
+# Alice's MCP OAuth manager handles discovery, PKCE, token exchange/refresh.
+transport:
+  type: http
+  url: https://mcp.figma.com/mcp
+
+auth:
+  type: oauth
+
+# Leave default_enabled unset: probe the server's tool list on first connect
+# and prune any canvas-mutating / write tools in the install-time checklist.
+# Design reference reading is the default posture; writing back to Figma
+# requires explicit human approval.
+
+post_install: |
+  On first connection, Alice opens a browser for Figma OAuth. Grant the
+  minimum file access needed and use link-based context (file key / node).
+
+  Prefer read-only design context (components, variables, screenshots) to
+  ground `design-reference-brief`, `design-md` and `ui-preflight`. Keep
+  canvas-mutating tools disabled unless you explicitly opt in; any write-back
+  must be staged and approved by a human.
+
+  Start a new Alice session to load the tools.

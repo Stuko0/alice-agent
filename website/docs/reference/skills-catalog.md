@@ -43,11 +43,15 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 | [`architecture-diagram`](/docs/user-guide/skills/bundled/creative/creative-architecture-diagram) | Dark-themed SVG architecture/cloud/infra diagrams as HTML. | `creative/architecture-diagram` |
 | [`claude-design`](/docs/user-guide/skills/bundled/creative/creative-claude-design) | Design one-off HTML artifacts (landing, deck, prototype). | `creative/claude-design` |
 | [`design-md`](/docs/user-guide/skills/bundled/creative/creative-design-md) | Author/validate/export Google's DESIGN.md token spec files. | `creative/design-md` |
+| [`design-reference-brief`](/docs/user-guide/skills/bundled/creative/creative-design-reference-brief) | Pin visual references into a versioned design brief. | `creative/design-reference-brief` |
 | [`excalidraw`](/docs/user-guide/skills/bundled/creative/creative-excalidraw) | Hand-drawn Excalidraw JSON diagrams (arch, flow, seq). | `creative/excalidraw` |
 | [`humanizer`](/docs/user-guide/skills/bundled/creative/creative-humanizer) | Humanize text: strip AI-isms and add real voice. | `creative/humanizer` |
+| [`motion-review`](/docs/user-guide/skills/bundled/creative/creative-motion-review) | Review UI motion timing, easing and reduced-motion. | `creative/motion-review` |
 | [`p5js`](/docs/user-guide/skills/bundled/creative/creative-p5js) | p5.js sketches: gen art, shaders, interactive, 3D. | `creative/p5js` |
 | [`popular-web-designs`](/docs/user-guide/skills/bundled/creative/creative-popular-web-designs) | 54 real design systems (Stripe, Linear, Vercel) as HTML/CSS. | `creative/popular-web-designs` |
 | [`sketch`](/docs/user-guide/skills/bundled/creative/creative-sketch) | Throwaway HTML mockups: 2-3 design variants to compare. | `creative/sketch` |
+| [`ui-critique`](/docs/user-guide/skills/bundled/creative/creative-ui-critique) | Critique and polish existing UI with slop diagnostics. | `creative/ui-critique` |
+| [`ui-preflight`](/docs/user-guide/skills/bundled/creative/creative-ui-preflight) | Pre-ship HTML/CSS accessibility and motion audit. | `creative/ui-preflight` |
 
 ## data-science
 

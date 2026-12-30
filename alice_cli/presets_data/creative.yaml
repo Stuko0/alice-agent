@@ -16,12 +16,18 @@ skills:
   - design-md
   - claude-design
   - popular-web-designs
+  - ui-preflight
+  - ui-critique
+  - motion-review
+  - design-reference-brief
+  - brand-canon
+  - creative-brief
   - humanizer
   - excalidraw
-  - baoyu-infographic
   - audiocraft
 toolsets:
   - web
+  - browser
   - file
   - image_gen
   - video_gen

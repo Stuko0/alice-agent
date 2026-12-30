@@ -1,0 +1,26 @@
+id: ui-design
+label: UI & design engineering
+description: Focused UI design, token specs, critique and pre-ship accessibility checks.
+skills:
+  - claude-design
+  - sketch
+  - design-md
+  - popular-web-designs
+  - ui-preflight
+  - ui-critique
+  - motion-review
+  - design-reference-brief
+  - brand-canon
+  - website-clone
+toolsets:
+  - web
+  - browser
+  - file
+  - vision
+  - image_gen
+  - skills
+  - todo
+  - memory
+  - clarify
+plugins: []
+mcps: []

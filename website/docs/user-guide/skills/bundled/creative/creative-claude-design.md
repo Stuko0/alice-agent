@@ -55,6 +55,12 @@ Rule of thumb:
 
 These compose: use `popular-web-designs` for the visual vocabulary, `claude-design` for how to turn a brief into a thoughtful local HTML file, and `design-md` when the output is the token file rather than a rendered artifact.
 
+Companion modular packs (load only the one you need, to keep context small):
+`ui-preflight` for deterministic pre-ship accessibility/motion checks,
+`ui-critique` for diagnose-first polishing of an existing UI (the 10 slop tells
+live in its `references/slop-tells.md`), `motion-review` for animation timing,
+and `design-reference-brief` to pin reference aesthetics into a versioned file.
+
 ## Runtime Mode
 
 You are running in **CLI/API mode**, not the Claude Design hosted web UI.
