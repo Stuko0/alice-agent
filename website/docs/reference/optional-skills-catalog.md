@@ -245,6 +245,19 @@ alice skills uninstall <skill-name>
 |-------|-------------|
 | [**cloudflare-temporary-deploy**](/docs/user-guide/skills/optional/web-development/web-development-cloudflare-temporary-deploy) | Deploy a Worker live, no account, via wrangler --temporary. |
 
+## wondelai
+
+| Skill | Description |
+|-------|-------------|
+| [**clean-architecture**](/docs/user-guide/skills/optional/wondelai/wondelai-clean-architecture) | Separate domain logic from frameworks and delivery. |
+| [**clean-code**](/docs/user-guide/skills/optional/wondelai/wondelai-clean-code) | Apply readable naming, small functions and clean tests. |
+| [**design-code-architecture**](/docs/user-guide/skills/optional/wondelai/wondelai-design-code-architecture) | Record reversible architecture decisions before coding. |
+| [**refactoring-patterns**](/docs/user-guide/skills/optional/wondelai/wondelai-refactoring-patterns) | Apply named behavior-preserving code transformations. |
+| [**refactoring-ui**](/docs/user-guide/skills/optional/wondelai/wondelai-refactoring-ui) | Improve visual hierarchy, spacing and UI polish. |
+| [**remove-technical-debt**](/docs/user-guide/skills/optional/wondelai/wondelai-remove-technical-debt) | Pay codebase debt down with characterization tests. |
+| [**technical-documentation**](/docs/user-guide/skills/optional/wondelai/wondelai-technical-documentation) | Write clear API references and developer docs. |
+| [**ux-heuristics**](/docs/user-guide/skills/optional/wondelai/wondelai-ux-heuristics) | Audit interfaces using Nielsen usability heuristics. |
+
 ---
 
 ## Contributing Optional Skills

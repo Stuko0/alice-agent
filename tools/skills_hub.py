@@ -524,6 +524,11 @@ class GitHubSource(SkillSource):
         # https://github.com/NVIDIA/skills/tree/main/skills
         {"repo": "NVIDIA/skills", "path": "skills/"},
         {"repo": "garrytan/gstack", "path": ""},
+        # Wondel.ai open-source skill library (MIT, 67 skills at repo root).
+        # Discovered as `community` (not TRUSTED_REPOS) and always scanned by
+        # skills_guard / ast10_review before install. A curated, frontmatter-
+        # normalized subset also ships under `optional-skills/wondelai/`.
+        {"repo": "wondelai/skills", "path": ""},
     ]
 
     def __init__(self, auth: GitHubAuth, extra_taps: Optional[List[Dict]] = None):
