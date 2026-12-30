@@ -1,14 +1,14 @@
 ---
-title: "Qmd"
+title: "Qmd — Search local notes and docs with hybrid retrieval"
 sidebar_label: "Qmd"
-description: "Search personal knowledge bases, notes, docs, and meeting transcripts locally using qmd — a hybrid retrieval engine with BM25, vector search, and LLM reranking"
+description: "Search local notes and docs with hybrid retrieval"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Qmd
 
-Search personal knowledge bases, notes, docs, and meeting transcripts locally using qmd — a hybrid retrieval engine with BM25, vector search, and LLM reranking. Supports CLI and MCP integration.
+Search local notes and docs with hybrid retrieval.
 
 ## Skill metadata
 

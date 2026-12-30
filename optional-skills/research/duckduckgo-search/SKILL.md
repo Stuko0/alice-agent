@@ -1,6 +1,6 @@
 ---
 name: duckduckgo-search
-description: Free web search via DuckDuckGo — text, news, images, videos. No API key needed. Prefer the `ddgs` CLI when installed; use the Python DDGS library only after verifying that `ddgs` is available in the current runtime.
+description: "Free DuckDuckGo web search via ddgs CLI or Python."
 version: 1.3.0
 author: gamedevCloudy
 license: MIT

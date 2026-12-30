@@ -1,6 +1,6 @@
 ---
 name: scrapling
-description: Web scraping with Scrapling - HTTP fetching, stealth browser automation, Cloudflare bypass, and spider crawling via CLI and Python.
+description: "Scrape web pages with Scrapling CLI and Python."
 version: 1.0.0
 author: FEUAZUR
 license: MIT

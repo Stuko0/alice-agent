@@ -1,14 +1,14 @@
 ---
-title: "Parallel Cli"
+title: "Parallel Cli — Parallel CLI for web search, extraction and research"
 sidebar_label: "Parallel Cli"
-description: "Optional vendor skill for Parallel CLI — agent-native web search, extraction, deep research, enrichment, FindAll, and monitoring"
+description: "Parallel CLI for web search, extraction and research"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Parallel Cli
 
-Optional vendor skill for Parallel CLI — agent-native web search, extraction, deep research, enrichment, FindAll, and monitoring. Prefer JSON output and non-interactive flows.
+Parallel CLI for web search, extraction and research.
 
 ## Skill metadata
 

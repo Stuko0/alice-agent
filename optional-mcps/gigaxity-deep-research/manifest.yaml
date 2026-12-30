@@ -1,0 +1,67 @@
+# Alice MCP catalog entry — curated via PR review.
+# Presence in this directory = approval. Merged via PR review.
+manifest_version: 1
+
+name: gigaxity-deep-research
+description: "Open-source multi-source research MCP with citation binding."
+source: https://github.com/yoloshii/gigaxity-deep-research
+
+# MIT-licensed Python/FastAPI research orchestrator: RRF fusion across
+# SearXNG (+ optional Tavily/LinkUp/Brave/Parallel) and citation-bound
+# synthesis with contradiction surfacing. Pinned to a commit SHA — no float.
+transport:
+  type: stdio
+  command: "${INSTALL_DIR}/.venv/bin/python"
+  args:
+    - "${INSTALL_DIR}/run_mcp.py"
+
+install:
+  type: git
+  url: https://github.com/yoloshii/gigaxity-deep-research.git
+  ref: 519c3ae0e8864f11791875a3e23b8e44db62d85f
+  bootstrap:
+    - "python3 -m venv .venv"
+    - ".venv/bin/pip install -e ."
+
+auth:
+  type: api_key
+  env:
+    - name: RESEARCH_LLM_API_KEY
+      prompt: "OpenAI-compatible LLM API key (e.g. OpenRouter)"
+      required: true
+      secret: true
+    - name: RESEARCH_LLM_API_BASE
+      prompt: "OpenAI-compatible chat-completions base URL"
+      default: "https://openrouter.ai/api/v1"
+      required: false
+      secret: false
+    - name: RESEARCH_LLM_MODEL
+      prompt: "Synthesis model"
+      default: "qwen/qwen3-30b-a3b-thinking-2507"
+      required: false
+      secret: false
+    - name: RESEARCH_SEARXNG_HOST
+      prompt: "Self-hosted SearXNG base URL"
+      default: "http://127.0.0.1:8888"
+      required: false
+      secret: false
+
+tools:
+  default_enabled:
+    - search
+    - vertical_search
+    - discover
+    - synthesize
+    - reason
+    - research
+
+post_install: |
+  SearXNG is the primary search source and must be reachable at
+  RESEARCH_SEARXNG_HOST (self-hosted or a trusted instance); optional search
+  connectors (Tavily, LinkUp, Brave, Parallel) are configured separately in
+  the server's .env. Secrets live only in ~/.alice/.env.
+
+  Pair this MCP with the bundled `deep-research` skill: use the skill's
+  evidence ledger for claim-to-URL binding and explicit contradiction
+  tracking, and pin the tool schemas under `mcp.proxy.pinned_tools`.
+  Start a new Alice session to load the tools.

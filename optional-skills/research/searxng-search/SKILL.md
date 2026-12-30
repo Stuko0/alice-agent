@@ -1,6 +1,6 @@
 ---
 name: searxng-search
-description: Free meta-search via SearXNG — aggregates results from 70+ search engines. Self-hosted or use a public instance. No API key needed. Falls back automatically when the web search toolset is unavailable.
+description: "Self-hosted SearXNG meta-search with no API key."
 version: 1.0.0
 author: alice-agent
 license: MIT

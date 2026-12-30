@@ -8,7 +8,7 @@ description: "Passive domain reconnaissance using Python stdlib"
 
 # Domain Intel
 
-Passive domain reconnaissance using Python stdlib. Subdomain discovery, SSL certificate inspection, WHOIS lookups, DNS records, domain availability checks, and bulk multi-domain analysis. No API keys required.
+Passive domain reconnaissance using Python stdlib.
 
 ## Skill metadata
 
@@ -16,6 +16,7 @@ Passive domain reconnaissance using Python stdlib. Subdomain discovery, SSL cert
 |---|---|
 | Source | Optional — install with `alice skills install official/research/domain-intel` |
 | Path | `optional-skills/research/domain-intel` |
+| Author | Alice Agent |
 | Platforms | linux, macos, windows |
 
 ## Reference: full SKILL.md

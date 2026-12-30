@@ -1,6 +1,6 @@
 ---
 name: gitnexus-explorer
-description: Index a codebase with GitNexus and serve an interactive knowledge graph via web UI + Cloudflare tunnel.
+description: "Index a codebase and serve an interactive graph."
 version: 1.0.0
 author: Alice Agent + Teknium
 license: MIT

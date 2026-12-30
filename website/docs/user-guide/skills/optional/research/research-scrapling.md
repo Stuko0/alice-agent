@@ -1,14 +1,14 @@
 ---
-title: "Scrapling"
+title: "Scrapling — Scrape web pages with Scrapling CLI and Python"
 sidebar_label: "Scrapling"
-description: "Web scraping with Scrapling - HTTP fetching, stealth browser automation, Cloudflare bypass, and spider crawling via CLI and Python"
+description: "Scrape web pages with Scrapling CLI and Python"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Scrapling
 
-Web scraping with Scrapling - HTTP fetching, stealth browser automation, Cloudflare bypass, and spider crawling via CLI and Python.
+Scrape web pages with Scrapling CLI and Python.
 
 ## Skill metadata
 

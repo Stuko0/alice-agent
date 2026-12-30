@@ -74,6 +74,7 @@ Related hand-written references: `toolsets-reference.md`,
 | `adzviser` | http | api_key | https://adzviser.com/mcp |
 | `dataforseo` | stdio | api_key | https://github.com/dataforseo/mcp-server-typescript |
 | `figma` | http | oauth | https://developers.figma.com/docs/figma-mcp-server/ |
+| `gigaxity-deep-research` | stdio | api_key | https://github.com/yoloshii/gigaxity-deep-research |
 | `github` | stdio | api_key | https://github.com/modelcontextprotocol/servers/tree/main/src/github |
 | `hubspot` | http | oauth | https://developers.hubspot.com/docs/build-with-ai/remote-mcp-server |
 | `limrun` | http | oauth | https://docs.limrun.com/guides/mobile-simulator-mcp |

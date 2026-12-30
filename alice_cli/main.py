@@ -12423,7 +12423,7 @@ _BUILTIN_SUBCOMMANDS = frozenset(
         "project", "proxy",
         "prompt-size",
         "send", "sessions", "setup",
-        "skills", "slack", "status", "tools", "uninstall", "update",
+        "skills", "slack", "status", "tools", "uninstall", "update", "wiki",
         "version", "webhook", "whatsapp", "whatsapp-cloud", "chat", "secrets", "security",
         # Help-ish invocations — plugin commands not being listed in
         # top-level --help is an acceptable trade-off for skipping an
@@ -13459,6 +13459,13 @@ def main():
         _register_journey_cli(journey_parser)
     except Exception as _exc:
         logging.getLogger(__name__).debug("journey CLI wiring failed: %s", _exc)
+
+    # =========================================================================
+    # wiki command — profile-local knowledge base from the learning graph
+    # =========================================================================
+    from alice_cli.subcommands.wiki import build_wiki_parser
+
+    build_wiki_parser(subparsers)
 
     # =========================================================================
     # memory command  (parser built in alice_cli/subcommands/memory.py)
