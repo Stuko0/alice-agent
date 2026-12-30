@@ -15,13 +15,13 @@ if [ -z "$QUERY" ]; then
     echo "  $0 'python async programming' 5"
     echo "  $0 'latest AI news' 10"
     echo ""
-    echo "Requires: pip install ddgs"
+    echo "Requires: pip install ddgs==9.16.3"
     exit 1
 fi
 
 # Check if ddgs is available
 if ! command -v ddgs &> /dev/null; then
-    echo "Error: ddgs not found. Install with: pip install ddgs"
+    echo "Error: ddgs not found. Install with: pip install ddgs==9.16.3"
     exit 1
 fi
 

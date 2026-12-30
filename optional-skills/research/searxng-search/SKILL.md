@@ -124,23 +124,6 @@ for r in data.get("results", []):
     print()
 ```
 
-## Method 3: searxng-data Python Package
-
-For more structured access, install the `searxng-data` package:
-
-```bash
-pip install searxng-data
-```
-
-```python
-from searxng_data import engines
-
-# List available engines
-print(engines.list_engines())
-```
-
-Note: This package only provides engine metadata, not the search API itself.
-
 ## Self-Hosting SearXNG
 
 To run your own SearXNG instance:
@@ -157,7 +140,7 @@ SEARXNG_URL=http://localhost:8888
 
 Or install via pip:
 ```bash
-pip install searxng
+pip install searxng==0.1.2
 # Edit /etc/searxng/settings.yml
 searxng-run
 ```

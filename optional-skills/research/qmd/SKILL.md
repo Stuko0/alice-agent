@@ -58,7 +58,7 @@ brew install sqlite
 ### Install qmd
 
 ```bash
-npm install -g @tobilu/qmd
+npm install -g @tobilu/qmd@2.9.0
 # or with Bun:
 bun install -g @tobilu/qmd
 ```

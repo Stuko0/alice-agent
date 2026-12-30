@@ -52,13 +52,13 @@ brew install parallel-web/tap/parallel-cli
 ### npm
 
 ```bash
-npm install -g parallel-web-cli
+npm install -g parallel-web-cli@1.1.0
 ```
 
 ### Python package
 
 ```bash
-pip install "parallel-web-tools[cli]"
+pip install "parallel-web-tools[cli]==1.1.0"
 ```
 
 ### Standalone installer
@@ -70,7 +70,7 @@ curl -fsSL https://parallel.ai/install.sh | bash
 If you want an isolated Python install, `pipx` can also work:
 
 ```bash
-pipx install "parallel-web-tools[cli]"
+pipx install "parallel-web-tools[cli]==1.1.0"
 pipx ensurepath
 ```
 
@@ -376,7 +376,7 @@ Update commands:
 
 ```bash
 parallel-cli update
-pip install --upgrade parallel-web-tools
+pip install --upgrade "parallel-web-tools[cli]==1.1.0"
 parallel-cli config auto-update-check off
 ```
 

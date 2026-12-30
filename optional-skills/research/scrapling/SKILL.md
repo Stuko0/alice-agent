@@ -31,18 +31,18 @@ prerequisites:
 ## Installation
 
 ```bash
-pip install "scrapling[all]"
+pip install "scrapling[all]==0.5.4"
 scrapling install
 ```
 
 Minimal install (HTTP only, no browser):
 ```bash
-pip install scrapling
+pip install scrapling==0.5.4
 ```
 
 With browser automation only:
 ```bash
-pip install "scrapling[fetchers]"
+pip install "scrapling[fetchers]==0.5.4"
 scrapling install
 ```
 

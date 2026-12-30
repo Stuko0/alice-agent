@@ -211,7 +211,7 @@ These skills assume a bioinformatics workstation. Common dependencies:
 
 ```bash
 # Python
-pip install biopython pysam cyvcf2 pybedtools pyBigWig scikit-allel anndata scanpy mygene
+pip install biopython==1.89 pysam==0.24.1 cyvcf2==0.35.1 pybedtools==0.12.1 pyBigWig==0.3.30 scikit-allel==1.3.13 anndata==0.14.0 scanpy==1.13.1 mygene==3.2.2
 
 # R/Bioconductor
 Rscript -e 'BiocManager::install(c("DESeq2","edgeR","Seurat","clusterProfiler","methylKit"))'

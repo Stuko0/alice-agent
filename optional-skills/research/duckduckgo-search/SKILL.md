@@ -44,7 +44,7 @@ Install `ddgs` only when DuckDuckGo search is specifically needed and the runtim
 
 ```bash
 # Python package + CLI entrypoint
-pip install ddgs
+pip install ddgs==9.16.3
 
 # Verify CLI
 ddgs --help
@@ -229,7 +229,7 @@ Then extract the best URL with `web_extract` or another content-retrieval tool.
 - **`max_results` is keyword-only**: `ddgs.text("query", 5)` raises an error. Use `ddgs.text("query", max_results=5)`.
 - **Do not assume the CLI exists**: Check `command -v ddgs` before using it.
 - **Do not assume `execute_code` can import `ddgs`**: `from ddgs import DDGS` may fail with `ModuleNotFoundError` unless that runtime was prepared separately.
-- **Package name**: The package is `ddgs` (previously `duckduckgo-search`). Install with `pip install ddgs`.
+- **Package name**: The package is `ddgs` (previously `duckduckgo-search`). Install with `pip install ddgs==9.16.3`.
 - **Don't confuse `-q` and `-m`** (CLI): `-q` is for the query, `-m` is for max results count.
 - **Empty results**: If `ddgs` returns nothing, it may be rate-limited. Wait a few seconds and retry.
 
