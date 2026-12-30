@@ -97,6 +97,7 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 | Skill | Description | Path |
 |-------|-------------|------|
 | [`update-suite`](/docs/user-guide/skills/bundled/maintenance/maintenance-update-suite) | Stage and approve skill updates with backup. | `maintenance/update-suite` |
+| [`wondelai-discovery`](/docs/user-guide/skills/bundled/maintenance/maintenance-wondelai-discovery) | Discover and install Wondel.ai MIT skills safely. | `maintenance/wondelai-discovery` |
 
 ## marketing
 

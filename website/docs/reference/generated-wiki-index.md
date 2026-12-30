@@ -100,6 +100,7 @@ Related hand-written references: `toolsets-reference.md`,
 
 | Preset | Skills | Toolsets | MCPs |
 |---|---:|---:|---:|
+| `code-quality` | 10 | 8 | 0 |
 | `creative` | 23 | 11 | 0 |
 | `developer` | 19 | 12 | 1 |
 | `home` | 6 | 9 | 0 |

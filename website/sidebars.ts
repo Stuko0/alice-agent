@@ -246,6 +246,7 @@ const sidebars: SidebarsConfig = {
                   collapsed: true,
                   items: [
                     'user-guide/skills/bundled/maintenance/maintenance-update-suite',
+                    'user-guide/skills/bundled/maintenance/maintenance-wondelai-discovery',
                   ],
                 },
                 {

@@ -1,0 +1,25 @@
+id: code-quality
+label: Code quality & architecture
+description: Curated Wondel.ai (MIT) frameworks plus deterministic review gates.
+skills:
+  - clean-code
+  - clean-architecture
+  - refactoring-patterns
+  - remove-technical-debt
+  - design-code-architecture
+  - technical-documentation
+  - wondelai-discovery
+  - secure-diff-review
+  - ast10-skill-review
+  - evidence-gate
+toolsets:
+  - web
+  - browser
+  - file
+  - terminal
+  - skills
+  - todo
+  - memory
+  - clarify
+plugins: []
+mcps: []
