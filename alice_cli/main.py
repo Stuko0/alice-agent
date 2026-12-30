@@ -9577,6 +9577,13 @@ def cmd_update(args):
             print("  or use the internal package distribution mechanism.")
             sys.exit(0)
 
+    if getattr(args, "audit", False):
+        import json
+        from alice_cli.update_audit import collect_update_audit
+        report = collect_update_audit(include_hub=bool(getattr(args, "hub_updates", False)))
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+
     if getattr(args, "check", False):
         # --check honors --branch so the "any new commits?" answer matches
         # what a subsequent `alice update --branch=<x>` would actually pull.

@@ -32,6 +32,18 @@ def build_update_parser(subparsers, *, cmd_update: Callable) -> None:
         help="Check whether an update is available without installing anything",
     )
     update_parser.add_argument(
+        "--audit",
+        action="store_true",
+        default=False,
+        help="Report unified offline drift across deps, skills, MCPs and toolsets (read-only)",
+    )
+    update_parser.add_argument(
+        "--hub-updates",
+        action="store_true",
+        default=False,
+        help="With --audit, also query skill hubs for upstream updates (network)",
+    )
+    update_parser.add_argument(
         "--no-backup",
         action="store_true",
         default=False,
