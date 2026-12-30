@@ -1,0 +1,67 @@
+"""Contract tests for composable dashboard API route modules."""
+
+import json
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from alice_cli.web_server import app
+from alice_cli.web_routes import RouteDeps, safe_call
+
+EXPECTED_OPS_ROUTES = {
+    ("GET", "/api/curator"),
+    ("PUT", "/api/curator/paused"),
+    ("POST", "/api/curator/run"),
+    ("GET", "/api/learning/graph"),
+    ("GET", "/api/learning/node"),
+    ("DELETE", "/api/learning/node"),
+    ("PUT", "/api/learning/node"),
+    ("POST", "/api/ops/prompt-size"),
+    ("POST", "/api/ops/dump"),
+    ("POST", "/api/ops/config-migrate"),
+    ("POST", "/api/ops/debug-share"),
+}
+
+
+def test_extracted_ops_routes_registered():
+    registered = {
+        (method, route.path)
+        for route in app.routes
+        if hasattr(route, "methods") and hasattr(route, "path")
+        for method in (route.methods or [])
+    }
+    assert EXPECTED_OPS_ROUTES.issubset(registered)
+
+
+def test_route_modules_do_not_import_god_file():
+    root = Path(__file__).resolve().parents[2] / "alice_cli" / "web_routes"
+    for path in root.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert "alice_cli.web_server" not in text, path
+
+
+def test_safe_call_returns_default_on_failure():
+    class Mod:
+        @staticmethod
+        def ok():
+            return 42
+
+        @staticmethod
+        def bad():
+            raise RuntimeError("boom")
+
+    assert safe_call(Mod, "ok", 0) == 42
+    assert safe_call(Mod, "bad", 0) == 0
+    assert safe_call(Mod, "missing", "fallback") == "fallback"
+
+
+def test_ops_route_invokes_injected_deps(tmp_path, monkeypatch):
+    from alice_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN
+
+    monkeypatch.setenv("ALICE_HOME", str(tmp_path))
+    # /api/curator is read-only and uses deps.safe_call via the injected RouteDeps.
+    client = TestClient(app, raise_server_exceptions=False)
+    client.headers[_SESSION_HEADER_NAME] = _SESSION_TOKEN
+    resp = client.get("/api/curator")
+    assert resp.status_code == 200, resp.text
+    assert isinstance(resp.json(), dict)
