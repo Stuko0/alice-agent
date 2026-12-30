@@ -125,10 +125,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def get_cron_job(job_id: str, profile: Optional[str] = None):
         selected = profile or ctx._find_cron_job_profile(job_id)
         if not selected:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         job = ctx._call_cron_for_profile(selected, "get_job", job_id)
         if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         return job
 
     @app.get("/api/cron/jobs/{job_id}/runs")
@@ -163,7 +163,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         db = ctx._open_session_db_for_profile(selected)
         try:
             runs = db.list_cron_job_runs(canonical, limit=limit_n, offset=0)
-            now = time.time()
+            now = ctx.time.time()
             for s in runs:
                 s["is_active"] = (
                     s.get("ended_at") is None
@@ -208,11 +208,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 workdir=ctx._cron_optional_text(body.workdir),
                 no_agent=no_agent,
             )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as e:
             ctx._log.exception("POST /api/cron/jobs failed")
-            raise HTTPException(status_code=400, detail=str(e))
+            raise ctx.HTTPException(status_code=400, detail=str(e))
 
     @app.get("/api/cron/delivery-targets")
     async def get_cron_delivery_targets():
@@ -245,12 +245,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def update_cron_job(job_id: str, body: CronJobUpdate, profile: Optional[str] = None):
         selected = profile or ctx._find_cron_job_profile(job_id)
         if not selected:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         try:
             profile_name, profile_home = ctx._cron_profile_home(selected)
             existing = ctx._call_cron_for_profile(profile_name, "get_job", job_id)
             if not existing:
-                raise HTTPException(status_code=404, detail="Job not found")
+                raise ctx.HTTPException(status_code=404, detail="Job not found")
             updates = ctx._normalize_dashboard_cron_updates(
                 body.updates,
                 profile_home,
@@ -267,55 +267,55 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     effective["skill"] = None
                 ctx._validate_dashboard_cron_effective_job(effective)
             job = ctx._call_cron_for_profile(profile_name, "update_job", job_id, updates)
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         return job
 
     @app.post("/api/cron/jobs/{job_id}/pause")
     async def pause_cron_job(job_id: str, profile: Optional[str] = None):
         selected = profile or ctx._find_cron_job_profile(job_id)
         if not selected:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         job = ctx._call_cron_for_profile(selected, "pause_job", job_id)
         if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         return job
 
     @app.post("/api/cron/jobs/{job_id}/resume")
     async def resume_cron_job(job_id: str, profile: Optional[str] = None):
         selected = profile or ctx._find_cron_job_profile(job_id)
         if not selected:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         job = ctx._call_cron_for_profile(selected, "resume_job", job_id)
         if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         return job
 
     @app.post("/api/cron/jobs/{job_id}/trigger")
     async def trigger_cron_job(job_id: str, profile: Optional[str] = None):
         selected = profile or ctx._find_cron_job_profile(job_id)
         if not selected:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         job = ctx._call_cron_for_profile(selected, "trigger_job", job_id)
         if not job:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         return job
 
     @app.delete("/api/cron/jobs/{job_id}")
     async def delete_cron_job(job_id: str, profile: Optional[str] = None):
         selected = profile or ctx._find_cron_job_profile(job_id)
         if not selected:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         try:
             removed = ctx._call_cron_for_profile(selected, "remove_job", job_id)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         if not removed:
-            raise HTTPException(status_code=404, detail="Job not found")
+            raise ctx.HTTPException(status_code=404, detail="Job not found")
         return {"ok": True}
 
     @app.get("/api/cron/blueprints")
@@ -349,7 +349,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             return {"blueprints": entries}
         except Exception as e:
             ctx._log.exception("GET /api/cron/blueprints failed")
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
 
     @app.post("/api/cron/blueprints/instantiate")
     async def instantiate_blueprint(body: AutomationBlueprintInstantiate, profile: str = "default"):
@@ -359,18 +359,18 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             blueprint = get_blueprint(body.blueprint)
             if blueprint is None:
-                raise HTTPException(status_code=404, detail=f"Unknown blueprint: {body.blueprint}")
+                raise ctx.HTTPException(status_code=404, detail=f"Unknown blueprint: {body.blueprint}")
             try:
                 spec = fill_blueprint(blueprint, body.values)
             except BlueprintFillError as exc:
                 # Field-level validation error — 422 so the form can show it inline.
-                raise HTTPException(status_code=422, detail=str(exc)) from exc
+                raise ctx.HTTPException(status_code=422, detail=str(exc)) from exc
             # Blueprint-created jobs deliver to the dashboard's configured target by
             # default; the form's deliver slot overrides via spec["deliver"].
             spec.pop("origin", None)
             return ctx._call_cron_for_profile(profile, "create_job", **spec)
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as e:
             ctx._log.exception("POST /api/cron/blueprints/instantiate failed")
-            raise HTTPException(status_code=400, detail=str(e))
+            raise ctx.HTTPException(status_code=400, detail=str(e))

@@ -129,12 +129,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         after it auto-compresses into a fresh continuation id.
         """
         if archived not in ("exclude", "only", "include"):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="archived must be one of: exclude, only, include",
             )
         if order not in ("created", "recent"):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="order must be one of: created, recent",
             )
@@ -172,7 +172,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     archived_only=archived_only,
                     exclude_children=True,
                 )
-                now = time.time()
+                now = ctx.time.time()
                 for s in sessions:
                     s["is_active"] = (
                         s.get("ended_at") is None
@@ -187,11 +187,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 return {"sessions": sessions, "total": total, "limit": limit, "offset": offset}
             finally:
                 db.close()
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("GET /api/sessions failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
+            raise ctx.HTTPException(status_code=500, detail="Internal server error")
 
     @app.get("/api/sessions/search")
     async def search_sessions(q: str = "", limit: int = 20, profile: Optional[str] = None):
@@ -350,11 +350,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 return {"results": list(seen.values())}
             finally:
                 db.close()
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("GET /api/sessions/search failed")
-            raise HTTPException(status_code=500, detail="Search failed")
+            raise ctx.HTTPException(status_code=500, detail="Search failed")
 
     @app.post("/api/sessions/bulk-delete")
     async def bulk_delete_sessions_endpoint(body: BulkDeleteSessions):
@@ -394,7 +394,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         # reasonable scrollback" worst case without opening the door to
         # multi-thousand-row transactions.
         if len(body.ids) > 500:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="ids must contain at most 500 entries",
             )
@@ -483,7 +483,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             sid = db.resolve_session_id(session_id)
             session = db.get_session(sid) if sid else None
             if not session:
-                raise HTTPException(status_code=404, detail="Session not found")
+                raise ctx.HTTPException(status_code=404, detail="Session not found")
             if profile:
                 session["profile"] = ctx._cron_profile_home(profile)[0]
             return session
@@ -494,7 +494,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def get_session_latest_descendant(session_id: str):
         latest, path = ctx._session_latest_descendant(session_id)
         if not latest:
-            raise HTTPException(status_code=404, detail="Session not found")
+            raise ctx.HTTPException(status_code=404, detail="Session not found")
         return {
             "requested_session_id": path[0] if path else session_id,
             "session_id": latest,
@@ -519,7 +519,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             sid = db.resolve_session_id(session_id)
             if not sid:
-                raise HTTPException(status_code=404, detail="Session not found")
+                raise ctx.HTTPException(status_code=404, detail="Session not found")
             sid = db.resolve_resume_session_id(sid)
             reasoning = db.get_reasoning(sid, wanted)
             return {"reasoning": {str(key): value for key, value in reasoning.items()}, "session_id": sid}
@@ -551,7 +551,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             sid = db.resolve_session_id(session_id)
             if not sid:
-                raise HTTPException(status_code=404, detail="Session not found")
+                raise ctx.HTTPException(status_code=404, detail="Session not found")
             sid = db.resolve_resume_session_id(sid)
             messages = db.get_messages(sid)
             if since_id is not None:
@@ -609,9 +609,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             sid = db.resolve_session_id(session_id)
             if not sid:
-                raise HTTPException(status_code=404, detail="Session not found")
+                raise ctx.HTTPException(status_code=404, detail="Session not found")
             if body.title is None and body.archived is None:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail="Nothing to update; provide 'title' and/or 'archived'.",
                 )
@@ -620,7 +620,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     db.set_session_title(sid, body.title or "")
                 except ValueError as e:
                     # Title too long, invalid characters, or already in use.
-                    raise HTTPException(status_code=400, detail=str(e))
+                    raise ctx.HTTPException(status_code=400, detail=str(e))
             if body.archived is not None:
                 db.set_session_archived(sid, body.archived)
             result = {"ok": True, "title": db.get_session_title(sid) or ""}
@@ -637,10 +637,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             sid = db.resolve_session_id(session_id)
             if not sid:
-                raise HTTPException(status_code=404, detail="Session not found")
+                raise ctx.HTTPException(status_code=404, detail="Session not found")
             data = db.export_session(sid)
             if data is None:
-                raise HTTPException(status_code=404, detail="Session not found")
+                raise ctx.HTTPException(status_code=404, detail="Session not found")
             return data
         finally:
             db.close()
@@ -649,8 +649,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def prune_sessions_endpoint(body: SessionPrune):
         """Delete ended sessions older than N days (mirrors `alice sessions prune`)."""
         if body.older_than_days < 1:
-            raise HTTPException(status_code=400, detail="older_than_days must be >= 1")
-        profile_home = ctx._cron_profile_home(body.profile)[1] if body.profile else get_alice_home()
+            raise ctx.HTTPException(status_code=400, detail="older_than_days must be >= 1")
+        profile_home = ctx._cron_profile_home(body.profile)[1] if body.profile else ctx.get_alice_home()
         db = ctx._open_session_db_for_profile(body.profile)
         try:
             sessions_dir = profile_home / "sessions"
@@ -675,8 +675,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         log_name = LOG_FILES.get(file)
         if not log_name:
-            raise HTTPException(status_code=400, detail=f"Unknown log file: {file}")
-        log_path = get_alice_home() / "logs" / log_name
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown log file: {file}")
+        log_path = ctx.get_alice_home() / "logs" / log_name
         if not log_path.exists():
             return {"file": file, "lines": []}
 
@@ -692,7 +692,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         if component and component.lower() != "all":
             comp_prefixes = COMPONENT_PREFIXES.get(component)
             if comp_prefixes is None:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"Unknown component: {component}. "
                            f"Available: {', '.join(sorted(COMPONENT_PREFIXES))}",
@@ -721,7 +721,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         db = ctx._open_session_db_for_profile(profile)
         try:
-            cutoff = time.time() - (days * 86400)
+            cutoff = ctx.time.time() - (days * 86400)
             cur = db._conn.execute("""
                 SELECT date(started_at, 'unixepoch') as day,
                        SUM(input_tokens) as input_tokens,
@@ -791,7 +791,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         db = ctx._open_session_db_for_profile(profile)
         try:
-            cutoff = time.time() - (days * 86400)
+            cutoff = ctx.time.time() - (days * 86400)
 
             cur = db._conn.execute("""
                 SELECT model,

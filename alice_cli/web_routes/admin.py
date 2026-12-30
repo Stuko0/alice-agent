@@ -117,39 +117,39 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         (resolved, symlink-safe) so it can't be used to read arbitrary files.
         """
         try:
-            target = Path(path).expanduser().resolve()
+            target = ctx.Path(path).expanduser().resolve()
         except (OSError, RuntimeError):
-            raise HTTPException(status_code=400, detail="Invalid path")
+            raise ctx.HTTPException(status_code=400, detail="Invalid path")
 
         if target.suffix.lower() not in ctx._MEDIA_CONTENT_TYPES:
-            raise HTTPException(status_code=415, detail="Unsupported media type")
+            raise ctx.HTTPException(status_code=415, detail="Unsupported media type")
 
         roots = ctx._media_serve_roots()
         if not any(target == root or root in target.parents for root in roots):
-            raise HTTPException(status_code=403, detail="Path outside media roots")
+            raise ctx.HTTPException(status_code=403, detail="Path outside media roots")
 
         if not target.is_file():
-            raise HTTPException(status_code=404, detail="File not found")
+            raise ctx.HTTPException(status_code=404, detail="File not found")
         if target.stat().st_size > ctx._MEDIA_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="File too large")
+            raise ctx.HTTPException(status_code=413, detail="File too large")
 
-        encoded = base64.b64encode(target.read_bytes()).decode("ascii")
+        encoded = ctx.base64.b64encode(target.read_bytes()).decode("ascii")
         return {"data_url": f"data:{ctx._MEDIA_CONTENT_TYPES[target.suffix.lower()]};base64,{encoded}"}
 
     @app.get("/api/files")
     async def list_managed_files(request: Request, path: Optional[str] = None):
         policy, target, display_path = ctx._resolve_managed_path(path, request)
         if not target.exists():
-            raise HTTPException(status_code=404, detail="Path not found")
+            raise ctx.HTTPException(status_code=404, detail="Path not found")
         if not target.is_dir():
-            raise HTTPException(status_code=400, detail="Path is not a directory")
+            raise ctx.HTTPException(status_code=400, detail="Path is not a directory")
 
         try:
             entries = [ctx._managed_file_entry(policy, child) for child in target.iterdir()]
         except PermissionError:
-            raise HTTPException(status_code=403, detail="Directory is not readable")
+            raise ctx.HTTPException(status_code=403, detail="Directory is not readable")
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not read directory: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not read directory: {exc}")
 
         entries.sort(key=lambda item: (not item["is_directory"], str(item["name"]).lower()))
         locked_root = policy.locked_root
@@ -167,24 +167,24 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def read_managed_file(request: Request, path: str):
         policy, target, display_path = ctx._resolve_managed_path(path, request)
         if not target.exists():
-            raise HTTPException(status_code=404, detail="File not found")
+            raise ctx.HTTPException(status_code=404, detail="File not found")
         if not target.is_file():
-            raise HTTPException(status_code=400, detail="Path is not a file")
+            raise ctx.HTTPException(status_code=400, detail="Path is not a file")
 
         try:
             size = target.stat().st_size
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not stat file: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not stat file: {exc}")
         if size > ctx._MANAGED_FILE_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="File is too large")
+            raise ctx.HTTPException(status_code=413, detail="File is too large")
 
-        mime_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        mime_type = ctx.mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         try:
-            encoded = base64.b64encode(target.read_bytes()).decode("ascii")
+            encoded = ctx.base64.b64encode(target.read_bytes()).decode("ascii")
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not readable")
+            raise ctx.HTTPException(status_code=403, detail="File is not readable")
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not read file: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not read file: {exc}")
 
         return {
             "name": target.name,
@@ -208,20 +208,20 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         policy, target, _display_path = ctx._resolve_managed_path(path, request)
         if not target.exists():
-            raise HTTPException(status_code=404, detail="File not found")
+            raise ctx.HTTPException(status_code=404, detail="File not found")
         if not target.is_file():
-            raise HTTPException(status_code=400, detail="Path is not a file")
+            raise ctx.HTTPException(status_code=400, detail="Path is not a file")
 
         try:
             size = target.stat().st_size
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not stat file: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not stat file: {exc}")
         if size > ctx._MANAGED_FILE_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="File is too large")
+            raise ctx.HTTPException(status_code=413, detail="File is too large")
 
-        mime_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        mime_type = ctx.mimetypes.guess_type(target.name)[0] or "application/octet-stream"
 
-        return FileResponse(
+        return ctx.FileResponse(
             path=str(target),
             media_type=mime_type,
             filename=target.name,
@@ -232,18 +232,18 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def upload_managed_file(payload: ManagedFileUpload, request: Request):
         policy, target, display_path = ctx._resolve_managed_path(payload.path, request, for_write=True)
         if target.exists() and target.is_dir():
-            raise HTTPException(status_code=409, detail="A directory already exists at that path")
+            raise ctx.HTTPException(status_code=409, detail="A directory already exists at that path")
         if target.exists() and not payload.overwrite:
-            raise HTTPException(status_code=409, detail="File already exists")
+            raise ctx.HTTPException(status_code=409, detail="File already exists")
 
         data, _mime_type = ctx._decode_data_url(payload.data_url)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not writable")
+            raise ctx.HTTPException(status_code=403, detail="File is not writable")
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not write file: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not write file: {exc}")
 
         return {
             "ok": True,
@@ -255,49 +255,49 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     @app.post("/api/files/upload-stream")
     async def upload_managed_file_stream(
         request: Request,
-        file: UploadFile = File(...),
-        path: str = Form(...),
-        overwrite: bool = Form(True),
+        file: UploadFile = ctx.File(...),
+        path: str = ctx.Form(...),
+        overwrite: bool = ctx.Form(True),
     ):
         policy, target, display_path = ctx._resolve_managed_path(path, request, for_write=True)
         if target.exists() and target.is_dir():
-            raise HTTPException(status_code=409, detail="A directory already exists at that path")
+            raise ctx.HTTPException(status_code=409, detail="A directory already exists at that path")
         if target.exists() and not overwrite:
-            raise HTTPException(status_code=409, detail="File already exists")
+            raise ctx.HTTPException(status_code=409, detail="File already exists")
 
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not writable")
+            raise ctx.HTTPException(status_code=403, detail="File is not writable")
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not create parent directory: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not create parent directory: {exc}")
 
         # Write to a sibling temp file first so a partial/aborted upload never
         # clobbers an existing file, then atomically rename into place.
-        tmp_fd, tmp_name = tempfile.mkstemp(
+        tmp_fd, tmp_name = ctx.tempfile.mkstemp(
             prefix=f".{target.name}.", suffix=".upload", dir=str(target.parent)
         )
-        tmp_path = Path(tmp_name)
+        tmp_path = ctx.Path(tmp_name)
         total = 0
         renamed = False
         try:
-            with os.fdopen(tmp_fd, "wb") as out:
+            with ctx.os.fdopen(tmp_fd, "wb") as out:
                 while True:
                     chunk = await file.read(ctx._UPLOAD_CHUNK_BYTES)
                     if not chunk:
                         break
                     total += len(chunk)
                     if total > ctx._MANAGED_FILE_MAX_BYTES:
-                        raise HTTPException(status_code=413, detail="File is too large")
+                        raise ctx.HTTPException(status_code=413, detail="File is too large")
                     out.write(chunk)
-            os.replace(tmp_path, target)
+            ctx.os.replace(tmp_path, target)
             renamed = True
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not writable")
+            raise ctx.HTTPException(status_code=403, detail="File is not writable")
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not write file: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not write file: {exc}")
         finally:
             # Clean up the temp file on every non-success exit, including
             # BaseException paths the `except` clauses above don't catch — most
@@ -319,14 +319,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def create_managed_directory(payload: ManagedDirectoryCreate, request: Request):
         policy, target, display_path = ctx._resolve_managed_path(payload.path, request, for_write=True)
         if target.exists() and not target.is_dir():
-            raise HTTPException(status_code=409, detail="A file already exists at that path")
+            raise ctx.HTTPException(status_code=409, detail="A file already exists at that path")
 
         try:
             target.mkdir(parents=True, exist_ok=True)
         except PermissionError:
-            raise HTTPException(status_code=403, detail="Directory is not writable")
+            raise ctx.HTTPException(status_code=403, detail="Directory is not writable")
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not create directory: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not create directory: {exc}")
 
         return {
             "ok": True,
@@ -339,23 +339,23 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def delete_managed_file(payload: ManagedFileDelete, request: Request):
         policy, target, display_path = ctx._resolve_managed_path(payload.path, request)
         if policy.locked_root is not None and target == policy.locked_root:
-            raise HTTPException(status_code=400, detail="Cannot delete the managed files root")
+            raise ctx.HTTPException(status_code=400, detail="Cannot delete the managed files root")
         if target.parent == target:
-            raise HTTPException(status_code=400, detail="Cannot delete the filesystem root")
+            raise ctx.HTTPException(status_code=400, detail="Cannot delete the filesystem root")
         if not target.exists():
-            raise HTTPException(status_code=404, detail="Path not found")
+            raise ctx.HTTPException(status_code=404, detail="Path not found")
 
         try:
             if target.is_dir():
                 if payload.recursive:
-                    shutil.rmtree(target)
+                    ctx.shutil.rmtree(target)
                 else:
                     target.rmdir()
             else:
                 target.unlink()
         except OSError as exc:
             status_code = 409 if target.is_dir() and not payload.recursive else 500
-            raise HTTPException(status_code=status_code, detail=f"Could not delete path: {exc}")
+            raise ctx.HTTPException(status_code=status_code, detail=f"Could not delete path: {exc}")
 
         return {"ok": True, "path": display_path, **ctx._managed_response_meta(policy)}
 
@@ -364,7 +364,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         target = ctx._fs_path(path)
         try:
             entries = []
-            with os.scandir(target) as scan:
+            with ctx.os.scandir(target) as scan:
                 for entry in scan:
                     if entry.name in ctx._FS_READDIR_HIDDEN:
                         continue
@@ -388,15 +388,15 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def fs_read_text(path: str):
         target, st = ctx._fs_regular_file(ctx._fs_path(path))
         if st.st_size > ctx._FS_TEXT_SOURCE_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="File too large")
+            raise ctx.HTTPException(status_code=413, detail="File too large")
         bytes_to_read = min(st.st_size, ctx._FS_TEXT_PREVIEW_MAX_BYTES)
         try:
             with target.open("rb") as handle:
                 data = handle.read(bytes_to_read)
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not readable")
+            raise ctx.HTTPException(status_code=403, detail="File is not readable")
         except OSError as exc:
-            raise HTTPException(status_code=400, detail=str(exc) or "File read failed")
+            raise ctx.HTTPException(status_code=400, detail=str(exc) or "File read failed")
         return {
             "binary": ctx._fs_looks_binary(data[:4096]),
             "byteSize": st.st_size,
@@ -422,23 +422,23 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         target = ctx._fs_path(payload.path)
         text = payload.content or ""
         if len(text.encode("utf-8")) > ctx._FS_TEXT_WRITE_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="Content too large")
+            raise ctx.HTTPException(status_code=413, detail="Content too large")
 
         try:
             st: Optional[os.stat_result] = target.stat()
         except FileNotFoundError:
             st = None
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not writable")
+            raise ctx.HTTPException(status_code=403, detail="File is not writable")
         except OSError as exc:
-            raise HTTPException(status_code=400, detail=str(exc) or "Invalid path")
+            raise ctx.HTTPException(status_code=400, detail=str(exc) or "Invalid path")
 
-        if st is not None and stat.S_ISDIR(st.st_mode):
-            raise HTTPException(status_code=400, detail="Path points to a directory")
-        if st is not None and not stat.S_ISREG(st.st_mode):
-            raise HTTPException(status_code=400, detail="Only regular files can be written")
+        if st is not None and ctx.stat.S_ISDIR(st.st_mode):
+            raise ctx.HTTPException(status_code=400, detail="Path points to a directory")
+        if st is not None and not ctx.stat.S_ISREG(st.st_mode):
+            raise ctx.HTTPException(status_code=400, detail="Only regular files can be written")
         if not target.parent.is_dir():
-            raise HTTPException(status_code=400, detail="Parent directory does not exist")
+            raise ctx.HTTPException(status_code=400, detail="Parent directory does not exist")
 
         tmp = target.with_name(f".{target.name}.alice-tmp-{os.getpid()}")
         try:
@@ -446,10 +446,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             os.replace(tmp, target)
         except PermissionError:
             tmp.unlink(missing_ok=True)
-            raise HTTPException(status_code=403, detail="File is not writable")
+            raise ctx.HTTPException(status_code=403, detail="File is not writable")
         except OSError as exc:
             tmp.unlink(missing_ok=True)
-            raise HTTPException(status_code=500, detail=f"Could not write file: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not write file: {exc}")
 
         return {"ok": True, "path": str(target), "byteSize": len(text.encode("utf-8"))}
 
@@ -457,13 +457,13 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def fs_read_data_url(path: str):
         target, st = ctx._fs_regular_file(ctx._fs_path(path))
         if st.st_size > ctx._FS_DATA_URL_MAX_BYTES:
-            raise HTTPException(status_code=413, detail="File too large")
+            raise ctx.HTTPException(status_code=413, detail="File too large")
         try:
-            encoded = base64.b64encode(target.read_bytes()).decode("ascii")
+            encoded = ctx.base64.b64encode(target.read_bytes()).decode("ascii")
         except PermissionError:
-            raise HTTPException(status_code=403, detail="File is not readable")
+            raise ctx.HTTPException(status_code=403, detail="File is not readable")
         except OSError as exc:
-            raise HTTPException(status_code=400, detail=str(exc) or "File read failed")
+            raise ctx.HTTPException(status_code=400, detail=str(exc) or "File read failed")
         return {"dataUrl": f"data:{ctx._fs_mime_type(target)};base64,{encoded}"}
 
     @app.get("/api/fs/git-root")
@@ -471,7 +471,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         target = ctx._fs_path(path)
         try:
             st = target.stat()
-            start = target if stat.S_ISDIR(st.st_mode) else target.parent
+            start = target if ctx.stat.S_ISDIR(st.st_mode) else target.parent
         except OSError:
             start = target
         return {"root": ctx._fs_find_git_root(start)}
@@ -483,7 +483,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
     @app.get("/api/git/status")
     async def git_status_route(path: str):
-        return await ctx._git_op(_web_git.repo_status, ctx._git_path(path))
+        return await ctx._git_op(ctx._web_git.repo_status, ctx._git_path(path))
 
     @app.post("/api/git/askpass")
     async def git_askpass_route(request: Request) -> dict:
@@ -500,7 +500,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         except Exception:
             return {"answer": ""}
         prompt = str(body.get("prompt", ""))
-        rid = uuid.uuid4().hex[:8]
+        rid = ctx.uuid.uuid4().hex[:8]
         loop = _asyncio.get_running_loop()
         future: _asyncio.Future[str] = loop.create_future()
         async with ctx._askpass_lock:
@@ -551,65 +551,65 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     @app.get("/api/git/remote")
     async def git_remote_route(path: str):
         """Origin remote URL + provider + PR target — desktop statusbar indicator."""
-        return await ctx._git_op(_web_git.remote_info, ctx._git_path(path))
+        return await ctx._git_op(ctx._web_git.remote_info, ctx._git_path(path))
 
     @app.get("/api/git/worktrees")
     async def git_worktrees_route(path: str):
-        return {"worktrees": await ctx._git_op(_web_git.worktree_list, ctx._git_path(path))}
+        return {"worktrees": await ctx._git_op(ctx._web_git.worktree_list, ctx._git_path(path))}
 
     @app.get("/api/git/branches")
     async def git_branches_route(path: str):
-        return {"branches": await ctx._git_op(_web_git.branch_list, ctx._git_path(path))}
+        return {"branches": await ctx._git_op(ctx._web_git.branch_list, ctx._git_path(path))}
 
     @app.get("/api/git/review/list")
     async def git_review_list_route(path: str, scope: str = "uncommitted", base: Optional[str] = None):
-        return await ctx._git_op(_web_git.review_list, ctx._git_path(path), scope, base)
+        return await ctx._git_op(ctx._web_git.review_list, ctx._git_path(path), scope, base)
 
     @app.get("/api/git/review/diff")
     async def git_review_diff_route(
         path: str, file: str, scope: str = "uncommitted", base: Optional[str] = None, staged: bool = False
     ):
-        return {"diff": await ctx._git_op(_web_git.review_diff, ctx._git_path(path), file, scope, base, staged)}
+        return {"diff": await ctx._git_op(ctx._web_git.review_diff, ctx._git_path(path), file, scope, base, staged)}
 
     @app.get("/api/git/file-diff")
     async def git_file_diff_route(path: str, file: str):
-        return {"diff": await ctx._git_op(_web_git.file_diff_vs_head, ctx._git_path(path), file)}
+        return {"diff": await ctx._git_op(ctx._web_git.file_diff_vs_head, ctx._git_path(path), file)}
 
     @app.get("/api/git/review/commit-context")
     async def git_commit_context_route(path: str):
-        return await ctx._git_op(_web_git.review_commit_context, ctx._git_path(path))
+        return await ctx._git_op(ctx._web_git.review_commit_context, ctx._git_path(path))
 
     @app.get("/api/git/review/rev-parse")
     async def git_rev_parse_route(path: str, ref: Optional[str] = None):
-        return {"sha": await ctx._git_op(_web_git.review_rev_parse, ctx._git_path(path), ref)}
+        return {"sha": await ctx._git_op(ctx._web_git.review_rev_parse, ctx._git_path(path), ref)}
 
     @app.get("/api/git/review/ship-info")
     async def git_ship_info_route(path: str):
-        return await ctx._git_op(_web_git.review_ship_info, ctx._git_path(path))
+        return await ctx._git_op(ctx._web_git.review_ship_info, ctx._git_path(path))
 
     @app.post("/api/git/review/stage")
     async def git_stage_route(body: GitFileBody):
-        return await ctx._git_op(_web_git.review_stage, ctx._git_path(body.path), body.file)
+        return await ctx._git_op(ctx._web_git.review_stage, ctx._git_path(body.path), body.file)
 
     @app.post("/api/git/review/unstage")
     async def git_unstage_route(body: GitFileBody):
-        return await ctx._git_op(_web_git.review_unstage, ctx._git_path(body.path), body.file)
+        return await ctx._git_op(ctx._web_git.review_unstage, ctx._git_path(body.path), body.file)
 
     @app.post("/api/git/review/revert")
     async def git_revert_route(body: GitFileBody):
-        return await ctx._git_op(_web_git.review_revert, ctx._git_path(body.path), body.file)
+        return await ctx._git_op(ctx._web_git.review_revert, ctx._git_path(body.path), body.file)
 
     @app.post("/api/git/review/commit")
     async def git_commit_route(body: GitCommitBody):
-        return await ctx._git_op(_web_git.review_commit, ctx._git_path(body.path), body.message, body.push)
+        return await ctx._git_op(ctx._web_git.review_commit, ctx._git_path(body.path), body.message, body.push)
 
     @app.post("/api/git/review/push")
     async def git_push_route(body: GitPathBody):
-        return await ctx._git_op(_web_git.review_push, ctx._git_path(body.path))
+        return await ctx._git_op(ctx._web_git.review_push, ctx._git_path(body.path))
 
     @app.post("/api/git/review/create-pr")
     async def git_create_pr_route(body: GitPathBody):
-        return await ctx._git_op(_web_git.review_create_pr, ctx._git_path(body.path))
+        return await ctx._git_op(ctx._web_git.review_create_pr, ctx._git_path(body.path))
 
     @app.post("/api/git/worktree/add")
     async def git_worktree_add_route(body: GitWorktreeAddBody):
@@ -623,17 +623,17 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }.items()
             if value
         }
-        return await ctx._git_op(_web_git.worktree_add, ctx._git_path(body.path), options)
+        return await ctx._git_op(ctx._web_git.worktree_add, ctx._git_path(body.path), options)
 
     @app.post("/api/git/worktree/remove")
     async def git_worktree_remove_route(body: GitWorktreeRemoveBody):
         return await ctx._git_op(
-            _web_git.worktree_remove, ctx._git_path(body.path), ctx._git_path(body.worktreePath), body.force
+            ctx._web_git.worktree_remove, ctx._git_path(body.path), ctx._git_path(body.worktreePath), body.force
         )
 
     @app.post("/api/git/branch/switch")
     async def git_branch_switch_route(body: GitBranchSwitchBody):
-        return await ctx._git_op(_web_git.branch_switch, ctx._git_path(body.path), body.branch)
+        return await ctx._git_op(ctx._web_git.branch_switch, ctx._git_path(body.path), body.branch)
 
     @app.get("/api/status")
     async def get_status(profile: Optional[str] = None):
@@ -653,17 +653,17 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             status_scope.__enter__()
 
         try:
-            current_ver, latest_ver = check_config_version()
+            current_ver, latest_ver = ctx.check_config_version()
             # --- Gateway liveness detection ---
             # Try local PID check first (same-host).  If that fails and a remote
             # GATEWAY_HEALTH_URL is configured, probe the gateway over HTTP so the
             # dashboard works when the gateway runs in a separate container.
-            gateway_pid = get_running_pid()
+            gateway_pid = ctx.get_running_pid()
             gateway_running = gateway_pid is not None
             remote_health_body: dict | None = None
 
             if not gateway_running and ctx._GATEWAY_HEALTH_URL:
-                loop = asyncio.get_running_loop()
+                loop = ctx.asyncio.get_running_loop()
                 alive, remote_health_body = await loop.run_in_executor(
                     None, ctx._probe_gateway_health
                 )
@@ -690,7 +690,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             # Prefer the detailed health endpoint response (has full state) when the
             # local runtime status file is absent or stale (cross-container).
-            local_runtime = read_runtime_status()
+            local_runtime = ctx.read_runtime_status()
             runtime = local_runtime
             if runtime is None and remote_health_body and remote_health_body.get("gateway_state"):
                 runtime = remote_health_body
@@ -700,7 +700,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # is display-only. (Running os.kill on a remote PID is both wrong and
             # trips the test live-system guard.)
             if not gateway_running and local_runtime is not None:
-                runtime_pid = get_runtime_status_running_pid(local_runtime)
+                runtime_pid = ctx.get_runtime_status_running_pid(local_runtime)
                 if runtime_pid is not None:
                     gateway_running = True
                     gateway_pid = runtime_pid
@@ -737,7 +737,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 db = SessionDB()
                 try:
                     sessions = db.list_sessions_rich(limit=50)
-                    now = time.time()
+                    now = ctx.time.time()
                     active_sessions = sum(
                         1 for s in sessions
                         if s.get("ended_at") is None
@@ -754,13 +754,13 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # liveness via the single shared contract in gateway.status.  Liveness
             # keys off gateway_running (a live PID/health probe), NEVER
             # gateway_updated_at — a healthy idle gateway never advances that.
-            active_agents = parse_active_agents((runtime or {}).get("active_agents", 0))
-            gateway_busy = derive_gateway_busy(
+            active_agents = ctx.parse_active_agents((runtime or {}).get("active_agents", 0))
+            gateway_busy = ctx.derive_gateway_busy(
                 gateway_running=gateway_running,
                 gateway_state=gateway_state,
                 active_agents=active_agents,
             )
-            gateway_drainable = derive_gateway_drainable(
+            gateway_drainable = ctx.derive_gateway_drainable(
                 gateway_running=gateway_running,
                 gateway_state=gateway_state,
             )
@@ -771,7 +771,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # exceeding the desktop handshake's 15s socket timeout.  After the
             # first call the module is in sys.modules and run_in_executor returns
             # in microseconds.
-            restart_drain_timeout = await asyncio.get_running_loop().run_in_executor(
+            restart_drain_timeout = await ctx.asyncio.get_running_loop().run_in_executor(
                 None, ctx._resolve_restart_drain_timeout
             )
 
@@ -793,8 +793,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # bootstrap, and anyone who can curl the host — i.e. exactly the audience
             # ``PUBLIC_API_PATHS`` documents this endpoint as serving.
             status = {
-                "version": __version__,
-                "release_date": __release_date__,
+                "version": ctx.__version__,
+                "release_date": ctx.__release_date__,
                 "config_version": current_ver,
                 "latest_config_version": latest_ver,
                 "can_update_alice": not ctx._dashboard_local_update_managed_externally(),
@@ -824,9 +824,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # envelope — the same loopback/gated split ``should_require_auth`` draws.
             if not auth_required:
                 status.update({
-                    "alice_home": str(get_alice_home()),
-                    "config_path": str(get_config_path()),
-                    "env_path": str(get_env_path()),
+                    "alice_home": str(ctx.get_alice_home()),
+                    "config_path": str(ctx.get_config_path()),
+                    "env_path": str(ctx.get_env_path()),
                     "gateway_pid": gateway_pid,
                     "gateway_health_url": ctx._GATEWAY_HEALTH_URL,
                 })
@@ -834,7 +834,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             return status
         finally:
             if status_scope is not None:
-                status_scope.__exit__(*sys.exc_info())
+                status_scope.__exit__(*ctx.sys.exc_info())
 
     @app.get("/api/system/stats")
     async def get_system_stats():
@@ -857,8 +857,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             "hostname": _platform.node(),
             "python_version": _platform.python_version(),
             "python_impl": _platform.python_implementation(),
-            "alice_version": __version__,
-            "cpu_count": os.cpu_count(),
+            "alice_version": ctx.__version__,
+            "cpu_count": ctx.os.cpu_count(),
         }
 
         # psutil enriches the picture when present; everything below is optional.
@@ -873,7 +873,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 "percent": vm.percent,
             }
             try:
-                du = psutil.disk_usage(str(get_alice_home()))
+                du = psutil.disk_usage(str(ctx.get_alice_home()))
                 info["disk"] = {
                     "total": du.total,
                     "used": du.used,
@@ -891,7 +891,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 pass
             try:
                 boot = psutil.boot_time()
-                info["uptime_seconds"] = int(time.time() - boot)
+                info["uptime_seconds"] = int(ctx.time.time() - boot)
             except Exception:
                 pass
             try:
@@ -910,7 +910,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # stdlib-only fallbacks for load average + uptime where the kernel
             # exposes them.
             try:
-                info["load_avg"] = list(os.getloadavg())
+                info["load_avg"] = list(ctx.os.getloadavg())
             except (OSError, AttributeError):
                 pass
 
@@ -921,11 +921,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """Kick off a ``alice gateway restart`` in the background."""
         try:
             proc, _reused = ctx._spawn_gateway_restart(profile)
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn gateway restart")
-            raise HTTPException(status_code=500, detail=f"Failed to restart gateway: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to restart gateway: {exc}")
         return {
             "ok": True,
             "pid": proc.pid,
@@ -980,7 +980,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             return {"ok": True, "action": "cancel", "was_draining": existed}
 
         if action != "drain":
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail=f"Unknown drain action {action!r}; expected 'drain' or 'cancel'",
             )
@@ -1012,7 +1012,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         the first-run overlay: whether a usable provider+model pair exists and
         which terminal backend is configured.
         """
-        cfg = load_config()
+        cfg = ctx.load_config()
         model_cfg = cfg.get("model", {}) if isinstance(cfg.get("model"), dict) else {}
         # The model id lives under `model.default` in current configs (and under
         # `model.model` in older ones). Checking only the legacy key reported a
@@ -1024,7 +1024,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             "configured": bool(model_cfg.get("provider") and model_name),
             "provider": model_cfg.get("provider"),
             "model": model_name or None,
-            "terminal_backend": cfg_get(cfg, "terminal", "backend", default="local"),
+            "terminal_backend": ctx.cfg_get(cfg, "terminal", "backend", default="local"),
         }
 
     @app.post("/api/setup/terminal-backend")
@@ -1041,9 +1041,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             body = {}
         backend = str((body or {}).get("backend", "")).strip().lower()
         if backend not in ctx._SETUP_BACKENDS:
-            raise HTTPException(status_code=400, detail=f"unknown backend {backend!r}")
+            raise ctx.HTTPException(status_code=400, detail=f"unknown backend {backend!r}")
 
-        cfg = load_config()
+        cfg = ctx.load_config()
         term = cfg.setdefault("terminal", {})
         term["backend"] = backend
         if backend == "local":
@@ -1053,7 +1053,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             term.setdefault("docker_image", "nikolaik/python-nodejs:python3.11-nodejs20")
         elif backend == "singularity":
             term.setdefault("singularity_image", "docker://nikolaik/python-nodejs:python3.11-nodejs20")
-        save_config(cfg)
+        ctx.save_config(cfg)
         return {"terminal": term}
 
     @app.post("/api/setup/provider")
@@ -1072,9 +1072,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             body = {}
         provider_id = str((body or {}).get("provider", "")).strip()
         if not provider_id:
-            raise HTTPException(status_code=400, detail="provider is required")
+            raise ctx.HTTPException(status_code=400, detail="provider is required")
 
-        cfg = load_config()
+        cfg = ctx.load_config()
         model_cfg = cfg.setdefault("model", {})
 
         # Map wizard IDs to config provider values
@@ -1096,7 +1096,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 "openai": "gpt-4o",
             }
             model_cfg["model"] = DEFAULT_MODELS.get(config_provider, "")
-        save_config(cfg)
+        ctx.save_config(cfg)
         return {"provider": config_provider, "model": model_cfg.get("model", "")}
 
     @app.post("/api/setup/omniroute/start")
@@ -1112,9 +1112,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             message="Starting the free gateway…",
             error=None,
             base_url="",
-            started_at=time.time(),
+            started_at=ctx.time.time(),
         )
-        threading.Thread(target=ctx._omniroute_worker, name="omniroute-setup", daemon=True).start()
+        ctx.threading.Thread(target=ctx._omniroute_worker, name="omniroute-setup", daemon=True).start()
 
         snapshot = ctx._omniroute_snapshot()
         return {**snapshot, "configured": snapshot["state"] == "ready"}
@@ -1151,7 +1151,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             endpoint = free_endpoints.get_endpoint(endpoint_id)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
 
         if force:
             written = free_endpoints.apply_config(endpoint)
@@ -1162,12 +1162,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # A real request to the network — keep it off the event loop so the
             # gateway's websocket stays responsive while the probe runs. wait_for
             # bounds the whole call, not just each socket read.
-            await asyncio.wait_for(
-                asyncio.to_thread(free_endpoints.probe, endpoint),
+            await ctx.asyncio.wait_for(
+                ctx.asyncio.to_thread(free_endpoints.probe, endpoint),
                 timeout=ctx._FREE_ENDPOINT_PROBE_TIMEOUT_S,
             )
-        except asyncio.TimeoutError as exc:
-            raise HTTPException(
+        except ctx.asyncio.TimeoutError as exc:
+            raise ctx.HTTPException(
                 status_code=504,
                 detail=(
                     f"{endpoint['label']} did not answer in {ctx._FREE_ENDPOINT_PROBE_TIMEOUT_S:.0f}s. "
@@ -1175,7 +1175,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 ),
             ) from exc
         except RuntimeError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=502, detail=str(exc)) from exc
 
         written = free_endpoints.apply_config(endpoint)
 
@@ -1206,7 +1206,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         task = get_task(task_id)
         if task is None:
-            raise HTTPException(status_code=404, detail=f"help task '{task_id}' not found")
+            raise ctx.HTTPException(status_code=404, detail=f"help task '{task_id}' not found")
         md = task_markdown(task)
         return {
             "id": task.id,
@@ -1234,9 +1234,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             body = await request.json()
         except Exception:
-            raise HTTPException(status_code=400, detail="body must be JSON")
+            raise ctx.HTTPException(status_code=400, detail="body must be JSON")
         if not isinstance(body, dict):
-            raise HTTPException(status_code=400, detail="body must be a JSON object")
+            raise ctx.HTTPException(status_code=400, detail="body must be a JSON object")
 
         # Handle _api_key_value: if the frontend detected an actual API key value
         # instead of an env var name, save it as the key_env value
@@ -1253,7 +1253,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             entry = add_custom_provider(body)
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         return {**entry, "id": normalize_id(str(entry["name"]))}
 
     @app.delete("/api/providers/custom/{provider_id}")
@@ -1263,7 +1263,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         from alice_cli.provider_registry import remove_custom_provider
 
         if not remove_custom_provider(provider_id):
-            raise HTTPException(status_code=404, detail=f"custom provider '{provider_id}' not found")
+            raise ctx.HTTPException(status_code=404, detail=f"custom provider '{provider_id}' not found")
         return {"removed": True, "id": provider_id}
 
     @app.post("/api/providers/custom/{provider_id}/test")
@@ -1275,7 +1275,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             return test_provider(provider_id)
         except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/alice/update")
     async def update_alice():
@@ -1296,9 +1296,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 "update_command": "managed outside dashboard",
             }
 
-        install_method = detect_install_method(ctx.PROJECT_ROOT)
+        install_method = ctx.detect_install_method(ctx.PROJECT_ROOT)
         if install_method == "docker":
-            message = format_docker_update_message()
+            message = ctx.format_docker_update_message()
             ctx._record_completed_action("alice-update", message, exit_code=1)
             return {
                 "ok": False,
@@ -1306,14 +1306,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 "name": "alice-update",
                 "error": "docker_update_unsupported",
                 "message": message,
-                "update_command": recommended_update_command_for_method(install_method),
+                "update_command": ctx.recommended_update_command_for_method(install_method),
             }
 
         try:
             proc = ctx._spawn_alice_action(["update"], "alice-update")
         except Exception as exc:
             ctx._log.exception("Failed to spawn alice update")
-            raise HTTPException(status_code=500, detail=f"Failed to start update: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to start update: {exc}")
         return {
             "ok": True,
             "pid": proc.pid,
@@ -1349,7 +1349,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         if ctx._dashboard_local_update_managed_externally():
             return {
                 "install_method": "managed-runtime",
-                "current_version": __version__,
+                "current_version": ctx.__version__,
                 "behind": None,
                 "update_available": False,
                 "can_apply": False,
@@ -1360,12 +1360,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 ),
             }
 
-        install_method = detect_install_method(ctx.PROJECT_ROOT)
-        update_command = recommended_update_command_for_method(install_method)
+        install_method = ctx.detect_install_method(ctx.PROJECT_ROOT)
+        update_command = ctx.recommended_update_command_for_method(install_method)
 
         payload: Dict[str, Any] = {
             "install_method": install_method,
-            "current_version": __version__,
+            "current_version": ctx.__version__,
             "behind": None,
             "update_available": False,
             "can_apply": install_method in ("git", "pip"),
@@ -1374,7 +1374,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         }
 
         if install_method == "docker":
-            payload["message"] = format_docker_update_message()
+            payload["message"] = ctx.format_docker_update_message()
             return payload
 
         # banner.check_for_updates() handles git / pypi / nix-revision paths and
@@ -1385,11 +1385,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             if force:
                 try:
-                    (get_alice_home() / ".update_check").unlink()
+                    (ctx.get_alice_home() / ".update_check").unlink()
                 except OSError:
                     pass
 
-            behind = await asyncio.to_thread(check_for_updates)
+            behind = await ctx.asyncio.to_thread(check_for_updates)
         except Exception:
             ctx._log.exception("Update check failed")
             behind = None
@@ -1405,7 +1405,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # remote update overlay can show "what's changed". git/pip only;
             # best-effort (empty list on any failure).
             if install_method in ("git", "pip"):
-                payload["commits"] = await asyncio.to_thread(ctx._recent_upstream_commits)
+                payload["commits"] = await ctx.asyncio.to_thread(ctx._recent_upstream_commits)
 
         return payload
 
@@ -1414,7 +1414,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """Tail an action log and report whether the process is still running."""
         log_file_name = ctx._ACTION_LOG_FILES.get(name)
         if log_file_name is None:
-            raise HTTPException(status_code=404, detail=f"Unknown action: {name}")
+            raise ctx.HTTPException(status_code=404, detail=f"Unknown action: {name}")
 
         log_path = ctx._ACTION_LOG_DIR / log_file_name
         tail = ctx._tail_lines(log_path, min(max(lines, 1), 2000))
@@ -1448,7 +1448,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
     @app.get("/api/memory/providers/{name}/config")
     async def get_memory_provider_config(name: str):
-        provider = get_memory_provider(name)
+        provider = ctx.get_memory_provider(name)
         if provider is None:
             # Undeclared providers (e.g. builtin) have no config surface. Return an
             # empty schema so the generic panel simply renders nothing.
@@ -1457,9 +1457,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
     @app.put("/api/memory/providers/{name}/config")
     async def update_memory_provider_config(name: str, body: MemoryProviderConfigUpdate):
-        provider = get_memory_provider(name)
+        provider = ctx.get_memory_provider(name)
         if provider is None:
-            raise HTTPException(status_code=404, detail=f"Unknown memory provider: {name}")
+            raise ctx.HTTPException(status_code=404, detail=f"Unknown memory provider: {name}")
 
         values = body.values or {}
 
@@ -1482,13 +1482,13 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 )
                 json_values[field.key] = ctx._coerce_field_value(field, raw)
 
-            config = load_config()
+            config = ctx.load_config()
             memory_config = config.get("memory")
             if not isinstance(memory_config, dict):
                 memory_config = {}
                 config["memory"] = memory_config
             memory_config["provider"] = provider.name
-            save_config(config)
+            ctx.save_config(config)
 
             path = ctx._memory_provider_config_path(provider)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -1498,27 +1498,27 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             atomic_json_write(path, existing, mode=0o600)
 
             for env_key, secret in secrets.items():
-                save_env_value(env_key, secret)
+                ctx.save_env_value(env_key, secret)
 
             return {"ok": True}
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception:
             ctx._log.exception("PUT /api/memory/providers/%s/config failed", name)
-            raise HTTPException(status_code=500, detail="Internal server error")
+            raise ctx.HTTPException(status_code=500, detail="Internal server error")
 
     @app.get("/api/config")
     async def get_config(profile: Optional[str] = None):
         with ctx._profile_scope(profile):
-            config = ctx._normalize_config_for_web(load_config())
+            config = ctx._normalize_config_for_web(ctx.load_config())
         # Strip internal keys that the frontend shouldn't see or send back
         return {k: v for k, v in config.items() if not k.startswith("_")}
 
     @app.get("/api/config/defaults")
     async def get_defaults():
-        return DEFAULT_CONFIG
+        return ctx.DEFAULT_CONFIG
 
     @app.get("/api/config/schema")
     async def get_schema():
@@ -1534,7 +1534,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         try:
             with ctx._profile_scope(profile):
-                cfg = load_config()
+                cfg = ctx.load_config()
             model_cfg = cfg.get("model", "")
 
             # Extract model name and provider from the config
@@ -1597,7 +1597,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 "effective_context_length": effective_ctx,
                 "capabilities": caps,
             }
-        except HTTPException:
+        except ctx.HTTPException:
             # Unknown/invalid profile must surface as 404, not degrade into a
             # 200 with empty model info (which would render as "no model set").
             raise
@@ -1619,12 +1619,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             with ctx._profile_scope(body.profile):
                 return {"ok": True, **add_provider_model(body.provider, body.model)}
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc))
-        except HTTPException:
+            raise ctx.HTTPException(status_code=400, detail=str(exc))
+        except ctx.HTTPException:
             raise
         except Exception as exc:  # noqa: BLE001
             ctx._log.exception("POST /api/model/add failed")
-            raise HTTPException(status_code=500, detail=f"model.add failed: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"model.add failed: {exc}")
 
     @app.get("/api/model/options")
     def get_model_options(profile: Optional[str] = None, refresh: bool = False):
@@ -1664,11 +1664,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     capabilities=True,
                     refresh=bool(refresh),
                 )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("GET /api/model/options failed")
-            raise HTTPException(status_code=500, detail="Failed to list model options")
+            raise ctx.HTTPException(status_code=500, detail="Failed to list model options")
 
     @app.get("/api/model/recommended-default")
     def get_recommended_default_model(provider: str = ""):
@@ -1716,7 +1716,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         try:
             with ctx._profile_scope(profile):
-                cfg = load_config()
+                cfg = ctx.load_config()
             aux_cfg = cfg.get("auxiliary", {})
             if not isinstance(aux_cfg, dict):
                 aux_cfg = {}
@@ -1741,11 +1741,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 main = {"provider": "", "model": str(model_cfg) if model_cfg else ""}
 
             return {"tasks": tasks, "main": main}
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("GET /api/model/auxiliary failed")
-            raise HTTPException(status_code=500, detail="Failed to read auxiliary config")
+            raise ctx.HTTPException(status_code=500, detail="Failed to read auxiliary config")
 
     @app.get("/api/model/moa")
     def get_moa_models(profile: Optional[str] = None):
@@ -1754,13 +1754,13 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             from alice_cli.moa_config import normalize_moa_config
 
             with ctx._profile_scope(profile):
-                cfg = load_config()
+                cfg = ctx.load_config()
                 return normalize_moa_config(cfg.get("moa") if isinstance(cfg, dict) else {})
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("GET /api/model/moa failed")
-            raise HTTPException(status_code=500, detail="Failed to read MoA config")
+            raise ctx.HTTPException(status_code=500, detail="Failed to read MoA config")
 
     @app.put("/api/model/moa")
     def set_moa_models(body: MoaConfigPayload, profile: Optional[str] = None):
@@ -1769,7 +1769,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             from alice_cli.moa_config import normalize_moa_config
 
             with ctx._profile_scope(body.profile or profile):
-                cfg = load_config()
+                cfg = ctx.load_config()
                 if body.presets:
                     raw = {
                         "default_preset": body.default_preset,
@@ -1797,13 +1797,13 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     }
                 normalized = normalize_moa_config(raw)
                 cfg["moa"] = normalized
-                save_config(cfg)
+                ctx.save_config(cfg)
                 return {"ok": True, **normalized}
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("PUT /api/model/moa failed")
-            raise HTTPException(status_code=500, detail="Failed to save MoA config")
+            raise ctx.HTTPException(status_code=500, detail="Failed to save MoA config")
 
     @app.post("/api/model/set")
     async def set_model_assignment(body: ModelAssignment, profile: Optional[str] = None):
@@ -1821,7 +1821,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         api_key = (body.api_key or "").strip()
 
         if scope not in {"main", "auxiliary"}:
-            raise HTTPException(status_code=400, detail="scope must be 'main' or 'auxiliary'")
+            raise ctx.HTTPException(status_code=400, detail="scope must be 'main' or 'auxiliary'")
 
         try:
             # Expensive-model warning runs BEFORE the profile scope is entered:
@@ -1834,7 +1834,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
                     # Pricing lookup can hit models.dev / a /models endpoint on a
                     # cache miss — keep it off the event loop.
-                    warning = await asyncio.to_thread(
+                    warning = await ctx.asyncio.to_thread(
                         expensive_model_warning,
                         model,
                         provider=provider,
@@ -1858,12 +1858,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                         scope, provider, model, task, base_url, api_key
                     )
 
-            return await asyncio.to_thread(_apply_assignment)
-        except HTTPException:
+            return await ctx.asyncio.to_thread(_apply_assignment)
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("POST /api/model/set failed")
-            raise HTTPException(status_code=500, detail="Failed to save model assignment")
+            raise ctx.HTTPException(status_code=500, detail="Failed to save model assignment")
 
     @app.put("/api/config")
     async def update_config(body: ConfigUpdate, profile: Optional[str] = None):
@@ -1875,20 +1875,20 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 # is not sent in the PUT body. A full-replace save would silently
                 # drop those keys. Deep-merge incoming over what's on disk so the
                 # frontend can only overwrite what it explicitly sends.
-                existing = read_raw_config()
+                existing = ctx.read_raw_config()
                 incoming = ctx._denormalize_config_from_web(body.config)
-                save_config(_deep_merge(existing, incoming))
+                ctx.save_config(ctx._deep_merge(existing, incoming))
             return {"ok": True}
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("PUT /api/config failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
+            raise ctx.HTTPException(status_code=500, detail="Internal server error")
 
     @app.get("/api/env")
     async def get_env_vars(profile: Optional[str] = None):
         with ctx._profile_scope(profile):
-            env_on_disk = load_env()
+            env_on_disk = ctx.load_env()
         channel_keys = ctx._channel_managed_env_keys()
         catalog_meta = ctx._catalog_provider_env_metadata()
 
@@ -1899,7 +1899,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             # gaps (description/url) and always supplies provider grouping hints.
             return {
                 "is_set": bool(value),
-                "redacted_value": redact_key(value) if value else None,
+                "redacted_value": ctx.redact_key(value) if value else None,
                 "description": info.get("description") or cat_meta.get("description", ""),
                 "url": info.get("url") if info.get("url") is not None else cat_meta.get("url"),
                 "category": info.get("category") or cat_meta.get("category", ""),
@@ -1924,7 +1924,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }
 
         result = {}
-        for var_name, info in OPTIONAL_ENV_VARS.items():
+        for var_name, info in ctx.OPTIONAL_ENV_VARS.items():
             result[var_name] = _row(var_name, info)
         # Synthesize rows for catalog provider env vars that have no hand entry in
         # OPTIONAL_ENV_VARS — these are the providers that were CLI-configurable but
@@ -1951,17 +1951,17 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def set_env_var(body: EnvVarUpdate, profile: Optional[str] = None):
         try:
             with ctx._profile_scope(body.profile or profile):
-                save_env_value(body.key, body.value)
+                ctx.save_env_value(body.key, body.value)
             return {"ok": True, "key": body.key}
         except ValueError as exc:
             # save_env_value raises ValueError for invalid names and for keys
             # on the denylist (LD_PRELOAD, PATH, PYTHONPATH, …). Surface the
             # message to the SPA so the user understands why the write was
             # refused instead of seeing an opaque 500.
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception:
             ctx._log.exception("PUT /api/env failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
+            raise ctx.HTTPException(status_code=500, detail="Internal server error")
 
     @app.post("/api/providers/validate")
     async def validate_provider_credential(body: EnvVarUpdate, request: Request):
@@ -2028,20 +2028,20 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def remove_env_var(body: EnvVarDelete, profile: Optional[str] = None):
         try:
             with ctx._profile_scope(body.profile or profile):
-                removed = remove_env_value(body.key)
+                removed = ctx.remove_env_value(body.key)
             if not removed:
-                raise HTTPException(status_code=404, detail=f"{body.key} not found in .env")
+                raise ctx.HTTPException(status_code=404, detail=f"{body.key} not found in .env")
             return {"ok": True, "key": body.key}
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except ValueError as exc:
             # remove_env_value raises ValueError for invalid key names. Surface
             # the message to the SPA so the user understands why the delete was
             # refused instead of seeing an opaque 500. Mirrors PUT /api/env.
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception:
             ctx._log.exception("DELETE /api/env failed")
-            raise HTTPException(status_code=500, detail="Internal server error")
+            raise ctx.HTTPException(status_code=500, detail="Internal server error")
 
     @app.post("/api/env/reveal")
     async def reveal_env_var(
@@ -2058,19 +2058,19 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         ctx._require_token(request)
 
         # --- Rate limit ---
-        now = time.time()
+        now = ctx.time.time()
         cutoff = now - ctx._REVEAL_WINDOW_SECONDS
         ctx._reveal_timestamps[:] = [t for t in ctx._reveal_timestamps if t > cutoff]
         if len(ctx._reveal_timestamps) >= ctx._REVEAL_MAX_PER_WINDOW:
-            raise HTTPException(status_code=429, detail="Too many reveal requests. Try again shortly.")
+            raise ctx.HTTPException(status_code=429, detail="Too many reveal requests. Try again shortly.")
         ctx._reveal_timestamps.append(now)
 
         # --- Reveal ---
         with ctx._profile_scope(body.profile or profile):
-            env_on_disk = load_env()
+            env_on_disk = ctx.load_env()
         value = env_on_disk.get(body.key)
         if value is None:
-            raise HTTPException(status_code=404, detail=f"{body.key} not found in .env")
+            raise ctx.HTTPException(status_code=404, detail=f"{body.key} not found in .env")
 
         ctx._log.info("env/reveal: %s", body.key)
         return {"key": body.key, "value": value}
@@ -2091,7 +2091,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         qr_payload = str(payload.get("qr_payload") or deep_link).strip()
         suggested_username = str(payload.get("suggested_username") or "").strip()
         if not pairing_id or not poll_token or not expires_at or not deep_link:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=502,
                 detail="Telegram setup service returned an incomplete response.",
             )
@@ -2118,7 +2118,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             ctx._prune_telegram_onboarding_pairings()
             record = ctx._telegram_onboarding_pairings.get(pairing_id)
             if not record:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=404,
                     detail="Telegram setup session was not found. Start a new setup.",
                 )
@@ -2133,7 +2133,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         payload = await ctx._telegram_onboarding_request(
             "GET",
-            f"/v1/telegram/pairings/{urllib.parse.quote(pairing_id, safe='')}",
+            f"/v1/telegram/pairings/{ctx.urllib.parse.quote(pairing_id, safe='')}",
             bearer_token=poll_token,
         )
         status = str(payload.get("status") or "").strip()
@@ -2147,7 +2147,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             bot_token = str(payload.get("token") or "").strip()
             bot_username = str(payload.get("bot_username") or "").strip()
             if not bot_token:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=502,
                     detail="Telegram setup service returned an incomplete response.",
                 )
@@ -2155,7 +2155,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             with ctx._telegram_onboarding_lock:
                 record = ctx._telegram_onboarding_pairings.get(pairing_id)
                 if not record:
-                    raise HTTPException(
+                    raise ctx.HTTPException(
                         status_code=404,
                         detail="Telegram setup session was not found. Start a new setup.",
                     )
@@ -2172,7 +2172,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         if status in {"expired", "claimed"}:
             with ctx._telegram_onboarding_lock:
                 ctx._telegram_onboarding_pairings.pop(pairing_id, None)
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=410,
                 detail=ctx._telegram_onboarding_error_message(
                     status,
@@ -2180,7 +2180,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 ),
             )
 
-        raise HTTPException(
+        raise ctx.HTTPException(
             status_code=502,
             detail="Telegram setup service returned an unknown status.",
         )
@@ -2194,7 +2194,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         for raw_id in body.allowed_user_ids:
             normalized = ctx._normalize_telegram_user_id(raw_id)
             if not normalized:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail="Allowed Telegram user IDs must be numeric.",
                 )
@@ -2202,7 +2202,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 seen.add(normalized)
                 allowed_user_ids.append(normalized)
         if not allowed_user_ids:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Add at least one allowed Telegram user ID.",
             )
@@ -2211,14 +2211,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             ctx._prune_telegram_onboarding_pairings()
             record = ctx._telegram_onboarding_pairings.get(pairing_id)
             if not record:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=404,
                     detail="Telegram setup session was not found. Start a new setup.",
                 )
             bot_token = record.bot_token
             bot_username = record.bot_username
             if not bot_token:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=409,
                     detail="Telegram setup is not ready yet.",
                 )
@@ -2226,16 +2226,16 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         effective_profile = body.profile or profile
         try:
             with ctx._profile_scope(effective_profile):
-                save_env_value("TELEGRAM_BOT_TOKEN", bot_token)
-                save_env_value("TELEGRAM_ALLOWED_USERS", ",".join(allowed_user_ids))
+                ctx.save_env_value("TELEGRAM_BOT_TOKEN", bot_token)
+                ctx.save_env_value("TELEGRAM_ALLOWED_USERS", ",".join(allowed_user_ids))
                 ctx._write_platform_enabled("telegram", True)
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except ValueError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
             ctx._log.exception("Telegram onboarding apply failed")
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=500,
                 detail="Failed to save Telegram setup.",
             ) from exc
@@ -2266,10 +2266,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         # Inside _profile_scope, load_env()/read_runtime_status()/get_running_pid()
         # all resolve against the requested profile's ALICE_HOME.
         with ctx._profile_scope(profile) as scoped_dir:
-            env_on_disk = load_env()
-            runtime = read_runtime_status()
+            env_on_disk = ctx.load_env()
+            runtime = ctx.read_runtime_status()
             return {
-                "env_path": str(get_env_path()),
+                "env_path": str(ctx.get_env_path()),
                 "gateway_start_command": ctx._gateway_display_command(profile, "start"),
                 "platforms": [
                     ctx._messaging_platform_payload(
@@ -2285,7 +2285,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     ):
         entry = ctx._catalog_lookup(platform_id)
         if not entry:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=404, detail=f"Unknown messaging platform: {platform_id}"
             )
 
@@ -2294,45 +2294,45 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             with ctx._profile_scope(body.profile or profile):
                 for key in body.clear_env:
                     if key not in allowed_env:
-                        raise HTTPException(
+                        raise ctx.HTTPException(
                             status_code=400,
                             detail=f"{key} is not configurable for {entry['name']}",
                         )
-                    remove_env_value(key)
+                    ctx.remove_env_value(key)
 
                 for key, value in body.env.items():
                     if key not in allowed_env:
-                        raise HTTPException(
+                        raise ctx.HTTPException(
                             status_code=400,
                             detail=f"{key} is not configurable for {entry['name']}",
                         )
                     trimmed = value.strip()
                     if trimmed:
                         ctx._validate_messaging_env_value(platform_id, key, trimmed)
-                        save_env_value(key, trimmed)
+                        ctx.save_env_value(key, trimmed)
 
                 if body.enabled is not None:
                     ctx._write_platform_enabled(platform_id, body.enabled)
 
             return {"ok": True, "platform": platform_id}
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             ctx._log.exception("PUT /api/messaging/platforms/%s failed", platform_id)
-            raise HTTPException(status_code=500, detail="Internal server error")
+            raise ctx.HTTPException(status_code=500, detail="Internal server error")
 
     @app.post("/api/messaging/platforms/{platform_id}/test")
     async def test_messaging_platform(platform_id: str, profile: Optional[str] = None):
         entry = ctx._catalog_lookup(platform_id)
         if not entry:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=404, detail=f"Unknown messaging platform: {platform_id}"
             )
 
         with ctx._profile_scope(profile) as scoped_dir:
-            env_on_disk = load_env()
+            env_on_disk = ctx.load_env()
             payload = ctx._messaging_platform_payload(
-                entry, env_on_disk, read_runtime_status(), scoped=scoped_dir is not None
+                entry, env_on_disk, ctx.read_runtime_status(), scoped=scoped_dir is not None
             )
         if not payload["enabled"]:
             message = f"{entry['name']} is disabled. Enable it, then restart the gateway."
@@ -2428,7 +2428,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             catalog_by_id = {p["id"]: p for p in ctx._build_oauth_catalog()}
             provider = catalog_by_id.get(provider_id)
             if provider is None:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"Unknown provider: {provider_id}. "
                            f"Available: {', '.join(sorted(catalog_by_id))}",
@@ -2436,7 +2436,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             disconnect_hint = ctx._oauth_provider_disconnect_hint(provider, {})
             if disconnect_hint:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"{provider['name']} cannot be disconnected automatically. {disconnect_hint}",
                 )
@@ -2444,7 +2444,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             status = ctx._resolve_provider_status(provider_id, provider.get("status_fn"))
             disconnect_hint = ctx._oauth_provider_disconnect_hint(provider, status)
             if disconnect_hint:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"{provider['name']} cannot be disconnected automatically. {disconnect_hint}",
                 )
@@ -2477,7 +2477,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 return {"ok": bool(cleared), "provider": provider_id}
             except Exception as e:
                 ctx._log.exception("disconnect %s failed", provider_id)
-                raise HTTPException(status_code=500, detail=str(e))
+                raise ctx.HTTPException(status_code=500, detail=str(e))
 
     @app.post("/api/providers/oauth/{provider_id}/start")
     async def start_oauth_login(
@@ -2491,10 +2491,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         ctx._validate_oauth_profile(profile)
         valid = {p["id"] for p in ctx._OAUTH_PROVIDER_CATALOG}
         if provider_id not in valid:
-            raise HTTPException(status_code=400, detail=f"Unknown provider {provider_id}")
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown provider {provider_id}")
         catalog_entry = next(p for p in ctx._OAUTH_PROVIDER_CATALOG if p["id"] == provider_id)
         if catalog_entry["flow"] == "external":
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail=f"{provider_id} uses an external CLI; run `{catalog_entry['cli_command']}` manually",
             )
@@ -2509,15 +2509,15 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             if catalog_entry["flow"] == "device_code":
                 return await ctx._start_device_code_flow(provider_id, profile=profile)
             if catalog_entry["flow"] == "loopback" and provider_id == "xai-oauth":
-                return await asyncio.get_running_loop().run_in_executor(
+                return await ctx.asyncio.get_running_loop().run_in_executor(
                     None, ctx._start_xai_loopback_flow, profile,
                 )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as e:
             ctx._log.exception("oauth/start %s failed", provider_id)
-            raise HTTPException(status_code=500, detail=str(e))
-        raise HTTPException(status_code=400, detail="Unsupported flow")
+            raise ctx.HTTPException(status_code=500, detail=str(e))
+        raise ctx.HTTPException(status_code=400, detail="Unsupported flow")
 
     @app.post("/api/providers/oauth/{provider_id}/submit")
     async def submit_oauth_code(
@@ -2529,10 +2529,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """Submit the auth code for PKCE flows. Token-protected."""
         ctx._require_token(request)
         if provider_id == "anthropic":
-            return await asyncio.get_running_loop().run_in_executor(
+            return await ctx.asyncio.get_running_loop().run_in_executor(
                 None, ctx._submit_anthropic_pkce, body.session_id, body.code, profile,
             )
-        raise HTTPException(status_code=400, detail=f"submit not supported for {provider_id}")
+        raise ctx.HTTPException(status_code=400, detail=f"submit not supported for {provider_id}")
 
     @app.get("/api/providers/oauth/{provider_id}/poll/{session_id}")
     async def poll_oauth_session(
@@ -2550,9 +2550,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         with ctx._oauth_sessions_lock:
             sess = ctx._oauth_sessions.get(session_id)
         if not sess:
-            raise HTTPException(status_code=404, detail="Session not found or expired")
+            raise ctx.HTTPException(status_code=404, detail="Session not found or expired")
         if sess["provider"] != provider_id:
-            raise HTTPException(status_code=400, detail="Provider mismatch for session")
+            raise ctx.HTTPException(status_code=400, detail="Provider mismatch for session")
         return {
             "session_id": session_id,
             "status": sess["status"],
@@ -2615,17 +2615,17 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         platform = (body.platform or "").lower().strip()
         code = (body.code or "").upper().strip()
         if not platform or not code:
-            raise HTTPException(status_code=400, detail="platform and code are required")
+            raise ctx.HTTPException(status_code=400, detail="platform and code are required")
 
         result = store.approve_code(platform, code)
         if result:
             return {"ok": True, "user": result}
         if store._is_locked_out(platform):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=429,
                 detail=f"Platform '{platform}' is locked out after too many failed approvals.",
             )
-        raise HTTPException(
+        raise ctx.HTTPException(
             status_code=404,
             detail=f"Code '{code}' not found or expired for platform '{platform}'.",
         )
@@ -2635,10 +2635,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         store = ctx._pairing_store()
         platform = (body.platform or "").lower().strip()
         if not platform or not body.user_id:
-            raise HTTPException(status_code=400, detail="platform and user_id are required")
+            raise ctx.HTTPException(status_code=400, detail="platform and user_id are required")
         if store.revoke(platform, body.user_id):
             return {"ok": True}
-        raise HTTPException(
+        raise ctx.HTTPException(
             status_code=404,
             detail=f"User {body.user_id} not found in approved list for {platform}.",
         )
@@ -2670,7 +2670,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             ctx._write_platform_enabled("webhook", True)
         except Exception as exc:
             ctx._log.exception("Failed to enable webhook platform from dashboard")
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=500,
                 detail="Failed to enable webhook platform.",
             ) from exc
@@ -2692,20 +2692,20 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         import alice_cli.webhook as wh
 
         if not wh._is_webhook_enabled():
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Webhook platform is not enabled. Enable it from the Webhooks page first.",
             )
 
         name = (body.name or "").strip().lower().replace(" ", "-")
         if not _re.match(r"^[a-z0-9][a-z0-9_-]*$", name):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Invalid name. Use lowercase alphanumeric with hyphens/underscores.",
             )
 
         if body.deliver_only and body.deliver == "log":
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Direct delivery requires a real target (telegram, discord, …), not 'log'.",
             )
@@ -2742,7 +2742,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         key = (name or "").strip().lower()
         subs = wh._load_subscriptions()
         if key not in subs:
-            raise HTTPException(status_code=404, detail=f"No subscription named '{key}'")
+            raise ctx.HTTPException(status_code=404, detail=f"No subscription named '{key}'")
         del subs[key]
         wh._save_subscriptions(subs)
         return {"ok": True}
@@ -2761,7 +2761,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         key = (name or "").strip().lower()
         subs = wh._load_subscriptions()
         if key not in subs:
-            raise HTTPException(status_code=404, detail=f"No subscription named '{key}'")
+            raise ctx.HTTPException(status_code=404, detail=f"No subscription named '{key}'")
         subs[key]["enabled"] = bool(body.enabled)
         wh._save_subscriptions(subs)
         return {"ok": True, "name": key, "enabled": bool(body.enabled)}
@@ -2770,22 +2770,22 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def start_gateway(profile: Optional[str] = None):
         try:
             proc = ctx._spawn_alice_action(ctx._gateway_subcommand(profile, "start"), "gateway-start")
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn gateway start")
-            raise HTTPException(status_code=500, detail=f"Failed to start gateway: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to start gateway: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "gateway-start"}
 
     @app.post("/api/gateway/stop")
     async def stop_gateway(profile: Optional[str] = None):
         try:
             proc = ctx._spawn_alice_action(ctx._gateway_subcommand(profile, "stop"), "gateway-stop")
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn gateway stop")
-            raise HTTPException(status_code=500, detail=f"Failed to stop gateway: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to stop gateway: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "gateway-stop"}
 
     @app.get("/api/credentials/pool")
@@ -2827,7 +2827,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         provider = (body.provider or "").strip().lower()
         api_key = (body.api_key or "").strip()
         if not provider or not api_key:
-            raise HTTPException(status_code=400, detail="provider and api_key are required")
+            raise ctx.HTTPException(status_code=400, detail="provider and api_key are required")
 
         try:
             pool = load_pool(provider)
@@ -2844,7 +2844,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             pool.add_entry(entry)
         except Exception as exc:
             ctx._log.exception("POST /api/credentials/pool failed")
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         return {"ok": True, "provider": provider, "count": len(pool.entries())}
 
     @app.delete("/api/credentials/pool/{provider}/{index}")
@@ -2858,16 +2858,16 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             removed = pool.remove_index(index)
         except Exception as exc:
             ctx._log.exception("DELETE /api/credentials/pool failed")
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
         if removed is None:
-            raise HTTPException(status_code=404, detail="No pool entry at that index")
+            raise ctx.HTTPException(status_code=404, detail="No pool entry at that index")
         return {"ok": True, "provider": provider, "count": len(pool.entries())}
 
     @app.get("/api/memory")
     async def get_memory_status():
         from plugins.memory import discover_memory_providers
 
-        cfg = load_config()
+        cfg = ctx.load_config()
         active = ""
         mem = cfg.get("memory")
         if isinstance(mem, dict):
@@ -2885,7 +2885,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             ctx._log.exception("discover_memory_providers failed")
 
         # Built-in memory file sizes (so the UI can show what a reset would erase).
-        mem_dir = get_alice_home() / "memories"
+        mem_dir = ctx.get_alice_home() / "memories"
         files = {}
         for fname, key in (("MEMORY.md", "memory"), ("USER.md", "user")):
             path = mem_dir / fname
@@ -2908,25 +2908,25 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             valid = {name for name, _d, _c in discover_memory_providers()}
             if provider not in valid:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"Unknown memory provider '{provider}'. Run `alice memory setup` to configure a new one.",
                 )
 
-        cfg = load_config()
+        cfg = ctx.load_config()
         if not isinstance(cfg.get("memory"), dict):
             cfg["memory"] = {}
         cfg["memory"]["provider"] = provider
-        save_config(cfg)
+        ctx.save_config(cfg)
         return {"ok": True, "active": provider}
 
     @app.post("/api/memory/reset")
     async def reset_memory(body: MemoryReset):
         target = (body.target or "all").strip().lower()
         if target not in {"all", "memory", "user"}:
-            raise HTTPException(status_code=400, detail="target must be all, memory, or user")
+            raise ctx.HTTPException(status_code=400, detail="target must be all, memory, or user")
 
-        mem_dir = get_alice_home() / "memories"
+        mem_dir = ctx.get_alice_home() / "memories"
         deleted = []
         targets = []
         if target in {"all", "memory"}:
@@ -2940,7 +2940,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     path.unlink()
                     deleted.append(fname)
                 except OSError as exc:
-                    raise HTTPException(status_code=500, detail=f"Could not delete {fname}: {exc}")
+                    raise ctx.HTTPException(status_code=500, detail=f"Could not delete {fname}: {exc}")
         return {"ok": True, "deleted": deleted}
 
     @app.post("/api/ops/doctor")
@@ -2949,7 +2949,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(["doctor"], "doctor")
         except Exception as exc:
             ctx._log.exception("Failed to spawn doctor")
-            raise HTTPException(status_code=500, detail=f"Failed to run doctor: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to run doctor: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "doctor"}
 
     @app.post("/api/ops/security-audit")
@@ -2958,7 +2958,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(["security", "audit"], "security-audit")
         except Exception as exc:
             ctx._log.exception("Failed to spawn security audit")
-            raise HTTPException(status_code=500, detail=f"Failed to run security audit: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to run security audit: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "security-audit"}
 
     @app.post("/api/ops/backup")
@@ -2972,7 +2972,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             try:
                 archive.parent.mkdir(parents=True, exist_ok=True)
             except OSError as exc:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=500,
                     detail=f"Could not create backup directory: {exc}",
                 )
@@ -2981,7 +2981,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(args, "backup")
         except Exception as exc:
             ctx._log.exception("Failed to spawn backup")
-            raise HTTPException(status_code=500, detail=f"Failed to run backup: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to run backup: {exc}")
         response = {"ok": True, "pid": proc.pid, "name": "backup"}
         if archive is not None:
             response["archive"] = str(archive)
@@ -2991,18 +2991,18 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def download_dashboard_backup(archive: str):
         try:
             backup_dir = ctx._dashboard_backup_dir().expanduser().resolve(strict=False)
-            target = Path(archive).expanduser().resolve(strict=True)
+            target = ctx.Path(archive).expanduser().resolve(strict=True)
         except FileNotFoundError:
-            raise HTTPException(status_code=404, detail="Backup not found")
+            raise ctx.HTTPException(status_code=404, detail="Backup not found")
         except (OSError, RuntimeError):
-            raise HTTPException(status_code=400, detail="Invalid backup path")
+            raise ctx.HTTPException(status_code=400, detail="Invalid backup path")
 
         if not ctx._path_is_under(backup_dir, target):
-            raise HTTPException(status_code=403, detail="Backup is outside the dashboard backup directory")
+            raise ctx.HTTPException(status_code=403, detail="Backup is outside the dashboard backup directory")
         if not target.is_file():
-            raise HTTPException(status_code=404, detail="Backup not found")
+            raise ctx.HTTPException(status_code=404, detail="Backup not found")
 
-        return FileResponse(
+        return ctx.FileResponse(
             path=str(target),
             media_type="application/zip",
             filename=target.name,
@@ -3013,9 +3013,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def run_import(body: ImportRequest):
         archive = (body.archive or "").strip()
         if not archive:
-            raise HTTPException(status_code=400, detail="archive path is required")
-        if not os.path.isfile(archive):
-            raise HTTPException(status_code=404, detail=f"Archive not found: {archive}")
+            raise ctx.HTTPException(status_code=400, detail="archive path is required")
+        if not ctx.os.path.isfile(archive):
+            raise ctx.HTTPException(status_code=404, detail=f"Archive not found: {archive}")
         args = ["import", archive]
         if body.force:
             args.append("--force")
@@ -3023,55 +3023,55 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(args, "import")
         except Exception as exc:
             ctx._log.exception("Failed to spawn import")
-            raise HTTPException(status_code=500, detail=f"Failed to run import: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to run import: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "import"}
 
     @app.post("/api/ops/import-upload")
     async def run_import_upload(
-        file: UploadFile = File(...),
-        force: bool = Form(False),
+        file: UploadFile = ctx.File(...),
+        force: bool = ctx.Form(False),
     ):
         staging_dir = ctx._dashboard_backup_dir()
         try:
             staging_dir.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=500,
                 detail=f"Could not create import staging directory: {exc}",
             )
 
         safe_name = ctx._safe_backup_upload_name(file.filename)
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-        target = staging_dir / f"dashboard-import-{stamp}-{secrets.token_hex(4)}-{safe_name}"
-        tmp_fd, tmp_name = tempfile.mkstemp(
+        stamp = ctx.datetime.now(ctx.timezone.utc).strftime("%Y%m%d-%H%M%S")
+        target = staging_dir / f"dashboard-import-{stamp}-{ctx.secrets.token_hex(4)}-{safe_name}"
+        tmp_fd, tmp_name = ctx.tempfile.mkstemp(
             prefix=f".{target.name}.",
             suffix=".upload",
             dir=str(staging_dir),
         )
-        tmp_path = Path(tmp_name)
+        tmp_path = ctx.Path(tmp_name)
         total = 0
         renamed = False
         try:
-            with os.fdopen(tmp_fd, "wb") as out:
+            with ctx.os.fdopen(tmp_fd, "wb") as out:
                 while True:
                     chunk = await file.read(ctx._UPLOAD_CHUNK_BYTES)
                     if not chunk:
                         break
                     total += len(chunk)
                     if total > ctx._MANAGED_FILE_MAX_BYTES:
-                        raise HTTPException(status_code=413, detail="Archive is too large")
+                        raise ctx.HTTPException(status_code=413, detail="Archive is too large")
                     out.write(chunk)
-            os.replace(tmp_path, target)
+            ctx.os.replace(tmp_path, target)
             renamed = True
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except PermissionError:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=403,
                 detail="Import staging directory is not writable",
             )
         except OSError as exc:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=500,
                 detail=f"Could not write uploaded archive: {exc}",
             )
@@ -3080,9 +3080,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 tmp_path.unlink(missing_ok=True)
             await file.close()
 
-        if not zipfile.is_zipfile(target):
+        if not ctx.zipfile.is_zipfile(target):
             target.unlink(missing_ok=True)
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Uploaded archive is not a valid zip file",
             )
@@ -3094,7 +3094,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(args, "import")
         except Exception as exc:
             ctx._log.exception("Failed to spawn import")
-            raise HTTPException(status_code=500, detail=f"Failed to run import: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to run import: {exc}")
         return {
             "ok": True,
             "pid": proc.pid,
@@ -3164,21 +3164,21 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         event = (body.event or "").strip()
         command = (body.command or "").strip()
         if not event or not command:
-            raise HTTPException(status_code=400, detail="event and command are required")
+            raise ctx.HTTPException(status_code=400, detail="event and command are required")
 
         try:
             from alice_cli.plugins import VALID_HOOKS
             if event not in VALID_HOOKS:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"Unknown event '{event}'. Valid: {', '.join(sorted(VALID_HOOKS))}",
                 )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception:
             pass
 
-        cfg = load_config()
+        cfg = ctx.load_config()
         hooks_cfg = cfg.get("hooks")
         if not isinstance(hooks_cfg, dict):
             hooks_cfg = {}
@@ -3194,7 +3194,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         if body.timeout is not None:
             new_entry["timeout"] = int(body.timeout)
         entries.append(new_entry)
-        save_config(cfg)
+        ctx.save_config(cfg)
 
         approved = False
         if body.approve:
@@ -3214,9 +3214,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         event = (body.event or "").strip()
         command = (body.command or "").strip()
         if not event or not command:
-            raise HTTPException(status_code=400, detail="event and command are required")
+            raise ctx.HTTPException(status_code=400, detail="event and command are required")
 
-        cfg = load_config()
+        cfg = ctx.load_config()
         hooks_cfg = cfg.get("hooks")
         removed = False
         if isinstance(hooks_cfg, dict) and isinstance(hooks_cfg.get(event), list):
@@ -3230,7 +3230,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 del hooks_cfg[event]
             if not hooks_cfg:
                 cfg.pop("hooks", None)
-            save_config(cfg)
+            ctx.save_config(cfg)
 
         # Revoke consent regardless so a re-add re-prompts.
         try:
@@ -3239,7 +3239,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             pass
 
         if not removed:
-            raise HTTPException(status_code=404, detail="No matching hook found")
+            raise ctx.HTTPException(status_code=404, detail="No matching hook found")
         return {"ok": True}
 
     @app.get("/api/ops/checkpoints")
@@ -3249,7 +3249,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         # total size so the dashboard can show what a prune would reclaim; the
         # actual prune is a spawned action so confirmation/pruning logic stays
         # in one place (the CLI).
-        cp_dir = get_alice_home() / "checkpoints"
+        cp_dir = ctx.get_alice_home() / "checkpoints"
         sessions = []
         total_bytes = 0
         if cp_dir.is_dir():
@@ -3279,7 +3279,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(["checkpoints", "prune"], "checkpoints-prune")
         except Exception as exc:
             ctx._log.exception("Failed to spawn checkpoints prune")
-            raise HTTPException(status_code=500, detail=f"Failed to prune checkpoints: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to prune checkpoints: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "checkpoints-prune"}
 
     @app.get("/api/config/raw")
@@ -3292,7 +3292,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         process's own profile, which is wrong under the global profile switcher.
         """
         with ctx._profile_scope(profile):
-            path = get_config_path()
+            path = ctx.get_config_path()
         if not path.exists():
             return {"yaml": "", "path": str(path)}
         return {"yaml": path.read_text(encoding="utf-8"), "path": str(path)}
@@ -3300,14 +3300,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     @app.put("/api/config/raw")
     async def update_config_raw(body: RawConfigUpdate, profile: Optional[str] = None):
         try:
-            parsed = yaml.safe_load(body.yaml_text)
+            parsed = ctx.yaml.safe_load(body.yaml_text)
             if not isinstance(parsed, dict):
-                raise HTTPException(status_code=400, detail="YAML must be a mapping")
+                raise ctx.HTTPException(status_code=400, detail="YAML must be a mapping")
             with ctx._profile_scope(body.profile or profile):
-                save_config(parsed)
+                ctx.save_config(parsed)
             return {"ok": True}
-        except yaml.YAMLError as e:
-            raise HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
+        except ctx.yaml.YAMLError as e:
+            raise ctx.HTTPException(status_code=400, detail=f"Invalid YAML: {e}")
 
     @app.websocket("/api/browser/stream")
     async def browser_stream_ws(ws: WebSocket) -> None:
@@ -3358,14 +3358,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     except Exception:
                         pass
 
-                pump = asyncio.create_task(_pump_upstream())
+                pump = ctx.asyncio.create_task(_pump_upstream())
                 try:
                     while True:
                         event = await ws.receive()
                         if event.get("type") == "websocket.disconnect":
                             break
                         # Output-only stream: ignore any client frames.
-                except WebSocketDisconnect:
+                except ctx.WebSocketDisconnect:
                     pass
                 finally:
                     pump.cancel()
@@ -3406,7 +3406,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             while True:
                 await ctx._broadcast_event(ws.app, channel, await ws.receive_text())
-        except WebSocketDisconnect:
+        except ctx.WebSocketDisconnect:
             pass
 
     @app.get("/api/dashboard/themes")
@@ -3419,8 +3419,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         normalised definition under `definition`, so the client can apply
         them without a stub.
         """
-        config = load_config()
-        active = cfg_get(config, "dashboard", "theme", default="default")
+        config = ctx.load_config()
+        active = ctx.cfg_get(config, "dashboard", "theme", default="default")
         user_themes = ctx._discover_user_themes()
         seen = set()
         themes = []
@@ -3442,18 +3442,18 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     @app.put("/api/dashboard/theme")
     async def set_dashboard_theme(body: ThemeSetBody):
         """Set the active dashboard theme (persists to config.yaml)."""
-        config = load_config()
+        config = ctx.load_config()
         if "dashboard" not in config:
             config["dashboard"] = {}
         config["dashboard"]["theme"] = body.name
-        save_config(config)
+        ctx.save_config(config)
         return {"ok": True, "theme": body.name}
 
     @app.get("/api/dashboard/font")
     async def get_dashboard_font():
         """Return the active font override (``"theme"`` = use the theme's font)."""
-        config = load_config()
-        font = cfg_get(config, "dashboard", "font", default=ctx._FONT_DEFAULT_ID)
+        config = ctx.load_config()
+        font = ctx.cfg_get(config, "dashboard", "font", default=ctx._FONT_DEFAULT_ID)
         if font not in ctx._FONT_CHOICES:
             font = ctx._FONT_DEFAULT_ID
         return {"font": font}
@@ -3468,11 +3468,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         the picker.
         """
         font = body.font if body.font in ctx._FONT_CHOICES else ctx._FONT_DEFAULT_ID
-        config = load_config()
+        config = ctx.load_config()
         if "dashboard" not in config:
             config["dashboard"] = {}
         config["dashboard"]["font"] = font
-        save_config(config)
+        ctx.save_config(config)
         return {"ok": True, "font": font}
 
     @app.get("/api/dashboard/plugins")
@@ -3480,8 +3480,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """Return discovered dashboard plugins (excludes user-hidden ones)."""
         plugins = ctx._get_dashboard_plugins()
         # Read user's hidden plugins list from config.
-        config = load_config()
-        hidden: list = cfg_get(config, "dashboard", "hidden_plugins", default=[]) or []
+        config = ctx.load_config()
+        hidden: list = ctx.cfg_get(config, "dashboard", "hidden_plugins", default=[]) or []
         # Strip internal fields before sending to frontend and filter out hidden.
         return [
             {k: v for k, v in p.items() if not k.startswith("_")}
@@ -3503,7 +3503,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             return ctx._merged_plugins_hub()
         except Exception as exc:
             ctx._log.warning("plugins/hub failed: %s", exc)
-            raise HTTPException(status_code=500, detail="Failed to build plugins hub.") from exc
+            raise ctx.HTTPException(status_code=500, detail="Failed to build plugins hub.") from exc
 
     @app.post("/api/dashboard/agent-plugins/install")
     async def post_agent_plugin_install(request: Request, body: _AgentPluginInstallBody):
@@ -3516,7 +3516,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             enable=body.enable,
         )
         if not result.get("ok"):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail=result.get("error") or "Install failed.",
             )
@@ -3533,7 +3533,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         result = dashboard_set_agent_plugin_enabled(name, enabled=True)
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error") or "Enable failed.")
+            raise ctx.HTTPException(status_code=400, detail=result.get("error") or "Enable failed.")
         return result
 
     @app.post("/api/dashboard/agent-plugins/{name:path}/disable")
@@ -3544,7 +3544,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         result = dashboard_set_agent_plugin_enabled(name, enabled=False)
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error") or "Disable failed.")
+            raise ctx.HTTPException(status_code=400, detail=result.get("error") or "Disable failed.")
         return result
 
     @app.post("/api/dashboard/agent-plugins/{name:path}/update")
@@ -3555,7 +3555,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         result = dashboard_update_user_plugin(name)
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error") or "Update failed.")
+            raise ctx.HTTPException(status_code=400, detail=result.get("error") or "Update failed.")
         ctx._get_dashboard_plugins(force_rescan=True)
         return result
 
@@ -3567,7 +3567,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         result = dashboard_remove_user_plugin(name)
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error") or "Remove failed.")
+            raise ctx.HTTPException(status_code=400, detail=result.get("error") or "Remove failed.")
         ctx._get_dashboard_plugins(force_rescan=True)
         return result
 
@@ -3592,7 +3592,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         ctx._require_token(request)
         name = ctx._validate_plugin_name(name)
 
-        config = load_config()
+        config = ctx.load_config()
         if "dashboard" not in config or not isinstance(config.get("dashboard"), dict):
             config["dashboard"] = {}
         hidden_list: list = config["dashboard"].get("hidden_plugins") or []
@@ -3605,7 +3605,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             hidden_list.remove(name)
 
         config["dashboard"]["hidden_plugins"] = hidden_list
-        save_config(config)
+        ctx.save_config(config)
         return {"ok": True, "name": name, "hidden": body.hidden}
 
     @app.get("/dashboard-plugins/{plugin_name}/{file_path:path}")
@@ -3629,15 +3629,15 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         plugins = ctx._get_dashboard_plugins()
         plugin = next((p for p in plugins if p["name"] == plugin_name), None)
         if not plugin:
-            raise HTTPException(status_code=404, detail="Plugin not found")
+            raise ctx.HTTPException(status_code=404, detail="Plugin not found")
 
-        base = Path(plugin["_dir"])
+        base = ctx.Path(plugin["_dir"])
         target = (base / file_path).resolve()
 
         if not target.is_relative_to(base.resolve()):
-            raise HTTPException(status_code=403, detail="Path traversal blocked")
+            raise ctx.HTTPException(status_code=403, detail="Path traversal blocked")
         if not target.exists() or not target.is_file():
-            raise HTTPException(status_code=404, detail="File not found")
+            raise ctx.HTTPException(status_code=404, detail="File not found")
 
         # Browser-asset suffix allowlist. Everything outside this set is
         # rejected with 404 so we don't leak ``.py`` backend sources, README
@@ -3665,12 +3665,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             ".map": "application/json",
         }
         if suffix not in content_types:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=404,
                 detail="File not found",
             )
         media_type = content_types[suffix]
-        return FileResponse(
+        return ctx.FileResponse(
             target,
             media_type=media_type,
             headers={"Cache-Control": "no-store, no-cache, must-revalidate"},

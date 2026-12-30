@@ -122,13 +122,13 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         name = (body.name or "").strip()
         if not name:
-            raise HTTPException(status_code=400, detail="Server name is required")
+            raise ctx.HTTPException(status_code=400, detail="Server name is required")
         with ctx._profile_scope(body.profile or profile):
             existing = _get_mcp_servers()
         if name in existing:
-            raise HTTPException(status_code=409, detail=f"Server '{name}' already exists")
+            raise ctx.HTTPException(status_code=409, detail=f"Server '{name}' already exists")
         if not body.url and not body.command:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Provide either a URL (HTTP/SSE server) or a command (stdio server)",
             )
@@ -148,15 +148,15 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             with ctx._profile_scope(body.profile or profile):
                 if not _save_mcp_server(name, server_config):
-                    raise HTTPException(
+                    raise ctx.HTTPException(
                         status_code=400,
                         detail=f"Server '{name}' rejected: suspicious command/args configuration",
                     )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("POST /api/mcp/servers failed")
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
+            raise ctx.HTTPException(status_code=400, detail=str(exc)) from exc
 
         return ctx._mcp_server_summary(name, server_config)
 
@@ -167,7 +167,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         with ctx._profile_scope(profile):
             removed = _remove_mcp_server(name)
         if not removed:
-            raise HTTPException(status_code=404, detail=f"Server '{name}' not found")
+            raise ctx.HTTPException(status_code=404, detail=f"Server '{name}' not found")
         return {"ok": True}
 
     @app.post("/api/mcp/servers/{name}/test")
@@ -178,7 +178,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         with ctx._profile_scope(profile):
             servers = _get_mcp_servers()
         if name not in servers:
-            raise HTTPException(status_code=404, detail=f"Server '{name}' not found")
+            raise ctx.HTTPException(status_code=404, detail=f"Server '{name}' not found")
 
         def _probe_scoped():
             # Re-enter the scope INSIDE the worker thread so call-time
@@ -197,7 +197,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             # Probe blocks on a dedicated MCP event loop — run in a thread so the
             # FastAPI event loop is never blocked.
-            tools = await asyncio.to_thread(_probe_scoped)
+            tools = await ctx.asyncio.to_thread(_probe_scoped)
         except Exception as exc:
             return {
                 "ok": False,
@@ -220,14 +220,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         can be re-enabled without re-entering their settings.
         """
         with ctx._profile_scope(body.profile or profile):
-            cfg = load_config()
+            cfg = ctx.load_config()
             servers = cfg.get("mcp_servers")
             if not isinstance(servers, dict) or name not in servers:
-                raise HTTPException(status_code=404, detail=f"Server '{name}' not found")
+                raise ctx.HTTPException(status_code=404, detail=f"Server '{name}' not found")
             if not isinstance(servers[name], dict):
-                raise HTTPException(status_code=400, detail="Malformed server config")
+                raise ctx.HTTPException(status_code=400, detail="Malformed server config")
             servers[name]["enabled"] = bool(body.enabled)
-            save_config(cfg)
+            ctx.save_config(cfg)
         return {"ok": True, "name": name, "enabled": bool(body.enabled)}
 
     @app.get("/api/mcp/catalog")
@@ -244,7 +244,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             from alice_cli import mcp_catalog
         except Exception as exc:
             ctx._log.exception("mcp_catalog import failed")
-            raise HTTPException(status_code=500, detail=f"Catalog unavailable: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Catalog unavailable: {exc}")
 
         entries = []
         try:
@@ -289,7 +289,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     "installed": installed_state.get(entry.name, (False, False))[0],
                     "enabled": installed_state.get(entry.name, (False, False))[1],
                 })
-        except HTTPException:
+        except ctx.HTTPException:
             # Unknown/invalid profile → 404, not a silently-empty catalog.
             raise
         except Exception:
@@ -320,7 +320,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         name = (body.name or "").strip()
         entry = mcp_catalog.get_entry(name)
         if entry is None:
-            raise HTTPException(status_code=404, detail=f"No catalog entry '{name}'")
+            raise ctx.HTTPException(status_code=404, detail=f"No catalog entry '{name}'")
 
         # Persist any supplied env vars first (catalog entries declare which names
         # they need; we only write the ones the user provided).
@@ -329,7 +329,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             with ctx._profile_scope(effective_profile):
                 for k, v in body.env.items():
                     if v:
-                        save_env_value(k, v)
+                        ctx.save_env_value(k, v)
 
         # Git-bootstrap entries can take a while to clone — run via the background
         # action path so the request returns immediately and the UI can tail logs.
@@ -340,10 +340,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     ctx._profile_cli_args(effective_profile) + ["mcp", "install", name],
                     "mcp-install",
                 )
-            except HTTPException:
+            except ctx.HTTPException:
                 raise
             except Exception as exc:
-                raise HTTPException(status_code=500, detail=f"Install failed: {exc}")
+                raise ctx.HTTPException(status_code=500, detail=f"Install failed: {exc}")
             return {"ok": True, "name": name, "background": True, "action": "mcp-install"}
 
         # No git step — install synchronously via the catalog API. install_entry
@@ -357,12 +357,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 mcp_catalog.install_entry(entry, enable=body.enable)
 
         try:
-            await asyncio.to_thread(_install_scoped)
-        except HTTPException:
+            await ctx.asyncio.to_thread(_install_scoped)
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("install_mcp_catalog_entry failed")
-            raise HTTPException(status_code=400, detail=str(exc))
+            raise ctx.HTTPException(status_code=400, detail=str(exc))
         return {"ok": True, "name": name, "background": False}
 
     @app.get("/api/tools/toolsets")
@@ -376,7 +376,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         from toolsets import resolve_toolset
 
         with ctx._profile_scope(profile):
-            config = load_config()
+            config = ctx.load_config()
             enabled_toolsets = _get_platform_tools(
                 config,
                 "cli",
@@ -417,10 +417,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         valid = {ts_key for ts_key, _, _ in _get_effective_configurable_toolsets()}
         if name not in valid:
-            raise HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
 
         with ctx._profile_scope(body.profile or profile):
-            config = load_config()
+            config = ctx.load_config()
             enabled = set(
                 _get_platform_tools(config, "cli", include_default_mcp_servers=False)
             )
@@ -451,10 +451,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         valid = {ts_key for ts_key, _, _ in _get_effective_configurable_toolsets()}
         if name not in valid:
-            raise HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
 
         with ctx._profile_scope(profile):
-            config = load_config()
+            config = ctx.load_config()
             cat = TOOL_CATEGORIES.get(name)
             providers = []
             active_provider = None
@@ -511,15 +511,15 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         valid = {ts_key for ts_key, _, _ in _get_effective_configurable_toolsets()}
         if name not in valid:
-            raise HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
 
         with ctx._profile_scope(body.profile or profile):
-            config = load_config()
+            config = ctx.load_config()
             try:
                 apply_provider_selection(name, body.provider, config)
             except KeyError as exc:
-                raise HTTPException(status_code=400, detail=str(exc).strip('"'))
-            save_config(config)
+                raise ctx.HTTPException(status_code=400, detail=str(exc).strip('"'))
+            ctx.save_config(config)
         return {"ok": True, "name": name, "provider": body.provider}
 
     @app.put("/api/tools/toolsets/{name}/env")
@@ -543,10 +543,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         valid_ts = {ts_key for ts_key, _, _ in _get_effective_configurable_toolsets()}
         if name not in valid_ts:
-            raise HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
 
         with ctx._profile_scope(body.profile or profile):
-            config = load_config()
+            config = ctx.load_config()
             cat = TOOL_CATEGORIES.get(name)
             allowed: set[str] = set()
             if cat:
@@ -556,7 +556,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             unknown = [k for k in body.env if k not in allowed]
             if unknown:
-                raise HTTPException(
+                raise ctx.HTTPException(
                     status_code=400,
                     detail=f"Unknown env var(s) for toolset {name}: {', '.join(sorted(unknown))}",
                 )
@@ -568,7 +568,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     try:
                         save_env_value(key, value.strip())
                     except ValueError as exc:
-                        raise HTTPException(status_code=400, detail=str(exc))
+                        raise ctx.HTTPException(status_code=400, detail=str(exc))
                     saved.append(key)
                 else:
                     skipped.append(key)
@@ -603,10 +603,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         valid_ts = {ts_key for ts_key, _, _ in _get_effective_configurable_toolsets()}
         if name not in valid_ts:
-            raise HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
+            raise ctx.HTTPException(status_code=400, detail=f"Unknown toolset: {name}")
 
         if body.key not in valid_post_setup_keys():
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400, detail=f"Unknown post-setup key: {body.key}"
             )
 
@@ -616,11 +616,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 + ["tools", "post-setup", body.key],
                 "tools-post-setup",
             )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn tools post-setup")
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=500, detail=f"Failed to run post-setup: {exc}"
             )
         return {"ok": True, "pid": proc.pid, "name": "tools-post-setup", "key": body.key}
@@ -648,8 +648,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         grant/status`` and re-reads ``/status`` once it exits. Windows/Linux have
         no TCC toggles to grant, so this returns 400 there.
         """
-        if sys.platform != "darwin":
-            raise HTTPException(
+        if ctx.sys.platform != "darwin":
+            raise ctx.HTTPException(
                 status_code=400,
                 detail="Computer Use permission grants are a macOS concept.",
             )
@@ -659,11 +659,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 + ["computer-use", "permissions", "grant"],
                 "computer-use-grant",
             )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn computer-use permissions grant")
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=500, detail=f"Failed to request permissions: {exc}"
             )
         return {"ok": True, "pid": proc.pid, "name": "computer-use-grant"}

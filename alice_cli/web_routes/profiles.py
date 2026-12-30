@@ -125,9 +125,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         same rows as ``/api/sessions``, just tagged ``profile="default"``.
         """
         if archived not in ("exclude", "only", "include"):
-            raise HTTPException(status_code=400, detail="archived must be one of: exclude, only, include")
+            raise ctx.HTTPException(status_code=400, detail="archived must be one of: exclude, only, include")
         if order not in ("created", "recent"):
-            raise HTTPException(status_code=400, detail="order must be one of: created, recent")
+            raise ctx.HTTPException(status_code=400, detail="order must be one of: created, recent")
 
         from alice_state import SessionDB
         from alice_cli import profiles as profiles_mod
@@ -162,7 +162,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         total = 0
         profile_totals: Dict[str, int] = {}
         errors: List[Dict[str, str]] = []
-        now = time.time()
+        now = ctx.time.time()
         for name, home in targets:
             db_path = Path(home) / "state.db"
             if not db_path.exists():
@@ -226,7 +226,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def list_profiles_endpoint():
         from alice_cli import profiles as profiles_mod
         try:
-            loop = asyncio.get_running_loop()
+            loop = ctx.asyncio.get_running_loop()
             profiles = await loop.run_in_executor(None, profiles_mod.list_profiles)
             return {"profiles": [ctx._profile_to_dict(p) for p in profiles]}
         except Exception:
@@ -276,10 +276,10 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             if not collision:
                 profiles_mod.create_wrapper_script(body.name)
         except (ValueError, FileExistsError, FileNotFoundError) as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise ctx.HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             ctx._log.exception("POST /api/profiles failed")
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
 
         # Optional explicit model assignment for the new profile. Best-effort:
         # the profile already exists, so a model-write hiccup must not 500 the
@@ -376,12 +376,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             profiles_mod.set_active_profile(body.name)
         except FileNotFoundError as e:
-            raise HTTPException(status_code=404, detail=str(e))
+            raise ctx.HTTPException(status_code=404, detail=str(e))
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise ctx.HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             ctx._log.exception("POST /api/profiles/active failed")
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "active": profiles_mod.normalize_profile_name(body.name)}
 
     @app.get("/api/profiles/{name}/setup-command")
@@ -393,9 +393,9 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             command = ctx._profile_setup_command(name)
 
-            if sys.platform.startswith("win"):
-                subprocess.Popen(["cmd.exe", "/c", "start", "", command])
-            elif sys.platform == "darwin":
+            if ctx.sys.platform.startswith("win"):
+                ctx.subprocess.Popen(["cmd.exe", "/c", "start", "", command])
+            elif ctx.sys.platform == "darwin":
                 escaped = command.replace("\\", "\\\\").replace('"', '\\"')
                 applescript = (
                     'tell application "Terminal"\n'
@@ -403,7 +403,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     f'do script "{escaped}"\n'
                     "end tell"
                 )
-                subprocess.Popen(["osascript", "-e", applescript])
+                ctx.subprocess.Popen(["osascript", "-e", applescript])
             else:
                 terminal_commands = [
                     ("x-terminal-emulator", ["x-terminal-emulator", "-e", "sh", "-lc", command]),
@@ -418,27 +418,27 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     ("xterm", ["xterm", "-e", "sh", "-lc", command]),
                 ]
                 for executable, popen_args in terminal_commands:
-                    if subprocess.call(
+                    if ctx.subprocess.call(
                         ["which", executable],
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
+                        stdout=ctx.subprocess.DEVNULL,
+                        stderr=ctx.subprocess.DEVNULL,
                     ) == 0:
-                        subprocess.Popen(popen_args)
+                        ctx.subprocess.Popen(popen_args)
                         break
                 else:
-                    raise HTTPException(
+                    raise ctx.HTTPException(
                         status_code=400,
                         detail="No supported terminal emulator found",
                     )
         except FileNotFoundError as e:
-            raise HTTPException(status_code=404, detail=str(e))
+            raise ctx.HTTPException(status_code=404, detail=str(e))
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        except HTTPException:
+            raise ctx.HTTPException(status_code=400, detail=str(e))
+        except ctx.HTTPException:
             raise
         except Exception as e:
             ctx._log.exception("POST /api/profiles/%s/open-terminal failed", name)
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "command": command}
 
     @app.patch("/api/profiles/{name}")
@@ -447,12 +447,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             path = profiles_mod.rename_profile(name, body.new_name)
         except FileNotFoundError as e:
-            raise HTTPException(status_code=404, detail=str(e))
+            raise ctx.HTTPException(status_code=404, detail=str(e))
         except (ValueError, FileExistsError) as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise ctx.HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             ctx._log.exception("PATCH /api/profiles/%s failed", name)
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "name": body.new_name, "path": str(path)}
 
     @app.delete("/api/profiles/{name}")
@@ -464,12 +464,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         try:
             path = profiles_mod.delete_profile(name, yes=True)
         except FileNotFoundError as e:
-            raise HTTPException(status_code=404, detail=str(e))
+            raise ctx.HTTPException(status_code=404, detail=str(e))
         except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+            raise ctx.HTTPException(status_code=400, detail=str(e))
         except Exception as e:
             ctx._log.exception("DELETE /api/profiles/%s failed", name)
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "path": str(path)}
 
     @app.get("/api/profiles/{name}/soul")
@@ -479,7 +479,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             try:
                 return {"content": soul_path.read_text(encoding="utf-8"), "exists": True}
             except OSError as e:
-                raise HTTPException(status_code=500, detail=f"Could not read SOUL.md: {e}")
+                raise ctx.HTTPException(status_code=500, detail=f"Could not read SOUL.md: {e}")
         return {"content": "", "exists": False}
 
     @app.put("/api/profiles/{name}/soul")
@@ -489,7 +489,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             soul_path.write_text(body.content, encoding="utf-8")
         except OSError as e:
             ctx._log.exception("PUT /api/profiles/%s/soul failed", name)
-            raise HTTPException(status_code=500, detail=f"Could not write SOUL.md: {e}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not write SOUL.md: {e}")
         return {"ok": True}
 
     @app.put("/api/profiles/{name}/description")
@@ -511,7 +511,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             )
         except Exception as e:
             ctx._log.exception("PUT /api/profiles/%s/description failed", name)
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "description": text, "description_auto": False}
 
     @app.put("/api/profiles/{name}/model")
@@ -525,12 +525,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         provider = (body.provider or "").strip()
         model = (body.model or "").strip()
         if not provider or not model:
-            raise HTTPException(status_code=400, detail="provider and model are required")
+            raise ctx.HTTPException(status_code=400, detail="provider and model are required")
         try:
             ctx._write_profile_model(profile_dir, provider, model)
         except Exception as e:
             ctx._log.exception("PUT /api/profiles/%s/model failed", name)
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {"ok": True, "provider": provider, "model": model}
 
     @app.post("/api/profiles/{name}/describe-auto")
@@ -549,7 +549,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             outcome = profile_describer.describe_profile(name, overwrite=bool(body.overwrite))
         except Exception as e:
             ctx._log.exception("POST /api/profiles/%s/describe-auto failed", name)
-            raise HTTPException(status_code=500, detail=str(e))
+            raise ctx.HTTPException(status_code=500, detail=str(e))
         return {
             "ok": bool(outcome.ok),
             "reason": outcome.reason,
@@ -566,7 +566,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         from alice_cli.device_pairing import check_rate_limit, redeem_pairing
 
         if not check_rate_limit(ctx._request_client_ip(request)):
-            return JSONResponse(
+            return ctx.JSONResponse(
                 {"ok": False, "error": "too many pairing attempts, wait 5 minutes"},
                 status_code=429,
             )
@@ -584,8 +584,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             scopes=body.get("scopes") if isinstance(body.get("scopes"), list) else None,
         )
         if error:
-            return JSONResponse({"ok": False, "error": error}, status_code=401)
-        return JSONResponse(
+            return ctx.JSONResponse({"ok": False, "error": error}, status_code=401)
+        return ctx.JSONResponse(
             {
                 "ok": True,
                 "protocol": 1,
@@ -600,8 +600,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         device = verify_token(bearer_token(request.headers, request.query_params))
         if device is None:
-            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
-        return JSONResponse(
+            return ctx.JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        return ctx.JSONResponse(
             {
                 "ok": True,
                 "device": {
@@ -620,6 +620,6 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         device = verify_token(bearer_token(request.headers, request.query_params))
         if device is None:
-            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+            return ctx.JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         revoke_device(str(device.get("id") or ""))
-        return JSONResponse({"ok": True, "revoked": device.get("id")})
+        return ctx.JSONResponse({"ok": True, "revoked": device.get("id")})

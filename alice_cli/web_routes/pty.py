@@ -108,11 +108,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def transcribe_audio_upload(payload: AudioTranscriptionRequest):
         data_url = (payload.data_url or "").strip()
         if not data_url.startswith("data:") or "," not in data_url:
-            raise HTTPException(status_code=400, detail="Invalid audio payload")
+            raise ctx.HTTPException(status_code=400, detail="Invalid audio payload")
 
         header, encoded = data_url.split(",", 1)
         if ";base64" not in header:
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400, detail="Audio payload must be base64 encoded"
             )
 
@@ -124,24 +124,24 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             normalized_mime_type.startswith("audio/")
             or normalized_mime_type == "video/webm"
         ):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400, detail="Payload must be an audio recording"
             )
 
         try:
-            audio_bytes = base64.b64decode(encoded, validate=True)
-        except (binascii.Error, ValueError):
-            raise HTTPException(status_code=400, detail="Audio payload is not valid base64")
+            audio_bytes = ctx.base64.b64decode(encoded, validate=True)
+        except (ctx.binascii.Error, ValueError):
+            raise ctx.HTTPException(status_code=400, detail="Audio payload is not valid base64")
 
         if not audio_bytes:
-            raise HTTPException(status_code=400, detail="Audio recording is empty")
+            raise ctx.HTTPException(status_code=400, detail="Audio recording is empty")
         if len(audio_bytes) > ctx._MAX_TRANSCRIPTION_UPLOAD_BYTES:
-            raise HTTPException(status_code=413, detail="Audio recording is too large")
+            raise ctx.HTTPException(status_code=413, detail="Audio recording is too large")
 
         temp_path = ""
         try:
             suffix = ctx._audio_extension_for_mime(mime_type)
-            with tempfile.NamedTemporaryFile(
+            with ctx.tempfile.NamedTemporaryFile(
                 prefix="alice-desktop-voice-",
                 suffix=suffix,
                 delete=False,
@@ -151,22 +151,22 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
             from tools.transcription_tools import transcribe_audio
 
-            loop = asyncio.get_running_loop()
+            loop = ctx.asyncio.get_running_loop()
             result = await loop.run_in_executor(None, transcribe_audio, temp_path)
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Desktop voice transcription failed")
-            raise HTTPException(status_code=500, detail=f"Transcription failed: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Transcription failed: {exc}")
         finally:
             if temp_path:
                 try:
-                    os.unlink(temp_path)
+                    ctx.os.unlink(temp_path)
                 except OSError:
                     pass
 
         if not result.get("success"):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail=result.get("error") or "Transcription failed",
             )
@@ -184,11 +184,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         The desktop UI uses this for the ``tts.elevenlabs.voice_id`` dropdown.
         Only non-secret voice metadata is returned; the API key stays server-side.
         """
-        api_key = (load_env().get("ELEVENLABS_API_KEY") or os.environ.get("ELEVENLABS_API_KEY") or "").strip()
+        api_key = (ctx.load_env().get("ELEVENLABS_API_KEY") or ctx.os.environ.get("ELEVENLABS_API_KEY") or "").strip()
         if not api_key:
             return {"available": False, "voices": []}
 
-        request = urllib.request.Request(
+        request = ctx.urllib.request.Request(
             "https://api.elevenlabs.io/v1/voices",
             headers={
                 "Accept": "application/json",
@@ -197,14 +197,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         )
 
         try:
-            loop = asyncio.get_running_loop()
+            loop = ctx.asyncio.get_running_loop()
 
             def _fetch() -> Dict[str, Any]:
-                with urllib.request.urlopen(request, timeout=10) as response:
-                    return json.loads(response.read().decode("utf-8"))
+                with ctx.urllib.request.urlopen(request, timeout=10) as response:
+                    return ctx.json.loads(response.read().decode("utf-8"))
 
             payload = await loop.run_in_executor(None, _fetch)
-        except urllib.error.HTTPError as exc:
+        except ctx.urllib.error.HTTPError as exc:
             # An auth failure (bad/expired/scoped key) is a persistent,
             # user-fixable state, not a transient blip — the desktop polls this on
             # every settings open/focus, so a per-poll WARNING floods the log
@@ -219,11 +219,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 return {"available": False, "voices": [], "error": "unauthorized"}
             if ctx._voice_list_error_logged_once(f"http-{exc.code}"):
                 ctx._log.warning("ElevenLabs voice list failed: %s", exc)
-            raise HTTPException(status_code=502, detail="Could not load ElevenLabs voices")
+            raise ctx.HTTPException(status_code=502, detail="Could not load ElevenLabs voices")
         except Exception as exc:
             if ctx._voice_list_error_logged_once(str(exc)):
                 ctx._log.warning("ElevenLabs voice list failed: %s", exc)
-            raise HTTPException(status_code=502, detail="Could not load ElevenLabs voices")
+            raise ctx.HTTPException(status_code=502, detail="Could not load ElevenLabs voices")
         ctx._voice_list_error_logged_once(None)  # success — re-arm logging for next failure
 
         voices = []
@@ -255,32 +255,32 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         text = (payload.text or "").strip()
         if not text:
-            raise HTTPException(status_code=400, detail="Text is required")
+            raise ctx.HTTPException(status_code=400, detail="Text is required")
 
         try:
             from tools.tts_tool import text_to_speech_tool
-            loop = asyncio.get_running_loop()
+            loop = ctx.asyncio.get_running_loop()
             result_json = await loop.run_in_executor(None, text_to_speech_tool, text)
         except Exception as exc:
             ctx._log.exception("Desktop voice TTS failed")
-            raise HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Speech synthesis failed: {exc}")
 
         try:
-            result = json.loads(result_json) if isinstance(result_json, str) else result_json
+            result = ctx.json.loads(result_json) if isinstance(result_json, str) else result_json
         except Exception:
-            raise HTTPException(status_code=500, detail="Invalid TTS response")
+            raise ctx.HTTPException(status_code=500, detail="Invalid TTS response")
 
         if not result.get("success"):
-            raise HTTPException(
+            raise ctx.HTTPException(
                 status_code=400,
                 detail=result.get("error") or "Speech synthesis failed",
             )
 
         file_path = result.get("file_path")
-        if not file_path or not os.path.isfile(file_path):
-            raise HTTPException(status_code=500, detail="Audio file missing")
+        if not file_path or not ctx.os.path.isfile(file_path):
+            raise ctx.HTTPException(status_code=500, detail="Audio file missing")
 
-        ext = os.path.splitext(file_path)[1].lower()
+        ext = ctx.os.path.splitext(file_path)[1].lower()
         mime_type = {
             ".mp3": "audio/mpeg",
             ".ogg": "audio/ogg",
@@ -293,14 +293,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             with open(file_path, "rb") as fh:
                 audio_bytes = fh.read()
         except OSError as exc:
-            raise HTTPException(status_code=500, detail=f"Could not read audio: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Could not read audio: {exc}")
         finally:
             try:
-                os.unlink(file_path)
+                ctx.os.unlink(file_path)
             except OSError:
                 pass
 
-        encoded = base64.b64encode(audio_bytes).decode("ascii")
+        encoded = ctx.base64.b64encode(audio_bytes).decode("ascii")
         return {
             "ok": True,
             "data_url": f"data:{mime_type};base64,{encoded}",
@@ -350,7 +350,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         # On native Windows, the POSIX PTY bridge can't be imported.  Tell the
         # client and close cleanly rather than pretending the feature works.
-        if not _PTY_BRIDGE_AVAILABLE:
+        if not ctx._PTY_BRIDGE_AVAILABLE:
             await ws.send_text(
                 "\r\n\x1b[31mChat unavailable: the embedded terminal requires a "
                 "POSIX PTY, which native Windows Python doesn't provide.\x1b[0m\r\n"
@@ -391,7 +391,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         try:
             argv, cwd, env = await ctx._resolve_chat_argv_async(**resolve_kwargs)
-        except HTTPException as exc:
+        except ctx.HTTPException as exc:
             # Unknown/invalid profile from _resolve_profile_dir.
             await ws.send_text(f"\r\n\x1b[31mChat unavailable: {exc.detail}\x1b[0m\r\n")
             await ws.close(code=1011)
@@ -404,8 +404,8 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
 
         try:
-            bridge = await asyncio.to_thread(PtyBridge.spawn, argv, cwd=cwd, env=env)
-        except PtyUnavailableError as exc:
+            bridge = await ctx.asyncio.to_thread(ctx.PtyBridge.spawn, argv, cwd=cwd, env=env)
+        except ctx.PtyUnavailableError as exc:
             await ws.send_text(f"\r\n\x1b[31mChat unavailable: {exc}\x1b[0m\r\n")
             await ws.close(code=1011)
             return
@@ -414,7 +414,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             await ws.close(code=1011)
             return
 
-        loop = asyncio.get_running_loop()
+        loop = ctx.asyncio.get_running_loop()
 
         # --- reader task: PTY master → WebSocket ----------------------------
         async def pump_pty_to_ws() -> None:
@@ -426,7 +426,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     if chunk is None:  # EOF
                         return
                     if not chunk:  # no data this tick; yield control and retry
-                        await asyncio.sleep(0)
+                        await ctx.asyncio.sleep(0)
                         continue
                     try:
                         await ws.send_bytes(chunk)
@@ -447,7 +447,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 # can be skipped, leaking the PTY. Closing from the EOF path makes
                 # the reap independent of that cancellation race (#54028).
                 try:
-                    await asyncio.to_thread(bridge.close)
+                    await ctx.asyncio.to_thread(bridge.close)
                 except Exception:
                     pass
                 try:
@@ -455,7 +455,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 except Exception:
                     pass
 
-        reader_task = asyncio.create_task(pump_pty_to_ws())
+        reader_task = ctx.asyncio.create_task(pump_pty_to_ws())
 
         # --- writer loop: WebSocket → PTY master ----------------------------
         try:
@@ -485,15 +485,15 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                     continue
 
                 bridge.write(raw)
-        except WebSocketDisconnect:
+        except ctx.WebSocketDisconnect:
             pass
         finally:
             reader_task.cancel()
             try:
                 await reader_task
-            except (asyncio.CancelledError, Exception):
+            except (ctx.asyncio.CancelledError, Exception):
                 pass
-            await asyncio.to_thread(bridge.close)
+            await ctx.asyncio.to_thread(bridge.close)
 
     @app.post("/api/upload")
     async def api_upload(request: "Request", name: str = "") -> "JSONResponse":
@@ -509,24 +509,24 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
 
         token = bearer_token(request.headers, request.query_params)
         device = verify_token(token)
-        if device is None and not hmac.compare_digest(str(token or "").encode(), ctx._SESSION_TOKEN.encode()):
-            return JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
+        if device is None and not ctx.hmac.compare_digest(str(token or "").encode(), ctx._SESSION_TOKEN.encode()):
+            return ctx.JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
 
         raw_name = str(name or "").strip() or "upload.bin"
-        suffix = Path(raw_name).suffix.lower()
+        suffix = ctx.Path(raw_name).suffix.lower()
         if suffix not in ctx._UPLOAD_EXTENSIONS:
-            return JSONResponse(
+            return ctx.JSONResponse(
                 {"ok": False, "error": f"unsupported file type: {suffix or '(none)'}"},
                 status_code=415,
             )
         try:
             body = await request.body()
         except Exception as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
+            return ctx.JSONResponse({"ok": False, "error": str(exc)}, status_code=400)
         if not body:
-            return JSONResponse({"ok": False, "error": "empty body"}, status_code=400)
+            return ctx.JSONResponse({"ok": False, "error": "empty body"}, status_code=400)
         if len(body) > ctx._UPLOAD_MAX_BYTES:
-            return JSONResponse({"ok": False, "error": "file too large (max 25 MB)"}, status_code=413)
+            return ctx.JSONResponse({"ok": False, "error": "file too large (max 25 MB)"}, status_code=413)
 
         from alice_constants import get_alice_home
 
@@ -535,16 +535,16 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         target = target_dir / f"{_uuid.uuid4().hex}{suffix}"
         try:
             target.write_bytes(body)
-            os.chmod(target, 0o600)
+            ctx.os.chmod(target, 0o600)
         except OSError as exc:
-            return JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
+            return ctx.JSONResponse({"ok": False, "error": str(exc)}, status_code=500)
 
-        return JSONResponse(
+        return ctx.JSONResponse(
             {
                 "ok": True,
                 "path": str(target),
                 "bytes": len(body),
-                "name": Path(raw_name).name,
+                "name": ctx.Path(raw_name).name,
                 "device_id": device.get("id") if device else None,
             }
         )
@@ -614,7 +614,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 # disconnect so the connection stays open as long as the
                 # browser holds it.
                 await ws.receive_text()
-        except WebSocketDisconnect:
+        except ctx.WebSocketDisconnect:
             pass
         finally:
             async with event_lock:

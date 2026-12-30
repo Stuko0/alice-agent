@@ -130,7 +130,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             skill_conflict=body.get("skill_conflict", "skip"),
         )
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error", "migration preview failed"))
+            raise ctx.HTTPException(status_code=400, detail=result.get("error", "migration preview failed"))
         return result
 
     @app.post("/api/migration/apply")
@@ -148,42 +148,42 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             skill_conflict=body.get("skill_conflict", "skip"),
         )
         if not result.get("ok"):
-            raise HTTPException(status_code=400, detail=result.get("error", "migration failed"))
+            raise ctx.HTTPException(status_code=400, detail=result.get("error", "migration failed"))
         return result
 
     @app.post("/api/skills/hub/install")
     async def install_skill_hub(body: SkillInstallRequest, profile: Optional[str] = None):
         identifier = (body.identifier or "").strip()
         if not identifier:
-            raise HTTPException(status_code=400, detail="identifier is required")
+            raise ctx.HTTPException(status_code=400, detail="identifier is required")
         try:
             proc = ctx._spawn_alice_action(
                 ctx._profile_cli_args(body.profile or profile)
                 + ["skills", "install", identifier, "--yes"],
                 "skills-install",
             )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn skills install")
-            raise HTTPException(status_code=500, detail=f"Failed to install skill: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to install skill: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "skills-install"}
 
     @app.post("/api/skills/hub/uninstall")
     async def uninstall_skill_hub(body: SkillUninstallRequest, profile: Optional[str] = None):
         name = (body.name or "").strip()
         if not name:
-            raise HTTPException(status_code=400, detail="name is required")
+            raise ctx.HTTPException(status_code=400, detail="name is required")
         try:
             proc = ctx._spawn_alice_action(
                 ctx._profile_cli_args(body.profile or profile) + ["skills", "uninstall", name, "--yes"],
                 "skills-uninstall",
             )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn skills uninstall")
-            raise HTTPException(status_code=500, detail=f"Failed to uninstall skill: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to uninstall skill: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "skills-uninstall"}
 
     @app.post("/api/skills/hub/update")
@@ -195,11 +195,11 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             proc = ctx._spawn_alice_action(
                 ctx._profile_cli_args(effective) + ["skills", "update"], "skills-update"
             )
-        except HTTPException:
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("Failed to spawn skills update")
-            raise HTTPException(status_code=500, detail=f"Failed to update skills: {exc}")
+            raise ctx.HTTPException(status_code=500, detail=f"Failed to update skills: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "skills-update"}
 
     @app.get("/api/skills/hub/sources")
@@ -255,12 +255,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }
 
         try:
-            return await asyncio.to_thread(_run)
-        except HTTPException:
+            return await ctx.asyncio.to_thread(_run)
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("skills hub sources listing failed")
-            raise HTTPException(status_code=502, detail=f"Hub sources failed: {exc}")
+            raise ctx.HTTPException(status_code=502, detail=f"Hub sources failed: {exc}")
 
     @app.get("/api/skills/hub/search")
     async def search_skills_hub(
@@ -304,12 +304,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }
 
         try:
-            return await asyncio.to_thread(_run)
-        except HTTPException:
+            return await ctx.asyncio.to_thread(_run)
+        except ctx.HTTPException:
             raise
         except Exception as exc:
             ctx._log.exception("skills hub search failed")
-            raise HTTPException(status_code=502, detail=f"Hub search failed: {exc}")
+            raise ctx.HTTPException(status_code=502, detail=f"Hub search failed: {exc}")
 
     @app.get("/api/skills/hub/preview")
     async def preview_skill_hub(identifier: str = ""):
@@ -322,7 +322,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         ident = (identifier or "").strip()
         if not ident:
-            raise HTTPException(status_code=400, detail="identifier is required")
+            raise ctx.HTTPException(status_code=400, detail="identifier is required")
 
         def _run():
             from alice_cli.skills_hub import _resolve_source_meta_and_bundle
@@ -363,12 +363,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }
 
         try:
-            result = await asyncio.to_thread(_run)
+            result = await ctx.asyncio.to_thread(_run)
         except Exception as exc:
             ctx._log.exception("skills hub preview failed")
-            raise HTTPException(status_code=502, detail=f"Hub preview failed: {exc}")
+            raise ctx.HTTPException(status_code=502, detail=f"Hub preview failed: {exc}")
         if result is None:
-            raise HTTPException(status_code=404, detail=f"Skill not found: {ident}")
+            raise ctx.HTTPException(status_code=404, detail=f"Skill not found: {ident}")
         return result
 
     @app.get("/api/skills/hub/scan")
@@ -383,7 +383,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         """
         ident = (identifier or "").strip()
         if not ident:
-            raise HTTPException(status_code=400, detail="identifier is required")
+            raise ctx.HTTPException(status_code=400, detail="identifier is required")
 
         def _run():
             import shutil as _shutil
@@ -453,12 +453,12 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }
 
         try:
-            result = await asyncio.to_thread(_run)
+            result = await ctx.asyncio.to_thread(_run)
         except Exception as exc:
             ctx._log.exception("skills hub scan failed")
-            raise HTTPException(status_code=502, detail=f"Hub scan failed: {exc}")
+            raise ctx.HTTPException(status_code=502, detail=f"Hub scan failed: {exc}")
         if result is None:
-            raise HTTPException(status_code=404, detail=f"Skill not found: {ident}")
+            raise ctx.HTTPException(status_code=404, detail=f"Skill not found: {ident}")
         return result
 
     @app.get("/api/skills")
@@ -466,7 +466,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         from tools.skills_tool import _find_all_skills
         from alice_cli.skills_config import get_disabled_skills
         with ctx._profile_scope(profile):
-            config = load_config()
+            config = ctx.load_config()
             disabled = get_disabled_skills(config)
             skills = _find_all_skills(skip_disabled=True)
         for s in skills:
@@ -477,7 +477,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
     async def toggle_skill(body: SkillToggle, profile: Optional[str] = None):
         from alice_cli.skills_config import get_disabled_skills, save_disabled_skills
         with ctx._profile_scope(body.profile or profile):
-            config = load_config()
+            config = ctx.load_config()
             disabled = get_disabled_skills(config)
             if body.enabled:
                 disabled.discard(body.name)
@@ -494,14 +494,14 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         with ctx._profile_scope(profile):
             found = _find_skill(name)
             if not found:
-                raise HTTPException(status_code=404, detail=f"Skill '{name}' not found.")
+                raise ctx.HTTPException(status_code=404, detail=f"Skill '{name}' not found.")
             skill_md = found["path"] / "SKILL.md"
             if not skill_md.exists():
-                raise HTTPException(status_code=404, detail=f"Skill '{name}' has no SKILL.md.")
+                raise ctx.HTTPException(status_code=404, detail=f"Skill '{name}' has no SKILL.md.")
             try:
                 content = skill_md.read_text(encoding="utf-8")
             except OSError as exc:
-                raise HTTPException(status_code=500, detail=str(exc)) from exc
+                raise ctx.HTTPException(status_code=500, detail=str(exc)) from exc
             return {"name": name, "content": content, "path": str(skill_md)}
 
     @app.post("/api/skills")
@@ -518,7 +518,7 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         with ctx._profile_scope(body.profile):
             result = _create_skill(body.name, body.content, body.category or None)
         if not result.get("success"):
-            raise HTTPException(status_code=400, detail=result.get("error", "Failed to create skill."))
+            raise ctx.HTTPException(status_code=400, detail=result.get("error", "Failed to create skill."))
         ctx._clear_skills_prompt_cache()
         return result
 
@@ -532,6 +532,6 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
         if not result.get("success"):
             err = result.get("error", "Failed to update skill.")
             status = 404 if "not found" in str(err).lower() else 400
-            raise HTTPException(status_code=status, detail=err)
+            raise ctx.HTTPException(status_code=status, detail=err)
         ctx._clear_skills_prompt_cache()
         return result

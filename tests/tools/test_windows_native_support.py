@@ -480,8 +480,12 @@ class TestWebServerPtyBridgeGuard:
     def test_pty_handler_checks_availability_flag(self):
         """The /api/pty handler must short-circuit when the bridge is unavailable."""
         root = Path(__file__).resolve().parents[2]
-        source = (root / "alice_cli" / "web_server.py").read_text(encoding="utf-8")
-        assert "if not _PTY_BRIDGE_AVAILABLE" in source, (
+        # Handler may live in web_server.py or in the extracted pty router.
+        sources = [
+            (root / "alice_cli" / "web_server.py").read_text(encoding="utf-8"),
+            (root / "alice_cli" / "web_routes" / "pty.py").read_text(encoding="utf-8"),
+        ]
+        assert any("if not _PTY_BRIDGE_AVAILABLE" in s or "if not ctx._PTY_BRIDGE_AVAILABLE" in s for s in sources), (
             "/api/pty handler must return a friendly error when PTY is unavailable"
         )
 

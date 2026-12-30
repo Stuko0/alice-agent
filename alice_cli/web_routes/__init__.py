@@ -87,3 +87,53 @@ def register_admin_routes(app: FastAPI, ctx: Any) -> None:
     from alice_cli.web_routes import admin
     admin.register(app, ctx)
 
+
+
+class ServerContext:
+    """Late-bound, explicitly scoped view of web_server helpers for routers.
+
+    Attributes resolve from the live ``alice_cli.web_server`` module on access
+    so monkeypatching in tests still takes effect without an import cycle.
+    """
+
+    def __init__(self, module_name: str, names: tuple[str, ...]) -> None:
+        self._module_name = module_name
+        self._names = frozenset(names)
+
+    def __getattr__(self, name: str):
+        if name not in self._names:
+            raise AttributeError(name)
+        import sys
+
+        return getattr(sys.modules[self._module_name], name)
+
+
+# Domain routers
+def register_sessions_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import sessions
+    sessions.register(app, ctx)
+
+def register_skills_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import skills
+    skills.register(app, ctx)
+
+def register_mcp_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import mcp
+    mcp.register(app, ctx)
+
+def register_cron_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import cron
+    cron.register(app, ctx)
+
+def register_profiles_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import profiles
+    profiles.register(app, ctx)
+
+def register_pty_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import pty
+    pty.register(app, ctx)
+
+def register_admin_routes(app: FastAPI, ctx: Any) -> None:
+    from alice_cli.web_routes import admin
+    admin.register(app, ctx)
+
