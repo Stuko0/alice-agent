@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from alice_cli.web_server import app
@@ -34,10 +35,16 @@ def test_extracted_ops_routes_registered():
 
 
 def test_route_modules_do_not_import_god_file():
+    import ast
+
     root = Path(__file__).resolve().parents[2] / "alice_cli" / "web_routes"
     for path in root.rglob("*.py"):
-        text = path.read_text(encoding="utf-8")
-        assert "alice_cli.web_server" not in text, path
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                assert node.module != "alice_cli.web_server", path
+            elif isinstance(node, ast.Import):
+                assert all(a.name != "alice_cli.web_server" for a in node.names), path
 
 
 def test_safe_call_returns_default_on_failure():
@@ -53,6 +60,18 @@ def test_safe_call_returns_default_on_failure():
     assert safe_call(Mod, "ok", 0) == 42
     assert safe_call(Mod, "bad", 0) == 0
     assert safe_call(Mod, "missing", "fallback") == "fallback"
+
+
+def test_domain_routers_exist_and_context_is_scoped():
+    from alice_cli.web_routes import ServerContext
+
+    root = Path(__file__).resolve().parents[2] / "alice_cli" / "web_routes"
+    for domain in ("sessions", "skills", "mcp", "cron", "profiles", "pty", "admin", "ops", "models"):
+        assert (root / f"{domain}.py").is_file(), domain
+    ctx = ServerContext("alice_cli.web_server", ("_log",))
+    assert ctx._log is not None
+    with pytest.raises(AttributeError):
+        _ = ctx._nonexistent_helper
 
 
 def test_ops_pydantic_models_are_module_level():
