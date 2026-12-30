@@ -82,7 +82,7 @@ def _eval_set(name: str, eval_dir: Path | None) -> Dict[str, Any]:
 
 def review_skill(skill_dir: Path, *, approved_by: str = "",
                  eval_dir: Path | None = None, require_usage: bool = False,
-                 require_eval: bool = True) -> Dict[str, Any]:
+                 require_eval: bool = True, require_approval: bool = True) -> Dict[str, Any]:
     skill_dir = Path(skill_dir)
     findings: List[Dict[str, str]] = []
     checks: Dict[str, Any] = {}
@@ -123,8 +123,8 @@ def review_skill(skill_dir: Path, *, approved_by: str = "",
     else:
         checks["eval_set"] = {"pass": True, "detail": "not required for staged updates"}
 
-    checks["approval"] = {"approved_by": approved_by or ""}
-    if not approved_by.strip():
+    checks["approval"] = {"approved_by": approved_by or "", "required": require_approval}
+    if require_approval and not approved_by.strip():
         findings.append({"area": "approval", "severity": "critical",
                          "detail": "Explicit human approval (--approved-by) required before promotion"})
 

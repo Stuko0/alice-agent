@@ -145,6 +145,26 @@ def _security_scan_skill(skill_dir: Path) -> Optional[str]:
             return f"Security scan blocked this skill ({reason}):\n{report}"
     except Exception as e:
         logger.warning("Security scan failed for %s: %s", skill_dir, e, exc_info=True)
+
+    # Evidence gate (AST10 + HARDLINE + skills_guard) on /learn and curator
+    # writes. Promotion-level checks (frozen eval set + human approval) are
+    # handled by skills/self-improvement/evidence-gate and curator reports.
+    try:
+        import importlib.util
+        gate_path = (
+            Path(__file__).resolve().parent.parent
+            / "skills" / "self-improvement" / "evidence-gate" / "scripts" / "evidence_gate.py"
+        )
+        if gate_path.is_file():
+            spec = importlib.util.spec_from_file_location("alice_evidence_gate", gate_path)
+            gate = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(gate)
+            verdict = gate.review_skill(skill_dir, require_eval=False, require_approval=False)
+            if verdict["verdict"] == "block":
+                details = "; ".join(f["area"] for f in verdict["findings"])
+                return f"Evidence gate blocked this skill ({details}). Fix the findings before saving."
+    except Exception as e:
+        logger.warning("Evidence gate failed for %s: %s", skill_dir, e, exc_info=True)
     return None
 
 import yaml

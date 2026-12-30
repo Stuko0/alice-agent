@@ -76,7 +76,7 @@ def plan(candidate: Path, name: str, *, approved_by: str = "",
                 break
 
     gate = _load("evidence_gate_update_suite", GATE_SCRIPT)
-    assessment = gate.review_skill(candidate, approved_by="", require_eval=False)
+    assessment = gate.review_skill(candidate, approved_by="", require_eval=False, require_approval=False)
     findings = [f for f in assessment.get("findings", []) if f.get("area") != "approval"]
 
     report: Dict[str, Any] = {

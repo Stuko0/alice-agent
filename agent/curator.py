@@ -1343,6 +1343,7 @@ def _write_run_report(
         "llm_summary": llm_meta.get("summary", ""),
         "llm_error": llm_meta.get("error"),
         "tool_calls": llm_meta.get("tool_calls", []),
+        "promotion_gates": llm_meta.get("promotion_gates", []),
     }
 
     # run.json — machine-readable, full fidelity
@@ -1373,6 +1374,45 @@ def _write_run_report(
         logger.debug("Curator cron_rewrites.json write failed: %s", e)
 
     return run_dir
+
+
+def _collect_promotion_gates(tool_calls: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    """Evaluate evidence_gate on skills curator proposed; requires human approval."""
+    import importlib.util
+    from tools import skill_manager_tool
+    gate_path = (
+        Path(__file__).resolve().parent.parent
+        / "skills" / "self-improvement" / "evidence-gate" / "scripts" / "evidence_gate.py"
+    )
+    if not gate_path.is_file():
+        return []
+    spec = importlib.util.spec_from_file_location("curator_evidence_gate", gate_path)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    out: List[Dict[str, str]] = []
+    seen = set()
+    for tc in tool_calls or []:
+        if not isinstance(tc, dict) or tc.get("name") != "skill_manage":
+            continue
+        args = tc.get("arguments") or tc.get("args") or {}
+        if not isinstance(args, dict) or args.get("action") not in {"create", "edit", "patch"}:
+            continue
+        name = str(args.get("name") or "").strip()
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        found = skill_manager_tool._find_skill(name)
+        skill_dir = Path(found["path"]) if found and found.get("path") else None
+        if skill_dir is None or not skill_dir.is_dir():
+            out.append({"skill": name, "verdict": "block",
+                        "detail": "proposed skill directory not found"})
+            continue
+        # Autonomous curator has no human approver → never auto-promote.
+        result = gate.review_skill(skill_dir, approved_by="")
+        areas = sorted({f.get("area", "gate") for f in result.get("findings", [])})
+        out.append({"skill": name, "verdict": result["verdict"],
+                    "detail": ",".join(areas) if areas else "passed"})
+    return out
 
 
 def _render_report_markdown(p: Dict[str, Any]) -> str:
@@ -1554,6 +1594,16 @@ def _render_report_markdown(p: Dict[str, Any]) -> str:
             lines.append("## LLM summary\n")
             lines.append(llm_sum)
             lines.append("")
+
+    # Promotion gate verdicts for skills the LLM proposed (never auto-promote)
+    gates = p.get("promotion_gates") or []
+    if gates:
+        lines.append("## Promotion gate")
+        lines.append("")
+        for g in gates:
+            lines.append(f"- `{g.get('skill')}`: **{g.get('verdict')}** — {g.get('detail')}")
+        lines.append("- Approve with `skills/self-improvement/evidence-gate/scripts/evidence_gate.py --approved-by <operator>` after freezing eval cases.")
+        lines.append("")
 
     # Frozen skill A/B evidence (best-effort, read-only)
     try:
@@ -1814,6 +1864,15 @@ def run_curator_review(
                 "tool_calls": [],
                 "error": str(e),
             }
+
+        # Gate any skills the LLM review proposed; never auto-promote.
+        if not dry_run:
+            try:
+                llm_meta["promotion_gates"] = _collect_promotion_gates(
+                    llm_meta.get("tool_calls", []) or []
+                )
+            except Exception as e:
+                logger.debug("Curator promotion gate failed: %s", e, exc_info=True)
 
         # Append the rename map (`old-name → umbrella`) to the user-visible
         # summary so people don't have to dig into REPORT.md to find out where
