@@ -28,6 +28,7 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
   const { themeName, availableThemes, setTheme, fontId, fontChoices, setFont } = useTheme();
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [anchorRect, setAnchorRect] = useState<{ top: number; left: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const narrowViewport = useBelowBreakpoint(640);
@@ -41,6 +42,7 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
       if (e.key === "Escape") close();
     };
     document.addEventListener("keydown", onKey);
+
     return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
@@ -60,12 +62,20 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
   const label = current?.label ?? themeName;
   const sheetTitle = t.theme?.title ?? "Theme";
 
+  const toggleOpen = () => {
+    if (!open && dropUp) {
+      const r = wrapperRef.current?.getBoundingClientRect();
+      if (r) setAnchorRect({ top: r.top, left: r.left });
+    }
+    setOpen((v) => !v);
+  };
+
   return (
     <div ref={wrapperRef} className="relative">
       <Button
         ghost
         size={collapsed ? "icon" : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggleOpen}
         className={cn(
           collapsed
             ? "text-text-secondary hover:text-foreground hover:bg-transparent"
@@ -113,7 +123,6 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
       )}
 
       {open && !useMobileSheet && (() => {
-        const rect = wrapperRef.current?.getBoundingClientRect();
         const dropdown = (
           <div
             ref={dropdownRef}
@@ -126,8 +135,8 @@ export function ThemeSwitcher({ collapsed = false, dropUp = false }: ThemeSwitch
             )}
             role="listbox"
             style={
-              dropUp && rect
-                ? { bottom: window.innerHeight - rect.top + 4, left: rect.left }
+              dropUp && anchorRect
+                ? { bottom: window.innerHeight - anchorRect.top + 4, left: anchorRect.left }
                 : undefined
             }
           >

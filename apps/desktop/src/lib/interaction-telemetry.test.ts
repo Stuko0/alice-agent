@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
-  INTERACTION_SAMPLE_LIMIT,
   clearInteractionSamples,
   clearSurfaceFrameStats,
-  exportInteractionSamplesJson,
-  recordSurfaceFrame,
-  surfaceFrameStats,
   disableInteractionTelemetryCapture,
   enableInteractionTelemetryCapture,
+  exportInteractionSamplesJson,
+  INTERACTION_SAMPLE_LIMIT,
   interactionSamples,
   isInteractionTelemetryEnabled,
   recordInteraction,
+  recordSurfaceFrame,
   setInteractionTelemetryEnabled,
-  startInteraction
+  startInteraction,
+  surfaceFrameStats
 } from './interaction-telemetry'
 
 describe('interaction telemetry', () => {

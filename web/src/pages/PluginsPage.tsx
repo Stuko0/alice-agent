@@ -54,6 +54,7 @@ export default function PluginsPage() {
   }, [showToast, t.common.loading]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
     setLoading(true);
     void loadHub().finally(() => setLoading(false));
   }, [loadHub]);

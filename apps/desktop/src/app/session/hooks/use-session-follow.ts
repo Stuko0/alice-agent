@@ -177,6 +177,7 @@ export function useSessionFollow({
     // while a turn is running; otherwise fall back to a slow safety net
     // (events drive the normal update path).
     let handle: number | undefined
+
     const schedule = () => {
       if (cancelled) {return}
       const busy = $busy.get() || $awaitingResponse.get()
@@ -190,6 +191,7 @@ export function useSessionFollow({
 
     return () => {
       cancelled = true
+
       if (handle !== undefined) {window.clearTimeout(handle)}
     }
   }, [

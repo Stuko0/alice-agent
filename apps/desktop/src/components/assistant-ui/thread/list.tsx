@@ -26,8 +26,9 @@ import {
 import { isSecondaryWindow } from '@/store/windows'
 
 import { MessageRenderBoundary } from '../message-render-boundary'
-import { buildUserMessageIndex, UserMessageIndexContext } from './user-message-index'
+
 import { useWindowedGroups } from './use-windowed-groups'
+import { buildUserMessageIndex, UserMessageIndexContext } from './user-message-index'
 
 type ThreadMessageComponents = ComponentProps<typeof ThreadPrimitive.MessageByIndex>['components']
 
@@ -183,6 +184,7 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
 
   const hiddenCount = firstVisible
   const visibleGroups = hiddenCount > 0 ? groups.slice(hiddenCount) : groups
+
   // Window the mounted groups around the viewport. Collapsed groups become
   // height-preserving spacers, so this never touches scrollTop and cannot
   // fight use-stick-to-bottom. The streaming tail stays pinned.
@@ -193,6 +195,7 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
     pinnedGroups,
     topSpacer
   } = useWindowedGroups(visibleGroups, scrollRef, { pinFromEnd: 1, resetKey: sessionKey })
+
   const restoreFromBottomRef = useRef<number | null>(null)
 
   // Shared memoized row for the viewport window and the pinned tail.
@@ -208,6 +211,7 @@ const ThreadMessageListInner: FC<ThreadMessageListProps> = ({
     ),
     [components, groupRef, messageSignature]
   )
+
   // Secondary windows (new-session scratch, subagent watch, cmd-click pop-out)
   // hide the titlebar tool cluster + session header, but the OS traffic lights
   // still sit in the top-left, so reserve the titlebar gap above the transcript.

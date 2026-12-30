@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AppView } from '../../routes'
+
 import { RecentsHeaderAction } from './recents-header-action'
 import { SidebarNav } from './sidebar-nav'
 

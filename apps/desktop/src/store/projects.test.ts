@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { flushCoalescedPersistence } from '@/lib/storage'
-
 import { $sidebarAgentsGrouped } from '@/store/layout'
 
 import {

@@ -316,6 +316,7 @@ export function useSessionActions({
       // Dev-only: measures click → transcript paint for the latency harness.
       const stopTiming = startInteraction('switch-session')
       let timingFinished = false
+
       const finishTiming = () => {
         if (!timingFinished) {
           timingFinished = true

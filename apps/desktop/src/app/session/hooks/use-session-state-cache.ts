@@ -119,6 +119,7 @@ export function useSessionStateCache({
       // Re-insert to refresh LRU order.
       sessionStateByRuntimeIdRef.current.delete(sessionId)
       sessionStateByRuntimeIdRef.current.set(sessionId, existing)
+
       if (storedSessionId !== undefined) {
         const previousStoredSessionId = existing.storedSessionId
         existing.storedSessionId = storedSessionId

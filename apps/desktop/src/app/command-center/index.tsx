@@ -1,12 +1,12 @@
 import { useStore } from '@nanostores/react'
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
+import { getActionStatus, getLogs, getStatus, getUsageAnalytics, restartGateway, updateAlice } from '@/alice'
+import type { ActionStatusResponse, AnalyticsResponse, StatusResponse } from '@/alice'
 import { PageLoader } from '@/components/page-loader'
 import { Button } from '@/components/ui/button'
 import { SearchField } from '@/components/ui/search-field'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import { getActionStatus, getLogs, getStatus, getUsageAnalytics, restartGateway, updateAlice } from '@/alice'
-import type { ActionStatusResponse, AnalyticsResponse, StatusResponse } from '@/alice'
 import { useI18n } from '@/i18n'
 import { sessionTitle } from '@/lib/chat-runtime'
 import {

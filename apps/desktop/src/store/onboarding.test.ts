@@ -6,8 +6,8 @@ import type { OAuthProvider } from '@/types/alice'
 import {
   $desktopOnboarding,
   type DesktopOnboardingState,
-  type OnboardingContext,
   isNoProviderError,
+  type OnboardingContext,
   openProviderPickerFor,
   refreshOnboarding,
   requestDesktopOnboarding,

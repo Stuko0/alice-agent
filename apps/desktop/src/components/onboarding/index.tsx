@@ -203,6 +203,7 @@ export function DesktopOnboardingOverlay({ enabled, onCompleted, requestGateway 
 
       return
     }
+
     completeOnboarding()
   }
 
@@ -715,6 +716,7 @@ function PurposeStep({ ctx, onDone }: { ctx: OnboardingContext; onDone: () => vo
     if (apply && selected.length > 0) {
       setSaving(true)
       setError('')
+
       try {
         await ctx.requestGateway('purpose.apply', { presets: selected })
       } catch (err) {
@@ -724,6 +726,7 @@ function PurposeStep({ ctx, onDone }: { ctx: OnboardingContext; onDone: () => vo
         return
       }
     }
+
     onDone()
   }
 
@@ -745,18 +748,19 @@ function PurposeStep({ ctx, onDone }: { ctx: OnboardingContext; onDone: () => vo
         <div className="grid gap-2 sm:grid-cols-2">
           {presets.map(preset => {
             const active = selected.includes(preset.id)
+
             return (
               <button
-                key={preset.id}
-                type="button"
                 aria-pressed={active}
-                onClick={() => toggle(preset.id)}
                 className={cn(
                   'rounded-lg border p-3 text-left transition-colors',
                   active
                     ? 'border-primary/60 bg-primary/10'
                     : 'border-(--stroke-hairline) hover:bg-(--chrome-action-hover)'
                 )}
+                key={preset.id}
+                onClick={() => toggle(preset.id)}
+                type="button"
               >
                 <div className="flex items-center justify-between gap-2 text-sm font-medium">
                   {preset.label}

@@ -2,13 +2,13 @@ import type { QueryClient } from '@tanstack/react-query'
 import { type MutableRefObject, useCallback, useEffect, useRef } from 'react'
 
 import { writeAgentTerminalChunk } from '@/app/right-sidebar/terminal/agent-terminal-stream'
+import { readActiveTerminal } from '@/app/right-sidebar/terminal/buffer'
+import { closeAgentTerminalByProc } from '@/app/right-sidebar/terminal/terminals'
 import {
   $workbenchStateRequest,
   agentWorkbenchClose,
   agentWorkbenchShow
 } from '@/app/workbench/workbench-governor'
-import { readActiveTerminal } from '@/app/right-sidebar/terminal/buffer'
-import { closeAgentTerminalByProc } from '@/app/right-sidebar/terminal/terminals'
 import { translateNow } from '@/i18n'
 import { type GatewayEventPayload, textPart } from '@/lib/chat-messages'
 import { coerceGatewayText, coerceThinkingText, normalizePersonalityValue } from '@/lib/chat-runtime'
@@ -28,6 +28,8 @@ import { followActiveSessionCwd } from '@/store/projects'
 import { clearAllPrompts, clearSecretRequest, clearSudoRequest, setApprovalRequest, setAskpassRequest, setSecretRequest, setSudoRequest } from '@/store/prompts'
 import {
   $currentCwd,
+  setCompactActive,
+  setCompactMode,
   setCurrentBranch,
   setCurrentCwd,
   setCurrentFastMode,
@@ -39,9 +41,7 @@ import {
   setCurrentUsage,
   setSessions,
   setTurnStartedAt,
-  setYoloActive,
-  setCompactActive,
-  setCompactMode
+  setYoloActive
 } from '@/store/session'
 import { clearSessionSubagents, pruneDelegateFallbackSubagents, upsertSubagent } from '@/store/subagents'
 import { recordToolDiff } from '@/store/tool-diffs'
@@ -116,6 +116,7 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
   const pendingToolEventsRef = useRef(
     new Map<string, { payload: GatewayEventPayload; sessionId: string; type: string }>()
   )
+
   const toolEventTimerRef = useRef<number | null>(null)
   const upsertToolCallRef = useRef(upsertToolCall)
 
@@ -241,6 +242,7 @@ export function useGatewayEventHandler(deps: GatewayEventDeps) {
           if (payload?.compact_mode === 'auto' || payload?.compact_mode === 'compact' || payload?.compact_mode === 'full') {
             setCompactMode(payload.compact_mode)
           }
+
           if (typeof payload?.compact_active === 'boolean') {
             setCompactActive(payload.compact_active)
           }

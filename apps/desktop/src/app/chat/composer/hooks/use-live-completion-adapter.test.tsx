@@ -17,12 +17,14 @@ describe('useLiveCompletionAdapter', () => {
 
   it('keeps only the newest query while a fetch is in flight', async () => {
     const resolvers: Array<() => void> = []
+
     const fetcher = vi.fn(
       (query: string) =>
         new Promise<{ items: Array<{ text: string }>; query: string }>(resolve => {
           resolvers.push(() => resolve({ items: [], query }))
         })
     )
+
     const toItem = (entry: { text: string }, index: number) => ({
       id: `${entry.text}-${index}`,
       label: entry.text

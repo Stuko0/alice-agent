@@ -22,6 +22,7 @@ vi.mock('@/components/ui/tooltip', () => ({
 }))
 
 import { AgentModeSetting } from '../settings/agent-mode-setting'
+
 import { RibbonActions } from './ribbon-actions'
 
 afterEach(() => {
@@ -71,6 +72,7 @@ describe('Agent mode controls', () => {
     const options = ['auto', 'compact', 'full'].map(mode =>
       document.querySelector(`[data-agent-mode-option="${mode}"]`)
     )
+
     expect(options.every(Boolean)).toBe(true)
     const tips = options.map(el => el?.closest('[data-tip]')?.getAttribute('data-tip'))
     expect(new Set(tips).size).toBe(3)

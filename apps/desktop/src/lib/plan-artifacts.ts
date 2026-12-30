@@ -8,6 +8,7 @@
 
 export function isMarkdownPath(path: string): boolean {
   const clean = path.split(/[?#]/, 1)[0] || ''
+
   return /\.(?:md|markdown)$/i.test(clean)
 }
 
@@ -17,6 +18,7 @@ export function isPlanPath(path: string): boolean {
   }
 
   const normalized = path.replace(/\\/g, '/').toLowerCase()
+
   return normalized.includes('/.alice/plans/') || normalized.includes('/docs/plans/')
 }
 

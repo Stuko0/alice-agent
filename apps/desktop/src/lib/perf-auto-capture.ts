@@ -42,12 +42,14 @@ const sleep = (ms: number) => new Promise(resolve => window.setTimeout(resolve, 
 export async function runAutomatedPerfCapture(): Promise<void> {
   enableInteractionTelemetryCapture()
   const composer = await waitFor(COMPOSER_SELECTOR)
+
   const writeBinding = (window as unknown as {
     go?: { main?: { PerfCapture?: { Write?: (raw: string) => Promise<void> } } }
   }).go?.main?.PerfCapture?.Write
 
   if (!composer) {
     await writeBinding?.(JSON.stringify({ samples: [], longTasks: [], version: 1, debug: 'composer not found' }))
+
     return
   }
 

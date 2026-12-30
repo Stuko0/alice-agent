@@ -128,6 +128,7 @@ function ChatRuntimeBoundary({
   const storeMessages = useStore($messages)
   const messages = suppressMessages ? NO_MESSAGES : storeMessages
   const runtimeMessageCacheRef = useRef(new WeakMap<ChatMessage, ThreadMessage>())
+
   const repositoryCacheRef = useRef<{
     messages: ChatMessage[]
     repository: ReturnType<typeof ExportedMessageRepository.fromBranchableArray>
@@ -156,6 +157,7 @@ function ChatRuntimeBoundary({
     ) {
       return cached.repository
     }
+
     const items: { message: ThreadMessage; parentId: string | null }[] = []
     const branchParentByGroup = new Map<string, string | null>()
     let visibleParentId: string | null = null
@@ -189,6 +191,7 @@ function ChatRuntimeBoundary({
 
     const repository = ExportedMessageRepository.fromBranchableArray(items, { headId })
     repositoryCacheRef.current = { messages: uniqueMessages, repository }
+
     return repository
   }, [messages])
 

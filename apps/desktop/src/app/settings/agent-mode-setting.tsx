@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n'
 import { setAgentCompactMode } from '@/lib/compact-mode'
 import { Check, Maximize, Settings2, ZoomOut } from '@/lib/icons'
 import { cn } from '@/lib/utils'
-import { type AgentCompactMode, $compactMode } from '@/store/session'
+import { $compactMode, type AgentCompactMode } from '@/store/session'
 
 const MODES: AgentCompactMode[] = ['auto', 'compact', 'full']
 
@@ -17,11 +17,13 @@ export function AgentModeSetting() {
   const mode = useStore($compactMode)
   const { requestGateway } = useGatewayRequest()
   const icons = { auto: Settings2, compact: ZoomOut, full: Maximize }
+
   const labels: Record<AgentCompactMode, string> = {
     auto: copy.agentModeAutoLabel,
     compact: copy.agentModeCompactLabel,
     full: copy.agentModeFullLabel
   }
+
   const tips: Record<AgentCompactMode, string> = {
     auto: copy.agentModeAuto,
     compact: copy.agentModeCompact,
@@ -34,6 +36,7 @@ export function AgentModeSetting() {
       <div className="flex flex-wrap gap-1">
         {MODES.map(item => {
           const Icon = icons[item]
+
           return (
             <Tip key={item} label={tips[item]}>
               <button

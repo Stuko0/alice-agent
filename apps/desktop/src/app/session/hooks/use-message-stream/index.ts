@@ -21,10 +21,10 @@ import {
 } from '@/lib/generated-images'
 import { parseTodos } from '@/lib/todos'
 import { dispatchNativeNotification } from '@/store/native-notifications'
+import { openProviderPickerFor } from '@/store/onboarding'
 import { broadcastSessionsChanged } from '@/store/session-sync'
 import { upsertSubagent } from '@/store/subagents'
 import { setSessionTodos } from '@/store/todos'
-import { openProviderPickerFor } from '@/store/onboarding'
 
 import type { ClientSessionState } from '../../../types'
 
@@ -359,6 +359,7 @@ export function useMessageStream({
         if (completionError) {
           openProviderPickerFor(completionError)
         }
+
         const normalize = (value: string) => value.replace(/\s+/g, ' ').trim()
 
         const replaceTextPart = (parts: ChatMessagePart[]) => {

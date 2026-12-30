@@ -198,6 +198,7 @@ export const ThreadTimeline: FC = () => {
     const measure = () => {
       const viewportTop = viewport.getBoundingClientRect().top
       const scrollTop = viewport.scrollTop
+
       const tops = entries.map(entry => {
         const node = viewport.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(entry.id)}"]`)
 

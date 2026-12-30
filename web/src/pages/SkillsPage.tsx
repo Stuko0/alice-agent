@@ -1357,6 +1357,7 @@ function SkillDetailDialog({
 
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
     setPreviewLoading(true);
     api
       .previewSkillFromHub(result.identifier)

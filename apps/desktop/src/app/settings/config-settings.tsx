@@ -2,21 +2,21 @@ import type { ChangeEvent, ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
+import {
+  getAliceConfigDefaults,
+  getAliceConfigRecord,
+  getAliceConfigSchema,
+  getElevenLabsVoices,
+  saveAliceConfig
+} from '@/alice'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import {
-  getElevenLabsVoices,
-  getAliceConfigDefaults,
-  getAliceConfigRecord,
-  getAliceConfigSchema,
-  saveAliceConfig
-} from '@/alice'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { notify, notifyError } from '@/store/notifications'
-import type { ConfigFieldSchema, AliceConfigRecord } from '@/types/alice'
+import type { AliceConfigRecord, ConfigFieldSchema } from '@/types/alice'
 
 import { CONTROL_TEXT, EMPTY_SELECT_VALUE, FIELD_DESCRIPTIONS, FIELD_LABELS, SECTIONS } from './constants'
 import { fieldCopyForSchemaKey } from './field-copy'

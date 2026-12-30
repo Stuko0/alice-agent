@@ -347,11 +347,11 @@ export function SidebarSessionsSection({
     <SidebarGroup className={rootClassName}>
       <SidebarSectionHeader
         action={headerAction}
-        motif={motif}
         collapsible={collapsible}
         icon={labelIcon}
         label={label}
         meta={labelMeta}
+        motif={motif}
         onToggle={onToggle}
         open={sectionOpen}
       />

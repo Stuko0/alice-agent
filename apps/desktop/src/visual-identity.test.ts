@@ -37,6 +37,7 @@ describe('visual identity invariants', () => {
     const percentages = [...block.matchAll(/(\d+(?:\.\d+)?)%/g)].map(match => Number(match[1]))
 
     expect(percentages.length).toBeGreaterThan(0)
+
     for (const value of percentages) {
       expect(value).toBeLessThanOrEqual(8)
     }

@@ -105,8 +105,8 @@ import {
 import type { TitlebarTool } from './shell/titlebar-controls'
 import { useGroupRegistry } from './shell/use-group-registry'
 import { WorkbenchPane, WorkbenchTabs } from './workbench'
-import { WorkbenchStateResponder } from './workbench/workbench-state-responder'
 import { WorkbenchBottomPanel } from './workbench/bottom'
+import { WorkbenchStateResponder } from './workbench/workbench-state-responder'
 
 const ArtifactsView = lazy(async () => ({ default: (await import('./artifacts')).ArtifactsView }))
 const MessagingView = lazy(async () => ({ default: (await import('./messaging')).MessagingView }))
@@ -718,6 +718,7 @@ export function DesktopController() {
 
       if (!sid) {
         notify({ kind: 'warning', title: 'Long paste not attached', message: 'Start a session first.' })
+
         return
       }
 
@@ -728,6 +729,7 @@ export function DesktopController() {
           reader.onerror = () => reject(reader.error)
           reader.readAsDataURL(file)
         })
+
         const result = await requestGateway<{ attached?: boolean; ref_text?: string }>('file.attach', {
           session_id: sid,
           name: file.name,

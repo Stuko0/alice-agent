@@ -8,6 +8,8 @@ import { $activeGatewayProfile, $profiles, normalizeProfileKey } from '@/store/p
 import {
   $currentCwd,
   $sessions,
+  setCompactActive,
+  setCompactMode,
   setCurrentBranch,
   setCurrentCwd,
   setCurrentFastMode,
@@ -17,8 +19,6 @@ import {
   setCurrentReasoningEffort,
   setCurrentServiceTier,
   setCurrentUsage,
-  setCompactActive,
-  setCompactMode,
   setSessions,
   setYoloActive
 } from '@/store/session'
@@ -341,6 +341,7 @@ export function applyRuntimeInfo(info: SessionRuntimeInfo | undefined): SessionR
   if (info.compact_mode === 'auto' || info.compact_mode === 'compact' || info.compact_mode === 'full') {
     setCompactMode(info.compact_mode)
   }
+
   if (typeof info.compact_active === 'boolean') {
     setCompactActive(info.compact_active)
   }

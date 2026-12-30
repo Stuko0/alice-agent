@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { AliceRepoStatus } from '@/global'
 
-import { $busy } from './session'
 import { $repoStatus, refreshRepoStatus, wireCodingStatus } from './coding-status'
+import { $busy } from './session'
 import { $currentCwd } from './session'
 
 const sampleStatus: AliceRepoStatus = {

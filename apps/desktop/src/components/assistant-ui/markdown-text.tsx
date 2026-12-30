@@ -29,6 +29,7 @@ import { chunkByLines } from '@/lib/shiki-budget'
 const SyntaxHighlighter = lazy(() =>
   import('@/components/chat/shiki-highlighter').then(mod => ({ default: mod.SyntaxHighlighter }))
 )
+
 import { ZoomableImage } from '@/components/chat/zoomable-image'
 import { normalizeExternalUrl, openExternalLink, PrettyLink } from '@/lib/external-link'
 import { createMemoizedMathPlugin } from '@/lib/katex-memo'

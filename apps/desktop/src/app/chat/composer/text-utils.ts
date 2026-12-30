@@ -89,12 +89,14 @@ export function extractClipboardImageBlobs(clipboard: DataTransfer): Blob[] {
 /** Large plain-text pastes become a file attachment instead of flooding the prompt. */
 export function shouldConvertLongPaste(text: string, threshold: number): boolean {
   const limit = Number.isFinite(threshold) && threshold >= 500 ? threshold : 4000
+
   return text.length >= limit
 }
 
 /** Stable, readable filename for a staged long paste. */
 export function pastedTextFileName(date = new Date()): string {
   const stamp = date.toISOString().replace(/[-:]/g, '').slice(0, 15).replace('T', '-')
+
   return `pasted-${stamp}.txt`
 }
 

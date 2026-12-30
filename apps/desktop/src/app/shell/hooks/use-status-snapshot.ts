@@ -41,6 +41,7 @@ export function useStatusSnapshot(gatewayState: string | undefined, requestGatew
     }
 
     void refresh()
+
     const timer = window.setInterval(() => {
       // No point polling status while the window is hidden; the next visible
       // tick refreshes it.

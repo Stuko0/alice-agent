@@ -26,6 +26,7 @@ export function PluginPage({ name }: { name: string }) {
   );
 
   if (Component) {
+    // eslint-disable-next-line react-hooks/static-components -- registered externally by plugin script, stable while mounted
     return <Component />;
   }
 

@@ -10,15 +10,15 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Tip } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { setAgentCompactMode } from '@/lib/compact-mode'
-import { Check, Clock, Maximize, Settings2, ZoomOut, Zap, ZapFilled } from '@/lib/icons'
+import { Check, Clock, Maximize, Settings2, Zap, ZapFilled, ZoomOut } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { setGlobalYolo, setSessionYolo } from '@/lib/yolo-session'
 import {
-  type AgentCompactMode,
   $activeSessionId,
   $compactActive,
   $compactMode,
   $yoloActive,
+  type AgentCompactMode,
   setYoloActive
 } from '@/store/session'
 
@@ -49,21 +49,25 @@ export function RibbonActions() {
     compact: ZoomOut,
     full: Maximize
   } as const
+
   const modeLabels: Record<AgentCompactMode, string> = {
     auto: copy.agentModeAutoLabel,
     compact: copy.agentModeCompactLabel,
     full: copy.agentModeFullLabel
   }
+
   const modeTips: Record<AgentCompactMode, string> = {
     auto: copy.agentModeAuto,
     compact: copy.agentModeCompact,
     full: copy.agentModeFull
   }
+
   const ModeIcon = modeIcons[compactMode]
 
   const chooseMode = useCallback(
     async (next: AgentCompactMode) => {
       setModeOpen(false)
+
       try {
         await setAgentCompactMode(requestGateway, next)
       } catch {
@@ -79,8 +83,10 @@ export function RibbonActions() {
         const order: AgentCompactMode[] = ['auto', 'compact', 'full']
         const next = order[(order.indexOf(compactMode) + 1) % order.length]
         void chooseMode(next)
+
         return
       }
+
       setModeOpen(open => !open)
     },
     [chooseMode, compactMode]
@@ -132,8 +138,8 @@ export function RibbonActions() {
                 compactActive && 'text-(--theme-midground)',
                 modeOpen && 'bg-(--chrome-action-hover) text-foreground'
               )}
-              data-ribbon-action="agent-mode"
               data-compact-mode={compactMode}
+              data-ribbon-action="agent-mode"
               onClick={event => cycleMode(event.shiftKey)}
               type="button"
             >
@@ -145,6 +151,7 @@ export function RibbonActions() {
           <div className="px-2 py-1 text-[0.7rem] text-muted-foreground">{copy.agentMode}</div>
           {(['auto', 'compact', 'full'] as AgentCompactMode[]).map(mode => {
             const Icon = modeIcons[mode]
+
             return (
               <Tip key={mode} label={modeTips[mode]}>
                 <button

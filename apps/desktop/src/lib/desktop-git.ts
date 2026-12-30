@@ -111,9 +111,11 @@ const remoteGit: GitBridge = {
 // statusbar button on a local session.
 function httpRemoteInfo(repoPath: string): Promise<AliceGitRemoteInfo> {
   const desktop = window.aliceDesktop
+
   if (!desktop) {
     return Promise.reject(new Error('Alice Desktop bridge is unavailable'))
   }
+
   return desktop.api<AliceGitRemoteInfo>({
     path: `/api/git/remote?path=${encodeURIComponent(repoPath)}`,
     profile: desktopFsProfile()
@@ -126,9 +128,11 @@ function httpRemoteInfo(repoPath: string): Promise<AliceGitRemoteInfo> {
 // desktop is in local or remote mode.
 function httpAskpassRespond(requestId: string, answer: string): Promise<{ status: string }> {
   const desktop = window.aliceDesktop
+
   if (!desktop) {
     return Promise.reject(new Error('Alice Desktop bridge is unavailable'))
   }
+
   return desktop.api<{ status: string }>({
     body: { answer, request_id: requestId },
     method: 'POST',
@@ -148,12 +152,15 @@ export function desktopGit(): GitBridge | undefined {
   if (isDesktopFsRemoteMode()) {
     return remoteGit
   }
+
   // Local mode: wrap the Electron bridge and override methods that the
   // native bridge doesn't expose yet (remoteInfo + askpassRespond) with
   // the HTTP path. Other methods stay on the native bridge (faster).
   const local = window.aliceDesktop?.git
+
   if (!local) {
     return undefined
   }
+
   return { ...local, askpassRespond: httpAskpassRespond, remoteInfo: httpRemoteInfo }
 }

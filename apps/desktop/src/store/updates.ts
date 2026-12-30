@@ -63,13 +63,16 @@ export const $updateSettings = atom<UpdateSettings>(DEFAULT_UPDATE_SETTINGS)
 
 export async function loadUpdateSettings(): Promise<UpdateSettings> {
   const bridge = window.aliceDesktop?.updates
+
   if (!bridge?.getSettings) {
     return $updateSettings.get()
   }
+
   try {
     const settings = await bridge.getSettings()
     const next = { ...DEFAULT_UPDATE_SETTINGS, ...settings }
     $updateSettings.set(next)
+
     return next
   } catch {
     return $updateSettings.get()
@@ -80,21 +83,27 @@ export async function saveUpdateSettings(
   patch: Partial<UpdateSettings>
 ): Promise<UpdateSettings> {
   const next = { ...$updateSettings.get(), ...patch }
+
   if (next.autoInstall) {
     next.autoCheck = true
   }
+
   const bridge = window.aliceDesktop?.updates
+
   if (bridge?.setSettings) {
     try {
       const saved = await bridge.setSettings(next)
       $updateSettings.set({ ...next, ...saved })
+
       return $updateSettings.get()
     } catch {
       // Keep the UI usable even if the Go settings file is unwritable.
     }
   }
+
   $updateSettings.set(next)
   refreshUpdateTimer()
+
   return next
 }
 
@@ -348,23 +357,31 @@ async function maybeAutoInstall(status: DesktopUpdateStatus | null): Promise<voi
   if (!status?.updateAvailable || status.supported === false || status.error) {
     return
   }
+
   if (status.mode !== 'installer' || isRemoteMode()) {
     return
   }
+
   const settings = $updateSettings.get()
+
   if (!settings.autoInstall || !settings.autoCheck) {
     return
   }
+
   if ($updateApply.get().applying || $busy.get() || $awaitingResponse.get()) {
     return
   }
+
   const key = 'alice:auto-installed-version'
+
   if (storedString(key) === status.targetSha) {
     return
   }
+
   $updateOverlayTarget.set('client')
   $updateOverlayOpen.set(true)
   const result = await applyUpdates()
+
   // Remember the version only after a successful hand-off: a failed download
   // must be retried on the next check instead of being snoozed forever.
   if (result?.ok || result?.handedOff) {
@@ -688,6 +705,7 @@ let lastConnectionMode: string | undefined
 
 function checkAll(): void {
   void checkBackendUpdates()
+
   // The client check is the missing half: without it the "new version" toast
   // only fired when the user opened About and pressed "Check now".
   if ($updateSettings.get().autoCheck) {
@@ -700,9 +718,11 @@ function armTimer(): void {
     clearInterval(backgroundTimer)
     backgroundTimer = null
   }
+
   if (!pollerStarted) {
     return
   }
+
   backgroundTimer = setInterval(
     checkAll,
     $updateSettings.get().checkIntervalMinutes * 60 * 1000

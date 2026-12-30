@@ -68,6 +68,7 @@ export function dimHexColor(value: string): string | null {
 /** Every color literal a Shiki theme can emit (palette + token settings). */
 export function collectThemeColors(theme: ThemeLike): Set<string> {
   const colors = new Set<string>()
+
   const add = (value: unknown) => {
     if (typeof value === 'string') {
       colors.add(value)

@@ -329,9 +329,11 @@ export function SurfaceBrowserView({
     }
 
     const check = () => void controllerRef.current?.healthCheck()
+
     const timer = window.setInterval(() => {
       if (!document.hidden) {check()}
     }, 10_000)
+
     const onVisible = () => {
       if (document.visibilityState === 'visible') {check()}
     }

@@ -14,8 +14,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
 import { desktopGit } from '@/lib/desktop-git'
-import { $askpassRequest, clearAskpassRequest, type AskpassRequest } from '@/store/prompts'
 import { notifyError } from '@/store/notifications'
+import { $askpassRequest, type AskpassRequest, clearAskpassRequest } from '@/store/prompts'
 
 // Floating modal for git credential prompts (HTTPS username / password /
 // SSH passphrase). Git invokes our `GIT_ASKPASS` shim whenever it needs
@@ -35,13 +35,17 @@ const PASSWORD_RE = /password for ['"]?([^'":]+)/i
 
 function classifyPrompt(prompt: string): { host: string | null; kind: 'password' | 'passphrase' | 'username' } {
   const usernameMatch = USERNAME_RE.exec(prompt)
+
   if (usernameMatch) {
     return { host: usernameMatch[1], kind: 'username' }
   }
+
   const passwordMatch = PASSWORD_RE.exec(prompt)
+
   if (passwordMatch) {
     return { host: passwordMatch[1], kind: 'password' }
   }
+
   return { host: null, kind: 'passphrase' }
 }
 
@@ -69,7 +73,9 @@ export function GitAskpassModal() {
       if (!request) {
         return
       }
+
       setSubmitting(true)
+
       try {
         await desktopGit()?.askpassRespond(request.requestId, answer)
         clearAskpassRequest()
@@ -98,7 +104,8 @@ export function GitAskpassModal() {
   if (!request) {
     return null
   }
-  return <AskpassDialog request={request} inputRef={inputRef} onCancel={onCancel} onSubmit={onSubmit} submitting={submitting} value={value} setValue={setValue} />
+
+  return <AskpassDialog inputRef={inputRef} onCancel={onCancel} onSubmit={onSubmit} request={request} setValue={setValue} submitting={submitting} value={value} />
 }
 
 interface AskpassDialogProps {
@@ -119,12 +126,14 @@ function AskpassDialog({ inputRef, onCancel, onSubmit, request, setValue, submit
   // rare (git only asks when the URL has no embedded user), but we
   // still mask for consistency.
   const inputType = 'password'
+
   const label =
     kind === 'username'
       ? copy.askpassUsernameLabel
       : kind === 'password'
         ? copy.askpassPasswordLabel
         : copy.askpassPassphraseLabel
+
   return (
     <Dialog onOpenChange={open => !open && onCancel()} open>
       <DialogContent className="sm:max-w-md" showCloseButton={false}>

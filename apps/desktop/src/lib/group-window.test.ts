@@ -32,6 +32,7 @@ describe('computeGroupWindow', () => {
 
   it('accounts for uneven group heights', () => {
     const mixed = [50, 400, 50, 400, 50, 400]
+
     const win = computeGroupWindow({
       heights: mixed,
       overscanPx: 0,

@@ -617,6 +617,7 @@ describe('resumeSession supersede', () => {
       })) as never)
 
     let runtimeSeq = 0
+
     const requestGateway = vi.fn(async (method: string) => {
       if (method === 'session.resume') {
         runtimeSeq += 1

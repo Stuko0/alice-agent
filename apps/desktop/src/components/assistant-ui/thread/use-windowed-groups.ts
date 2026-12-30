@@ -143,10 +143,13 @@ export function useWindowedGroups<T extends { id: string }>(
 
     const current = groupsRef.current
     const known = [...heightsRef.current.values()]
+
     const fallback = known.length
       ? known.reduce((total, value) => total + value, 0) / known.length
       : DEFAULT_HEIGHT
+
     const heights = current.map(group => heightsRef.current.get(group.id) ?? fallback)
+
     const next = computeGroupWindow({
       heights,
       scrollTop: el.scrollTop,
@@ -157,6 +160,7 @@ export function useWindowedGroups<T extends { id: string }>(
       end: Math.min(next.end, current.length),
       start: Math.min(next.start, current.length)
     }
+
     setRange(previous =>
       previous && previous.start === clamped.start && previous.end === clamped.end
         ? previous
@@ -171,6 +175,7 @@ export function useWindowedGroups<T extends { id: string }>(
 
     frameRef.current = requestAnimationFrame(recompute)
   }, [recompute])
+
   scheduleRef.current = schedule
 
   useEffect(() => {
@@ -234,17 +239,21 @@ export function useWindowedGroups<T extends { id: string }>(
     }
 
     const known = [...heightsRef.current.values()]
+
     const fallback = known.length
       ? known.reduce((total, value) => total + value, 0) / known.length
       : DEFAULT_HEIGHT
+
     // `range` is computed in a rAF against a possibly longer `groups` list;
     // clamp it to the current render's length so a shrinking transcript
     // (session switch, dedupe, trimmed stream) never dereferences undefined.
     const size = groups.length
     const start = Math.min(Math.max(range.start, 0), size)
     const end = Math.min(Math.max(range.end, start), size)
+
     const heightOf = (index: number) => {
       const group = groups[index]
+
       return group ? heightsRef.current.get(group.id) ?? fallback : fallback
     }
 

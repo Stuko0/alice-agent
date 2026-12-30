@@ -139,6 +139,7 @@ describe('automatic client updates', () => {
     getSettingsSpy.mockImplementation(async () => ({ ...saved }))
     setSettingsSpy.mockImplementation(async (next: typeof saved) => {
       saved = { ...next }
+
       return { ...saved }
     })
     checkSpy.mockResolvedValue(
@@ -233,6 +234,7 @@ describe('automatic client updates', () => {
   it('does not run two client checks at once', async () => {
     const { $updateStatus, checkUpdates } = await import('./updates')
     $updateStatus.set(null)
+
     let resolveCheck: (value: unknown) => void = () => {}
     checkSpy.mockReturnValue(new Promise(resolve => { resolveCheck = resolve }))
     const first = checkUpdates()

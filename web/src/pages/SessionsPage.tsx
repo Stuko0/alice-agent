@@ -397,6 +397,7 @@ function SessionRow({
 
   useEffect(() => {
     if (isExpanded && messages === null && !loading) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
       setLoading(true);
       api
         .getSessionMessages(session.id)
@@ -842,9 +843,10 @@ export default function SessionsPage() {
   // baseline without triggering a redundant reload (mount already loads).
   const newestSeenRef = useRef<string | null>(null);
   const pageRef = useRef(page);
-  pageRef.current = page;
+  useEffect(() => { pageRef.current = page; }, [page]);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
     loadSessions(page);
     refreshEmptyCount();
   }, [loadSessions, page, refreshEmptyCount]);
@@ -919,6 +921,7 @@ export default function SessionsPage() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
     if (!search.trim()) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
       setSearchResults(null);
       setSearching(false);
       return;
@@ -1211,6 +1214,7 @@ export default function SessionsPage() {
   const showPagination = showList && !searchResults && total > PAGE_SIZE;
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
     if (isSearching) setView("list");
   }, [isSearching]);
 

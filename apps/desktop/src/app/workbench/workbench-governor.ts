@@ -133,6 +133,7 @@ export function workbenchStateSnapshot(): {
   tabs: Array<{ agent: boolean; key: string; kind: string; pinned: boolean; title: string }>
 } {
   const pinned = new Set($workbenchPinned.get())
+
   const keys = new Set([
     ...$workbenchTabs.get(),
     ...$workbenchSplitTabs.get(),
@@ -187,6 +188,7 @@ export interface AgentShowRequest {
 /** Apply a `workbench.show` request. Returns the resolved key (or null). */
 export function agentWorkbenchShow({ activate = true, mode = 'keep', target }: AgentShowRequest): WorkbenchTabKey | null {
   const wantsActivation = Boolean(activate)
+
   const canActivate =
     wantsActivation &&
     activationsThisTurn === 0 &&

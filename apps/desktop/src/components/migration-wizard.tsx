@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react'
 
 import {
   applyMigration,
+  type MigrationResult,
   previewMigration,
-  scanMigration,
-  type MigrationResult
+  scanMigration
 } from '@/alice'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Loader2 } from '@/lib/icons'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
+import { Loader2 } from '@/lib/icons'
 import { notify, notifyError } from '@/store/notifications'
 
 type Step = 'scan' | 'preview' | 'applying' | 'done'
@@ -35,6 +35,7 @@ export function MigrationWizard({ open, onClose }: { open: boolean; onClose: () 
     if (!open) {
       return
     }
+
     setStep('scan')
     setSourceDir(null)
     setPreview(null)
@@ -52,12 +53,16 @@ export function MigrationWizard({ open, onClose }: { open: boolean; onClose: () 
 
   async function handlePreview() {
     setPreviewing(true)
+
     try {
       const result = await previewMigration({ source: sourceDir ?? undefined, overwrite, migrate_secrets: secrets })
+
       if (!result.ok) {
         notifyError(result.error, copy.migrationError)
+
         return
       }
+
       setPreview(result)
       setStep('preview')
     } catch (err) {
@@ -69,13 +74,17 @@ export function MigrationWizard({ open, onClose }: { open: boolean; onClose: () 
 
   async function handleApply() {
     setStep('applying')
+
     try {
       const result = await applyMigration({ source: sourceDir ?? undefined, overwrite, migrate_secrets: secrets })
+
       if (!result.ok) {
         notifyError(result.error, copy.migrationError)
         setStep('preview')
+
         return
       }
+
       setPreview(result)
       setStep('done')
       notify({ kind: 'success', message: copy.migrationDone })

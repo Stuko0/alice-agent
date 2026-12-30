@@ -123,6 +123,7 @@ describe('gateway browser_navigate event', () => {
 describe('tool progress coalescing', () => {
   it('batches progress events and keeps the latest payload per tool', () => {
     vi.useFakeTimers()
+
     try {
       let handler: ((event: RpcEvent) => void) | null = null
       const upsertToolCall = vi.fn()
@@ -153,6 +154,7 @@ describe('tool progress coalescing', () => {
 
   it('drops queued progress once the tool completes', () => {
     vi.useFakeTimers()
+
     try {
       let handler: ((event: RpcEvent) => void) | null = null
       const upsertToolCall = vi.fn()

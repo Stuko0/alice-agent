@@ -17,14 +17,13 @@ import { CopyButton } from '@/components/ui/copy-button'
 import { useI18n } from '@/i18n'
 import { codiconForLanguage, isLikelyProseCodeBlock, sanitizeLanguageTag } from '@/lib/markdown-code'
 import {
-  SHIKI_COLOR_REPLACEMENTS,
-  SHIKI_THEME,
   chunkByLines,
-  exceedsHighlightBudget
+  exceedsHighlightBudget,
+  SHIKI_COLOR_REPLACEMENTS,
+  SHIKI_THEME
 } from '@/lib/shiki-budget'
-import { DARK_THEME_NAME } from '@/lib/shiki-dim'
 
-export { SHIKI_COLOR_REPLACEMENTS, SHIKI_THEME, chunkByLines, exceedsHighlightBudget }
+export { chunkByLines, exceedsHighlightBudget, SHIKI_COLOR_REPLACEMENTS, SHIKI_THEME }
 
 /**
  * Streamdown's code adapter renders header + body as inline siblings, so we

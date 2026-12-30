@@ -189,6 +189,7 @@ export function useStatusbarItems({
 
     const version = appVersion ? `v${appVersion}` : (sha ?? copy.unknown)
     const base = remote ? copy.clientLabel(appVersion ?? sha ?? copy.unknown) : version
+
     const behindHint =
       !applying && behind > 0
         ? ` (+${behind})`

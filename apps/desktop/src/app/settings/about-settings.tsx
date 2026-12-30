@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react'
 
 import { BrandMark } from '@/components/brand-mark'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Codicon } from '@/components/ui/codicon'
+import { Switch } from '@/components/ui/switch'
 import { type Translations, useI18n } from '@/i18n'
 import { CheckCircle2, ExternalLink, Loader2, RefreshCw } from '@/lib/icons'
 import { cn } from '@/lib/utils'
@@ -13,10 +13,10 @@ import {
   $desktopVersion,
   $updateApply,
   $updateChecking,
+  $updateSettings,
   $updateStatus,
   checkUpdates,
   openUpdatesWindow,
-  $updateSettings,
   refreshDesktopVersion,
   saveUpdateSettings,
   startActiveUpdate

@@ -55,7 +55,9 @@ describe('planRepositorySync', () => {
       { message: msg('b'), parentId: null },
       { message: msg('c'), parentId: 'b' }
     ]
+
     const tracked = trackedFrom(base)
+
     const incoming = [
       { message: base[0].message, parentId: null },
       // b re-parented onto a (same message object, new parent)

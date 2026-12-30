@@ -499,6 +499,7 @@ describe('PaneShell composition', () => {
 
   it('swallows the click synthesized at the end of a drag', () => {
     const onClick = vi.fn()
+
     const rendered = render(
       <PaneShell>
         <Pane id="files" maxWidth={360} minWidth={200} resizable side="left" width="240px">

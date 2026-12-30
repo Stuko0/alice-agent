@@ -808,9 +808,11 @@ export function Pane({
       const cleanup = () => {
         document.body.style.cursor = restoreCursor
         document.body.style.userSelect = restoreSelect
+
         if (handle.hasPointerCapture?.(pointerId)) {
           handle.releasePointerCapture?.(pointerId)
         }
+
         if (moved) {
           window.addEventListener('click', suppressClick, { capture: true, once: true })
           // Most drags synthesize no click; drop the listener on the next task.
@@ -819,6 +821,7 @@ export function Pane({
             0
           )
         }
+
         window.removeEventListener('pointermove', onMove, true)
         window.removeEventListener('pointerup', cleanup, true)
         window.removeEventListener('pointercancel', cleanup, true)

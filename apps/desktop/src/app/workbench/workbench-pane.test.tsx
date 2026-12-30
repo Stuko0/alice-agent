@@ -6,8 +6,8 @@ vi.mock('../browser', () => ({
   BrowserPane: () => <div data-testid="browser-pane" />
 }))
 
-import { $browserTabs, browserTabKey, clearBrowserTabs, upsertBrowserTab } from '@/store/browser-tabs'
 import { I18nProvider } from '@/i18n'
+import { $browserTabs, browserTabKey, clearBrowserTabs, upsertBrowserTab } from '@/store/browser-tabs'
 import { $paneStates } from '@/store/panes'
 import { $workbenchSessions, closeWorkbench, openWorkbenchTabKey } from '@/store/workbench'
 

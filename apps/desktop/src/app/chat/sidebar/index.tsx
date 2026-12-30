@@ -1006,7 +1006,6 @@ function ChatSidebarInner({
 
   return (
     <Sidebar
-      data-catalog={catalogMode ? 'true' : undefined}
       className={cn(
         'relative h-full min-w-0 overflow-hidden border-t-0 border-b-0 text-foreground transition-none',
         panesFlipped ? 'border-l border-r-0' : 'border-r border-l-0',
@@ -1019,6 +1018,7 @@ function ChatSidebarInner({
         'group-hover/reveal:pointer-events-auto group-hover/reveal:border-(--sidebar-edge-border) group-hover/reveal:bg-(--ui-sidebar-surface-background) group-hover/reveal:opacity-100'
       )}
       collapsible="none"
+      data-catalog={catalogMode ? 'true' : undefined}
     >
       <SidebarContent className={cn('gap-0 overflow-hidden bg-transparent px-2.5', catalogMode && 'px-4 pt-2')}>
         {!catalogMode && (
@@ -1153,7 +1153,6 @@ function ChatSidebarInner({
                   />
                 }
                 label={sessionsLabel}
-                motif="spade"
                 labelMeta={
                   worktreeGroupingActive ? (
                     reposScanning && !projectsSkeletonVisible ? (
@@ -1164,6 +1163,7 @@ function ChatSidebarInner({
                   )
                 }
                 liveSessions={inProject ? agentSessions : undefined}
+                motif="spade"
                 onArchiveSession={onArchiveSession}
                 onBranchSession={onBranchSession}
                 onDeleteSession={onDeleteSession}

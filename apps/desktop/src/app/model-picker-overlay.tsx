@@ -1,8 +1,8 @@
 import { useStore } from '@nanostores/react'
 import type * as React from 'react'
 
-import { ModelPickerDialog } from '@/components/model-picker'
 import type { AliceGateway } from '@/alice'
+import { ModelPickerDialog } from '@/components/model-picker'
 import {
   $activeSessionId,
   $currentModel,

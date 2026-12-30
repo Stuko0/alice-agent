@@ -80,7 +80,7 @@ export function initWailsBridge(): void {
       const logs = JSON.parse(localStorage.getItem('wail-logs') || '[]');
       logs.push(`${new Date().toISOString()} ${msg}`);
       localStorage.setItem('wail-logs', JSON.stringify(logs.slice(-50)));
-    } catch {}
+    } catch { /* best-effort logging; never break the caller */ }
 
     console.log(msg);
   };
@@ -91,13 +91,13 @@ export function initWailsBridge(): void {
       const errorMsg = `JS ERROR: ${event.message} at ${event.filename}:${event.lineno}:${event.colno}`;
       console.error(errorMsg);
 
-      try { window['go']?.main?.App?.WriteErrorLog?.(errorMsg) } catch {}
+      try { window['go']?.main?.App?.WriteErrorLog?.(errorMsg) } catch { /* best-effort logging; never break the caller */ }
     });
     window.addEventListener('unhandledrejection', (event) => {
       const errorMsg = `JS UNHANDLED REJECTION: ${event.reason?.message || String(event.reason)}`;
       console.error(errorMsg);
 
-      try { window['go']?.main?.App?.WriteErrorLog?.(errorMsg) } catch {}
+      try { window['go']?.main?.App?.WriteErrorLog?.(errorMsg) } catch { /* best-effort logging; never break the caller */ }
     });
   }
   
@@ -251,14 +251,10 @@ export function initWailsBridge(): void {
     saveConnectionConfig: async (payload) => payload,
     applyConnectionConfig: async (payload) => {
       if (payload?.mode === 'local') {
-        try {
-          await App.RestartGateway();
-          window.location.reload();
+        await App.RestartGateway();
+        window.location.reload();
 
-          return payload;
-        } catch (err: any) {
-          throw err;
-        }
+        return payload;
       }
 
       return payload;
@@ -309,7 +305,7 @@ export function initWailsBridge(): void {
           }
 
           // Log error to file for debugging
-          try { window['go']?.main?.App?.WriteErrorLog?.(`API ${req.path} error: ${err?.message || String(err)}`) } catch {}
+          try { window['go']?.main?.App?.WriteErrorLog?.(`API ${req.path} error: ${err?.message || String(err)}`) } catch { /* best-effort logging; never break the caller */ }
           throw err
         }
       }
@@ -322,13 +318,16 @@ export function initWailsBridge(): void {
       requestAccess: async (mediaType: 'camera' | 'microphone') => {
         try {
           const devices = navigator.mediaDevices
+
           if (!devices?.getUserMedia) {
             return { granted: false, status: 'unsupported', error: 'Media devices unavailable in this WebKit runtime' };
           }
+
           const constraints = mediaType === 'microphone' ? { audio: true } : { video: true }
           const stream = await devices.getUserMedia(constraints)
           // Release immediately — this call only acquires the OS permission.
           stream.getTracks().forEach(track => track.stop())
+
           return { granted: true, status: 'granted' };
         } catch (err: any) {
           return { granted: false, status: err?.name || 'denied', error: String(err?.message || err) };
@@ -551,29 +550,38 @@ export function initWailsBridge(): void {
       const files: string[] = [];
       const queue: Array<{ path: string; depth: number }> = [{ path: rootPath, depth: 0 }];
       const seen = new Set<string>();
+
       while (queue.length && files.length < limit) {
         const current = queue.shift();
-        if (!current || current.depth > 4 || seen.has(current.path)) continue;
+
+        if (!current || current.depth > 4 || seen.has(current.path)) {continue;}
         seen.add(current.path);
+
         try {
           const entries = (await FSService.ReadDir(current.path)) || [];
+
           for (const entry of entries) {
-            if (files.length >= limit) break;
+            if (files.length >= limit) {break;}
             const p = String(entry.path || '');
-            if (!p) continue;
+
+            if (!p) {continue;}
             const name = String(entry.name || p.split(/[\\/]/).pop() || '');
-            if (needle && name.toLowerCase().includes(needle)) files.push(p);
-            if (entry.isDir && current.depth < 4) queue.push({ path: p, depth: current.depth + 1 });
+
+            if (needle && name.toLowerCase().includes(needle)) {files.push(p);}
+
+            if (entry.isDir && current.depth < 4) {queue.push({ path: p, depth: current.depth + 1 });}
           }
         } catch {
           // Skip unreadable directories.
         }
       }
+
       return { root: rootPath, files };
     },
     openPath: async (path) => {
       try {
         await FSService.OpenExternal(path);
+
         return true;
       } catch {
         return false;
@@ -1014,11 +1022,14 @@ export function initWailsBridge(): void {
 
           try {
             const alive = await PTYService.HasTerminal(id);
+
             if (!alive) {
               stopped = true;
               callback();
+
               return;
             }
+
             const hidden = typeof document !== 'undefined' && document.hidden
 
             setTimeout(poll, hidden ? 1000 : 200);
@@ -1050,11 +1061,11 @@ export function initWailsBridge(): void {
           try {
             const reason = typeof payload === 'string' ? payload : ((payload as any)?.reason ?? '');
             listener(reason);
-          } catch {}
+          } catch { /* best-effort logging; never break the caller */ }
         });
 
         return () => {
-          try { runtimeObj.EventsOff('alice:backend:exit'); } catch {}
+          try { runtimeObj.EventsOff('alice:backend:exit'); } catch { /* best-effort logging; never break the caller */ }
         };
       }
 
@@ -1069,11 +1080,11 @@ export function initWailsBridge(): void {
             if (payload && typeof payload === 'object') {
               listener(payload as any);
             }
-          } catch {}
+          } catch { /* best-effort logging; never break the caller */ }
         });
 
         return () => {
-          try { runtimeObj.EventsOff('alice:boot-progress'); } catch {}
+          try { runtimeObj.EventsOff('alice:boot-progress'); } catch { /* best-effort logging; never break the caller */ }
         };
       }
 
@@ -1096,10 +1107,10 @@ export function initWailsBridge(): void {
 
       if (runtimeObj?.EventsOn) {
         runtimeObj.EventsOn('alice:deep-link', (payload: unknown) => {
-          try { listener(payload as string) } catch {}
+          try { listener(payload as string) } catch { /* best-effort logging; never break the caller */ }
         });
 
-        return () => { try { runtimeObj.EventsOff('alice:deep-link') } catch {} };
+        return () => { try { runtimeObj.EventsOff('alice:deep-link') } catch { /* best-effort logging; never break the caller */ } };
       }
 
       return () => {};
@@ -1141,13 +1152,13 @@ export function initWailsBridge(): void {
           runtimeObj.EventsOn('alice:updates:progress', (payload: unknown) => {
             try {
               listener(payload as any);
-            } catch {}
+            } catch { /* best-effort logging; never break the caller */ }
           });
 
           return () => {
             try {
               runtimeObj.EventsOff('alice:updates:progress');
-            } catch {}
+            } catch { /* best-effort logging; never break the caller */ }
           };
         }
 

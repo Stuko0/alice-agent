@@ -28,6 +28,28 @@ jobs:
           command: npm ci --ignore-scripts
       - run: npm run --prefix ${{ matrix.package }} typecheck
 
+  # Blocking ESLint gate for both web surfaces (dashboard + Wails desktop
+  # renderer). Previously only ruff/ty ran in CI, so React/TS lint debt could
+  # accumulate unnoticed.
+  ts-lint:
+    name: ESLint (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        package: [web, apps/desktop]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: ./.github/actions/retry
+        with:
+          command: npm ci --ignore-scripts
+      - run: npm run --prefix ${{ matrix.package }} lint
+
   # Production build of the desktop renderer. `typecheck` runs `tsc` only,
   # which does NOT exercise Vite/Rolldown module resolution — so an
   # unresolvable package export (e.g. a transitive @assistant-ui/tap that no

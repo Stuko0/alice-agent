@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { $chatView, chatViewAfterSessionChange, setChatView, toggleChatView, type ChatView } from './graphify'
+import { $chatView, type ChatView, chatViewAfterSessionChange, setChatView, toggleChatView } from './graphify'
 
 describe('$chatView', () => {
   beforeEach(() => {
@@ -39,9 +39,11 @@ describe('$chatView', () => {
 
   it('subscribers see updates', () => {
     const seen: ChatView[] = []
+
     const unsub = $chatView.subscribe(value => {
       seen.push(value)
     })
+
     setChatView('graph')
     toggleChatView()
     unsub()

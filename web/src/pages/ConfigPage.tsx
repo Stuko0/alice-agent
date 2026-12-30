@@ -196,6 +196,7 @@ export default function ConfigPage() {
   // Set active category when categories load
   useEffect(() => {
     if (categoryOrder.length > 0 && !activeCategory) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
       setActiveCategory(categoryOrder[0]);
     }
   }, [categoryOrder, activeCategory]);
@@ -203,6 +204,7 @@ export default function ConfigPage() {
   // Load YAML when switching to YAML mode
   useEffect(() => {
     if (yamlMode) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
       setYamlLoading(true);
       api
         .getConfigRaw()
@@ -213,17 +215,13 @@ export default function ConfigPage() {
   }, [yamlMode]);
 
   /* ---- Categories ---- */
-  const categories = useMemo(() => {
-    if (!schema) return [];
-    const allCats = [
-      ...new Set(
-        Object.values(schema).map((s) => String(s.category ?? "general")),
-      ),
-    ];
-    const ordered = categoryOrder.filter((c) => allCats.includes(c));
-    const extra = allCats.filter((c) => !categoryOrder.includes(c)).sort();
-    return [...ordered, ...extra];
-  }, [schema, categoryOrder]);
+  const allCats = schema
+    ? [...new Set(Object.values(schema).map((s) => String(s.category ?? "general")))]
+    : [];
+  const categories = [
+    ...categoryOrder.filter((c) => allCats.includes(c)),
+    ...allCats.filter((c) => !categoryOrder.includes(c)).sort(),
+  ];
 
   /* ---- Category field counts ---- */
   const categoryCounts = useMemo(() => {

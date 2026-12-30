@@ -35,7 +35,6 @@ wireStores()
 if (import.meta.env.MODE !== 'production') {
   import('./app/chat/perf-probe')
 }
-
 // Opt-in automated Wails/WebKitGTK capture (ALICE_PERF_CAPTURE_FILE).
 // OnDomReady may inject the flag slightly after this bundle evaluates, so poll
 // briefly instead of relying on a single early read.

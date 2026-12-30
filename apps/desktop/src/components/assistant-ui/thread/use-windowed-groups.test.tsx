@@ -50,6 +50,7 @@ function makeScroller() {
   Object.defineProperty(el, 'clientHeight', { configurable: true, value: 800 })
   el.scrollTop = 0
   document.body.appendChild(el)
+
   return el
 }
 
@@ -131,6 +132,7 @@ describe('useWindowedGroups', () => {
   it('does not dereference undefined when groups shrink under an old range', () => {
     const el = makeScroller()
     const scrollRef = { current: el }
+
     const { result, rerender } = renderHook(
       ({ items }) => useWindowedGroups(items, scrollRef, { pinFromEnd: 1 }),
       { initialProps: { items: groups as Array<{ id: string }> } }

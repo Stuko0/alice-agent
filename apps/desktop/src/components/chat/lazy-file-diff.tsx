@@ -1,6 +1,6 @@
 'use client'
 
-import { lazy, Suspense, type ComponentProps } from 'react'
+import { type ComponentProps, lazy, Suspense } from 'react'
 
 // Shiki grammars + the diff panel are ~1MB of JS. Load them only when a diff
 // actually renders; show a plain <pre> while the chunk is in flight.

@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 import { $paneStates } from '@/store/panes'
-import { closeWorkbench, openWorkbench, $workbenchOpen } from '@/store/workbench'
+import { $workbenchOpen, closeWorkbench, openWorkbench } from '@/store/workbench'
 
 import { MainPaneRoutes } from './main-pane-routes'
 

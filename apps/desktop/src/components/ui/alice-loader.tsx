@@ -198,9 +198,11 @@ function frameFor(frames: Frames, elapsed: number): Frame {
 
 export function AliceLoader({ className, label = 'Loading', role = 'status', ...props }: AliceLoaderProps) {
   const reducedMotion = usePrefersReducedMotion()
+
   const motifRefs = useRef<Array<Array<SVGPathElement | null>>>(
     ALICE_MOTIFS.map(() => Array.from({ length: STROKE_COUNT }, () => null))
   )
+
   const strokeRefs = useRef<Array<SVGPathElement | null>>([])
   const glowRef = useRef<SVGPathElement | null>(null)
   const particleRefs = useRef<Array<SVGCircleElement | null>>([])

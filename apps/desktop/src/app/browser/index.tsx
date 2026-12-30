@@ -186,6 +186,7 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
     }
 
     void poll()
+
     const timer = window.setInterval(() => {
       if (!document.hidden) {void poll()}
     }, 1_000)
@@ -216,6 +217,7 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
     }
 
     void poll()
+
     const timer = window.setInterval(() => {
       if (!document.hidden) {void poll()}
     }, 5_000)
@@ -527,6 +529,7 @@ export function BrowserPane({ visible, showTabStrip = true }: { visible: boolean
     const timer = window.setInterval(() => {
       if (!document.hidden) {retry()}
     }, 2_500)
+
     retry()
 
     return () => window.clearInterval(timer)

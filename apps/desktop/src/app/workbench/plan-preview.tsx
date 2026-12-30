@@ -40,6 +40,7 @@ type TextBlock = Extract<PlanBlock, { text: string }>
 type HeadingBlock = Extract<PlanBlock, { kind: 'heading' }>
 
 const STORAGE_PREFIX = 'alice.plan.'
+
 const STATUS_LABEL: Record<PlanStatus, string> = {
   draft: 'Draft',
   accepted: 'Accepted',
@@ -149,6 +150,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
 
     if (!trimmed) {
       index += 1
+
       continue
     }
 
@@ -166,6 +168,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
 
       index += 1
       blocks.push({ id: nextId(), kind: 'code', lang, text: body.join('\n') })
+
       continue
     }
 
@@ -175,6 +178,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
       currentHeading = heading[2]
       blocks.push({ id: nextId(), kind: 'heading', level: heading[1].length, text: heading[2] })
       index += 1
+
       continue
     }
 
@@ -188,6 +192,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
         text: checkbox[2]
       })
       index += 1
+
       continue
     }
 
@@ -202,12 +207,14 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
         text: radio[2]
       })
       index += 1
+
       continue
     }
 
     if (/^([-*_])\1{2,}$/.test(trimmed)) {
       blocks.push({ id: nextId(), kind: 'rule' })
       index += 1
+
       continue
     }
 
@@ -227,6 +234,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
       }
 
       blocks.push({ id: nextId(), kind: 'list', ordered, text: items.join('\n') })
+
       continue
     }
 
@@ -239,6 +247,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
       }
 
       blocks.push({ id: nextId(), kind: 'quote', text: quote.join('\n') })
+
       continue
     }
 
@@ -258,7 +267,7 @@ export function parsePlanBlocks(markdown: string): PlanBlock[] {
 
 function excerpt(text: string, max = 120): string {
   const clean = text
-    .replace(/[`*_>#\[\]()]/g, '')
+    .replace(/[`*_>#[\]()]/g, '')
     .replace(/\s+/g, ' ')
     .trim()
 
@@ -274,9 +283,11 @@ function buildPrompt(
   const selected = blocks.filter(
     (block): block is RadioBlock => block.kind === 'radio' && state.selected[block.group] === block.id
   )
+
   const checked = blocks.filter(
     (block): block is CheckboxBlock => block.kind === 'checkbox' && state.checked[block.id]
   )
+
   const comments = blocks.filter(
     (block): block is TextBlock => 'text' in block && Boolean(state.comments[block.id]?.trim())
   )
@@ -437,9 +448,11 @@ export function PlanPreview({
   }, [path, state])
 
   const blocks = useMemo(() => parsePlanBlocks(text), [text])
+
   const titleBlock = blocks.find(
     (block): block is HeadingBlock => block.kind === 'heading' && block.level === 1
   )
+
   const title = titleBlock?.text || artifactTitle(path)
   const selectedCount = Object.keys(state.selected).length
   const checkedCount = Object.values(state.checked).filter(Boolean).length
@@ -463,6 +476,7 @@ export function PlanPreview({
   const submit = async (kind: 'accept' | 'replan') => {
     if (!sessionId) {
       notify({ kind: 'warning', message: 'Open a chat session before approving a plan.' })
+
       return
     }
 
@@ -520,6 +534,7 @@ export function PlanPreview({
 
             const comment = state.comments[block.id] || ''
             const commentOpen = openComment === block.id
+
             const blockShell = (children: ReactNode, extra?: string) => (
               <div className={cn('group/plan-block relative rounded-md px-1 py-0.5 hover:bg-muted/35', extra)} key={block.id}>
                 <div className="flex items-start gap-2">

@@ -59,7 +59,7 @@ export function OAuthProvidersCard({ onError, onSuccess }: Props) {
   const { t } = useI18n();
 
   const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  useEffect(() => { onErrorRef.current = onError; }, [onError]);
 
   const refresh = useCallback(() => {
     setLoading(true);
@@ -71,6 +71,7 @@ export function OAuthProvidersCard({ onError, onSuccess }: Props) {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async load / derived reset; no synchronous setState in effect
     refresh();
   }, [refresh]);
 

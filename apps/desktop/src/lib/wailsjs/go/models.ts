@@ -14,7 +14,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.error = source["error"];
 	        this.fakeMode = source["fakeMode"];
 	        this.message = source["message"];
@@ -35,7 +35,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.level = source["level"];
 	        this.line = source["line"];
 	        this.message = source["message"];
@@ -55,7 +55,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.available = source["available"];
 	        this.devTools = source["devTools"];
 	        this.loading = source["loading"];
@@ -76,7 +76,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.mode = source["mode"];
 	        this.remoteUrl = source["remoteUrl"];
 	        this.remoteToken = source["remoteToken"];
@@ -98,7 +98,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.baseUrl = source["baseUrl"];
 	        this.wsUrl = source["wsUrl"];
 	        this.token = source["token"];
@@ -122,7 +122,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.appVersion = source["appVersion"];
 	        this.electronVersion = source["electronVersion"];
 	        this.nodeVersion = source["nodeVersion"];
@@ -146,7 +146,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.path = source["path"];
 	        this.byteSize = source["byteSize"];
 	        this.mtimeMs = source["mtimeMs"];
@@ -174,7 +174,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.binary = source["binary"];
 	        this.byteSize = source["byteSize"];
 	        this.kind = source["kind"];
@@ -199,7 +199,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.reachable = source["reachable"];
 	        this.authMode = source["authMode"];
 	        this.version = source["version"];
@@ -216,7 +216,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.path = source["path"];
 	        this.method = source["method"];
 	        this.body = source["body"];
@@ -231,7 +231,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.status = source["status"];
 	        this.body = source["body"];
 	    }
@@ -245,7 +245,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.status = source["status"];
 	        this.body = source["body"];
 	    }
@@ -264,7 +264,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.path = source["path"];
 	        this.text = source["text"];
 	        this.byteSize = source["byteSize"];
@@ -285,7 +285,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.title = source["title"];
 	        this.defaultPath = source["defaultPath"];
 	        this.directories = source["directories"];
@@ -304,7 +304,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.ID = source["ID"];
 	        this.Shell = source["Shell"];
 	        this.Cwd = source["Cwd"];
@@ -320,7 +320,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.branch = source["branch"];
 	    }
 	}
@@ -339,7 +339,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.ok = source["ok"];
 	        this.manual = source["manual"];
 	        this.command = source["command"];
@@ -360,7 +360,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.autoCheck = source["autoCheck"];
 	        this.autoInstall = source["autoInstall"];
 	        this.checkIntervalMinutes = source["checkIntervalMinutes"];
@@ -391,7 +391,7 @@ export namespace main {
 	    }
 	
 	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
+	        if ('string' === typeof source) {source = JSON.parse(source);}
 	        this.supported = source["supported"];
 	        this.branch = source["branch"];
 	        this.currentBranch = source["currentBranch"];

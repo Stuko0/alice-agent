@@ -8,6 +8,7 @@ import {
   useRef
 } from 'react'
 
+import { Ribbon } from '@/app/shell/ribbon'
 import { composerFill, composerSurfaceGlass } from '@/components/chat/composer-dock'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
@@ -17,17 +18,15 @@ import { triggerHaptic } from '@/lib/haptics'
 import { startInteraction } from '@/lib/interaction-telemetry'
 import { cn } from '@/lib/utils'
 import { $composerAttachments } from '@/store/composer'
-import { $longPasteThreshold } from '@/store/session'
 import { browseBackward, browseForward, deriveUserHistory, isBrowsingHistory } from '@/store/composer-input-history'
 import { removeQueuedPrompt } from '@/store/composer-queue'
 import { $activeSessionAwaitingInput } from '@/store/prompts'
 import { toggleReview } from '@/store/review'
+import { $longPasteThreshold } from '@/store/session'
 import { $gatewayState, $messages } from '@/store/session'
 import { $threadScrolledUp } from '@/store/thread-scroll'
 import { $autoSpeakReplies } from '@/store/voice-prefs'
 import { useTheme } from '@/themes'
-
-import { Ribbon } from '@/app/shell/ribbon'
 
 import { AttachmentList } from './attachments'
 import {

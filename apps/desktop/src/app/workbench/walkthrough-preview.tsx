@@ -47,6 +47,7 @@ function parseWalkthrough(markdown: string): { sections: WalkthroughSection[]; s
 
     if (h1) {
       title = h1[1]
+
       continue
     }
 
@@ -56,6 +57,7 @@ function parseWalkthrough(markdown: string): { sections: WalkthroughSection[]; s
       }
 
       current = { title: h2[1], body: '' }
+
       continue
     }
 

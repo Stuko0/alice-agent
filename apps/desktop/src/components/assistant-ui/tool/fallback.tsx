@@ -4,14 +4,14 @@ import { type ToolCallMessagePartProps, useAuiState } from '@assistant-ui/react'
 import { useStore } from '@nanostores/react'
 import { createContext, type FC, type PropsWithChildren, type ReactNode, useContext, useEffect, useMemo, useRef } from 'react'
 
+import { openFileWorkbenchTab } from '@/app/workbench/files'
 import { AnsiText } from '@/components/assistant-ui/ansi-text'
 import { useElapsedSeconds } from '@/components/chat/activity-timer'
 import { ActivityTimerText } from '@/components/chat/activity-timer-text'
 import { CompactMarkdown } from '@/components/chat/compact-markdown'
-import { LazyFileDiffPanel as FileDiffPanel } from '@/components/chat/lazy-file-diff'
 import { DisclosureRow } from '@/components/chat/disclosure-row'
+import { LazyFileDiffPanel as FileDiffPanel } from '@/components/chat/lazy-file-diff'
 import { ZoomableImage } from '@/components/chat/zoomable-image'
-import { openFileWorkbenchTab } from '@/app/workbench/files'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { CopyButton } from '@/components/ui/copy-button'
@@ -97,6 +97,7 @@ interface ToolStatusCopy {
 function toolArtifactPath(part: ToolPart): string {
   const args = (part.args ?? {}) as Record<string, unknown>
   const result = (part.result ?? {}) as Record<string, unknown>
+
   const pick = (...values: unknown[]) =>
     values.find((value): value is string => typeof value === 'string' && value.trim().length > 0)
 

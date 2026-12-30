@@ -22,10 +22,12 @@ const FAST_TIERS = new Set(['fast', 'priority', 'on'])
 // on every session.info (session build/resume, reconnect, turn boundaries);
 // fetching and serialising the whole default config each time was wasteful.
 let defaultsPromise: Promise<Record<string, any>> | null = null
+
 function cachedDefaults() {
   if (!defaultsPromise) {
     defaultsPromise = getAliceConfigDefaults().catch(() => ({}))
   }
+
   return defaultsPromise
 }
 

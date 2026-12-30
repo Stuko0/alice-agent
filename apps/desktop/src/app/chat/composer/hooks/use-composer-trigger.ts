@@ -49,6 +49,7 @@ export function useComposerTrigger({
   // Latest trigger outside React state, so refreshTrigger stays referentially
   // stable (it used to depend on `trigger`, which changed on every keystroke).
   const triggerRef = useRef<TriggerState | null>(null)
+
   // Commit a trigger only when it actually differs: refreshTrigger runs after
   // every input/keyup, and a fresh object with the same kind/query/tokenLength
   // re-rendered the whole composer (and its popover effect) for nothing.
@@ -70,6 +71,7 @@ export function useComposerTrigger({
     triggerRef.current = next
     setTriggerState(next)
   }, [])
+
   const [triggerActive, setTriggerActive] = useState(0)
   const [triggerItems, setTriggerItems] = useState<readonly Unstable_TriggerItem[]>([])
   // Set synchronously in keydown when the open trigger popover consumes a

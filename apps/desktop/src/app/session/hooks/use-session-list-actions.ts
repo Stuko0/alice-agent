@@ -171,6 +171,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
     const run = async () => {
       const log = (msg: string) => {
         console.log(msg)
+
         try {
           ;(window as { go?: { main?: { App?: { WriteFrontendLog?: (m: string) => void } } } }).go?.main?.App?.WriteFrontendLog?.(
             msg
@@ -179,6 +180,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
           // Native log bridge unavailable (non-Wails shell).
         }
       }
+
       log('[RefreshSessions] START')
       const requestId = refreshSessionsRequestRef.current + 1
       refreshSessionsRequestRef.current = requestId
@@ -205,6 +207,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
         const result = await listAllProfileSessions(limit, 1, 'exclude', 'recent', sessionProfile, {
           excludeSources: SIDEBAR_EXCLUDED_SOURCES
         })
+
         log('[RefreshSessions] listAllProfileSessions OK, sessions: ' + result.sessions?.length)
 
         if (refreshSessionsRequestRef.current === requestId) {
@@ -244,6 +247,7 @@ export function useSessionListActions({ profileScope }: UseSessionListActionsArg
 
     const promise = run()
     inflightPromiseRef.current = promise
+
     return promise
   }, [profileScope, refreshCronSessions, refreshCronJobs, refreshMessagingSessions])
 

@@ -1,6 +1,6 @@
+import { KeyholeMark } from '@/components/motifs'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
-import { KeyholeMark } from '@/components/motifs'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'

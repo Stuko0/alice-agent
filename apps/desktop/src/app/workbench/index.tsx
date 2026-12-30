@@ -24,6 +24,7 @@ import { useMediaQuery } from '@/hooks/use-media-query'
 import { useI18n } from '@/i18n'
 import { cn } from '@/lib/utils'
 import { $browserTabs, $browserUnread } from '@/store/browser-tabs'
+import { $activeBrowserTabId } from '@/store/browser-tabs'
 import { $paneWidthOverride } from '@/store/panes'
 import { $currentUsage } from '@/store/session'
 import {
@@ -54,8 +55,6 @@ import {
   WORKBENCH_TABS,
   type WorkbenchTabKey
 } from '@/store/workbench'
-
-import { $activeBrowserTabId } from '@/store/browser-tabs'
 
 import { BrowserPane } from '../browser'
 import { SIDEBAR_COLLAPSE_MEDIA_QUERY } from '../layout-constants'

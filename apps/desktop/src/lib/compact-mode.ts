@@ -1,5 +1,6 @@
 import type { AgentCompactMode } from '@/store/session'
 import { setCompactMode } from '@/store/session'
+
 import type { GatewayRequester } from './yolo-session'
 
 const BACKEND_VALUE: Record<AgentCompactMode, string> = {
