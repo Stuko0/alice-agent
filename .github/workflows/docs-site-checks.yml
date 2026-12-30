@@ -39,6 +39,11 @@ jobs:
       - name: Regenerate per-skill docs pages + catalogs
         run: python3 website/scripts/generate-skill-docs.py
 
+      - name: Verify generated wiki index is in sync with code
+        run: |
+          python3 scripts/generate_wiki.py
+          git diff --exit-code -- website/docs/reference/generated-wiki-index.md
+
       - name: Lint docs diagrams
         run: npm run lint:diagrams
         working-directory: website
