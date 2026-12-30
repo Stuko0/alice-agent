@@ -1,5 +1,6 @@
 ---
 name: kanban-video-orchestrator
+description: "Orchestrate multi-agent video production pipelines."
 version: 1.0.0
 author: [SHL0MS, alt-glitch]
 license: MIT

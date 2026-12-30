@@ -652,7 +652,6 @@ const sidebars: SidebarsConfig = {
                     'user-guide/skills/optional/software-development/software-development-rest-graphql-debug',
                     'user-guide/skills/optional/software-development/software-development-spike',
                     'user-guide/skills/optional/software-development/software-development-subagent-driven-development',
-                    'user-guide/skills/optional/software-development/software-development-website-clone',
                   ],
                 },
                 {

@@ -1,14 +1,14 @@
 ---
-title: "Meme Generation — Generate real meme images by picking a template and overlaying text with Pillow"
+title: "Meme Generation — Generate meme PNGs from templates with overlaid text"
 sidebar_label: "Meme Generation"
-description: "Generate real meme images by picking a template and overlaying text with Pillow"
+description: "Generate meme PNGs from templates with overlaid text"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Meme Generation
 
-Generate real meme images by picking a template and overlaying text with Pillow. Produces actual .png meme files.
+Generate meme PNGs from templates with overlaid text.
 
 ## Skill metadata
 

@@ -1,14 +1,14 @@
 ---
-title: "Kanban Video Orchestrator — kanban-video-orchestrator"
+title: "Kanban Video Orchestrator — Orchestrate multi-agent video production pipelines"
 sidebar_label: "Kanban Video Orchestrator"
-description: "kanban-video-orchestrator"
+description: "Orchestrate multi-agent video production pipelines"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Kanban Video Orchestrator
 
-
+Orchestrate multi-agent video production pipelines.
 
 ## Skill metadata
 

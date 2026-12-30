@@ -16,6 +16,7 @@ ASCII video: convert video/audio to colored ASCII MP4/GIF.
 |---|---|
 | Source | Optional — install with `alice skills install official/creative/ascii-video` |
 | Path | `optional-skills/creative/ascii-video` |
+| Author | Alice Agent |
 | Platforms | linux, macos, windows |
 
 ## Reference: full SKILL.md

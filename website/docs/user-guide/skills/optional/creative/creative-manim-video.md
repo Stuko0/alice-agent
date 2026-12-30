@@ -17,6 +17,7 @@ Manim CE animations: 3Blue1Brown math/algo videos.
 | Source | Optional — install with `alice skills install official/creative/manim-video` |
 | Path | `optional-skills/creative/manim-video` |
 | Version | `1.0.0` |
+| Author | Alice Agent |
 | Platforms | linux, macos, windows |
 
 ## Reference: full SKILL.md

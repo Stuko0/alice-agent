@@ -16,6 +16,7 @@ Songwriting craft and Suno AI music prompts.
 |---|---|
 | Source | Optional — install with `alice skills install official/creative/songwriting-and-ai-music` |
 | Path | `optional-skills/creative/songwriting-and-ai-music` |
+| Author | Alice Agent |
 | Platforms | linux, macos, windows |
 
 ## Reference: full SKILL.md

@@ -145,19 +145,19 @@ The CLI is `@google/design.md` (Node). Use `npx` — no global install needed.
 
 ```bash
 # Validate structure + token references + WCAG contrast
-npx -y @google/design.md lint DESIGN.md
+npx -y @google/design.md@0.5.0 lint DESIGN.md
 
 # Compare two versions, fail on regression (exit 1 = regression)
-npx -y @google/design.md diff DESIGN.md DESIGN-v2.md
+npx -y @google/design.md@0.5.0 diff DESIGN.md DESIGN-v2.md
 
 # Export to Tailwind theme JSON
-npx -y @google/design.md export --format tailwind DESIGN.md > tailwind.theme.json
+npx -y @google/design.md@0.5.0 export --format tailwind DESIGN.md > tailwind.theme.json
 
 # Export to W3C DTCG (Design Tokens Format Module) JSON
-npx -y @google/design.md export --format dtcg DESIGN.md > tokens.json
+npx -y @google/design.md@0.5.0 export --format dtcg DESIGN.md > tokens.json
 
 # Print the spec itself — useful when injecting into an agent prompt
-npx -y @google/design.md spec --rules-only --format json
+npx -y @google/design.md@0.5.0 spec --rules-only --format json
 ```
 
 All commands accept `-` for stdin. `lint` returns exit 1 on errors. Use the
@@ -187,7 +187,9 @@ summary — WCAG findings are the most load-bearing reason to use the CLI.
 - **Section order is enforced.** If the user gives you prose in a random order,
   reorder it to match the canonical list before saving.
 - **`version: alpha` is the current spec version** (as of Apr 2026). The spec
-  is marked alpha — watch for breaking changes.
+  is marked alpha — watch for breaking changes. The CLI is pinned to the exact
+  `@google/design.md@0.5.0` release so lint/diff results stay reproducible;
+  bump deliberately after reviewing upstream changes.
 - **Token references resolve by dotted path.** `{colors.primary}` works;
   `{primary}` does not.
 

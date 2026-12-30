@@ -1,14 +1,14 @@
 ---
-title: "Blender Mcp — Control Blender directly from Alice via socket connection to the blender-mcp addon"
+title: "Blender Mcp — Control Blender 3D scenes via socket MCP addon"
 sidebar_label: "Blender Mcp"
-description: "Control Blender directly from Alice via socket connection to the blender-mcp addon"
+description: "Control Blender 3D scenes via socket MCP addon"
 ---
 
 {/* This page is auto-generated from the skill's SKILL.md by website/scripts/generate-skill-docs.py. Edit the source SKILL.md, not this page. */}
 
 # Blender Mcp
 
-Control Blender directly from Alice via socket connection to the blender-mcp addon. Create 3D objects, materials, animations, and run arbitrary Blender Python (bpy) code. Use when user wants to create or modify anything in Blender.
+Control Blender 3D scenes via socket MCP addon.
 
 ## Skill metadata
 

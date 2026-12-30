@@ -57,18 +57,18 @@ alice skills uninstall <skill-name>
 |-------|-------------|
 | [**ascii-art**](/docs/user-guide/skills/optional/creative/creative-ascii-art) | ASCII art: pyfiglet, cowsay, boxes, image-to-ascii. |
 | [**ascii-video**](/docs/user-guide/skills/optional/creative/creative-ascii-video) | ASCII video: convert video/audio to colored ASCII MP4/GIF. |
-| [**blender-mcp**](/docs/user-guide/skills/optional/creative/creative-blender-mcp) | Control Blender directly from Alice via socket connection to the blender-mcp addon. Create 3D objects, materials, animations, and run arbitrary Blender Python (bpy) code. Use when user wants to create or modify anything in Blender. |
-| [**comfyui**](/docs/user-guide/skills/optional/creative/creative-comfyui) | Generate images, video, and audio with ComfyUI — install, launch, manage nodes/models, run workflows with parameter injection. Uses the official comfy-cli for lifecycle and direct REST/WebSocket API for execution. |
-| [**concept-diagrams**](/docs/user-guide/skills/optional/creative/creative-concept-diagrams) | Generate flat, minimal light/dark-aware SVG diagrams as standalone HTML files, using a unified educational visual language with 9 semantic color ramps, sentence-case typography, and automatic dark mode. Best suited for educational and no... |
+| [**blender-mcp**](/docs/user-guide/skills/optional/creative/creative-blender-mcp) | Control Blender 3D scenes via socket MCP addon. |
+| [**comfyui**](/docs/user-guide/skills/optional/creative/creative-comfyui) | Generate images, video and audio via local ComfyUI. |
+| [**concept-diagrams**](/docs/user-guide/skills/optional/creative/creative-concept-diagrams) | Create educational light/dark SVG diagram HTML. |
 | [**creative-ideation**](/docs/user-guide/skills/optional/creative/creative-creative-ideation) | Generate ideas via named methods from creative practice. |
-| [**hyperframes**](/docs/user-guide/skills/optional/creative/creative-hyperframes) | Create HTML-based video compositions, animated title cards, social overlays, captioned talking-head videos, audio-reactive visuals, and shader transitions using HyperFrames. HTML is the source of truth for video. Use when the user wants... |
-| [**kanban-video-orchestrator**](/docs/user-guide/skills/optional/creative/creative-kanban-video-orchestrator) |  |
+| [**hyperframes**](/docs/user-guide/skills/optional/creative/creative-hyperframes) | Render HTML-based animated video compositions. |
+| [**kanban-video-orchestrator**](/docs/user-guide/skills/optional/creative/creative-kanban-video-orchestrator) | Orchestrate multi-agent video production pipelines. |
 | [**manim-video**](/docs/user-guide/skills/optional/creative/creative-manim-video) | Manim CE animations: 3Blue1Brown math/algo videos. |
-| [**meme-generation**](/docs/user-guide/skills/optional/creative/creative-meme-generation) | Generate real meme images by picking a template and overlaying text with Pillow. Produces actual .png meme files. |
+| [**meme-generation**](/docs/user-guide/skills/optional/creative/creative-meme-generation) | Generate meme PNGs from templates with overlaid text. |
 | [**pixel-art**](/docs/user-guide/skills/optional/creative/creative-pixel-art) | Pixel art w/ era palettes (NES, Game Boy, PICO-8). |
-| [**pretext**](/docs/user-guide/skills/optional/creative/creative-pretext) | Use when building creative browser demos with @chenglou/pretext — DOM-free text layout for ASCII art, typographic flow around obstacles, text-as-geometry games, kinetic typography, and text-powered generative art. Produces single-file HT... |
+| [**pretext**](/docs/user-guide/skills/optional/creative/creative-pretext) | Build DOM-free kinetic typography HTML demos. |
 | [**songwriting-and-ai-music**](/docs/user-guide/skills/optional/creative/creative-songwriting-and-ai-music) | Songwriting craft and Suno AI music prompts. |
-| [**touchdesigner-mcp**](/docs/user-guide/skills/optional/creative/creative-touchdesigner-mcp) | Control a running TouchDesigner instance via twozero MCP — create operators, set parameters, wire connections, execute Python, build real-time visuals. 36 native tools. |
+| [**touchdesigner-mcp**](/docs/user-guide/skills/optional/creative/creative-touchdesigner-mcp) | Control TouchDesigner via twozero MCP operators. |
 
 ## devops
 
@@ -84,7 +84,7 @@ alice skills uninstall <skill-name>
 
 | Skill | Description |
 |-------|-------------|
-| [**adversarial-ux-test**](/docs/user-guide/skills/optional/dogfood/dogfood-adversarial-ux-test) | Roleplay the most difficult, tech-resistant user for your product. Browse the app as that persona, find every UX pain point, then filter complaints through a pragmatism layer to separate real problems from noise. Creates actionable ticke... |
+| [**adversarial-ux-test**](/docs/user-guide/skills/optional/dogfood/dogfood-adversarial-ux-test) | Roleplay a hostile user to surface real UX issues. |
 
 ## email
 
@@ -238,7 +238,6 @@ alice skills uninstall <skill-name>
 | [**rest-graphql-debug**](/docs/user-guide/skills/optional/software-development/software-development-rest-graphql-debug) | Debug REST/GraphQL APIs: status codes, auth, schemas, repro. |
 | [**spike**](/docs/user-guide/skills/optional/software-development/software-development-spike) | Throwaway experiments to validate an idea before build. |
 | [**subagent-driven-development**](/docs/user-guide/skills/optional/software-development/software-development-subagent-driven-development) | Execute plans via delegate_task subagents (2-stage review). |
-| [**website-clone**](/docs/user-guide/skills/optional/software-development/software-development-website-clone) | Rebuild a web page locally from its DOM, CSS and assets. |
 
 ## web-development
 

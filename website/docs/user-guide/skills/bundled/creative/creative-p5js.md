@@ -17,6 +17,7 @@ p5.js sketches: gen art, shaders, interactive, 3D.
 | Source | Bundled (installed by default) |
 | Path | `skills/creative/p5js` |
 | Version | `1.0.0` |
+| Author | Alice Agent |
 | Platforms | linux, macos, windows |
 | Tags | `creative-coding`, `generative-art`, `p5js`, `canvas`, `interactive`, `visualization`, `webgl`, `shaders`, `animation` |
 | Related skills | [`ascii-video`](/docs/user-guide/skills/optional/creative/creative-ascii-video), [`manim-video`](/docs/user-guide/skills/optional/creative/creative-manim-video), [`excalidraw`](/docs/user-guide/skills/bundled/creative/creative-excalidraw) |

@@ -1,6 +1,7 @@
 ---
 name: ascii-video
 description: "ASCII video: convert video/audio to colored ASCII MP4/GIF."
+author: Alice Agent
 platforms: [linux, macos, windows]
 ---
 
