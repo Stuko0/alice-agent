@@ -535,3 +535,4 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             raise ctx.HTTPException(status_code=status, detail=err)
         ctx._clear_skills_prompt_cache()
         return result
+    globals().update({name: locals()[name] for name in ('api_migration_scan', 'api_migration_preview', 'api_migration_apply', 'install_skill_hub', 'uninstall_skill_hub', 'update_skills_hub', 'list_skills_hub_sources', 'search_skills_hub', 'preview_skill_hub', 'scan_skill_hub', 'get_skills', 'toggle_skill', 'get_skill_content', 'create_skill', 'update_skill_content')})

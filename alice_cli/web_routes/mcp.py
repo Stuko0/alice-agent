@@ -667,3 +667,4 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
                 status_code=500, detail=f"Failed to request permissions: {exc}"
             )
         return {"ok": True, "pid": proc.pid, "name": "computer-use-grant"}
+    globals().update({name: locals()[name] for name in ('list_mcp_servers', 'add_mcp_server', 'remove_mcp_server', 'test_mcp_server', 'set_mcp_server_enabled', 'list_mcp_catalog', 'install_mcp_catalog_entry', 'get_toolsets', 'toggle_toolset', 'get_toolset_config', 'select_toolset_provider', 'save_toolset_env', 'run_toolset_post_setup', 'get_computer_use_status', 'grant_computer_use_permissions')})

@@ -623,3 +623,4 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             return ctx.JSONResponse({"ok": False, "error": "unauthorized"}, status_code=401)
         revoke_device(str(device.get("id") or ""))
         return ctx.JSONResponse({"ok": True, "revoked": device.get("id")})
+    globals().update({name: locals()[name] for name in ('get_profiles_sessions', 'list_profiles_endpoint', 'create_profile_endpoint', 'get_active_profile_endpoint', 'set_active_profile_endpoint', 'get_profile_setup_command', 'open_profile_terminal_endpoint', 'rename_profile_endpoint', 'delete_profile_endpoint', 'get_profile_soul', 'update_profile_soul', 'update_profile_description_endpoint', 'update_profile_model_endpoint', 'describe_profile_auto_endpoint', 'api_pair_redeem', 'api_pair_me', 'api_pair_revoke')})

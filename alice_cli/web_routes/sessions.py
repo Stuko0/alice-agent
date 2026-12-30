@@ -935,3 +935,4 @@ def register(app: FastAPI, ctx: ServerContext) -> None:
             }
         finally:
             db.close()
+    globals().update({name: locals()[name] for name in ('get_sessions', 'search_sessions', 'bulk_delete_sessions_endpoint', 'count_empty_sessions_endpoint', 'delete_empty_sessions_endpoint', 'get_session_stats', 'get_session_detail', 'get_session_latest_descendant', 'get_session_reasoning', 'get_session_messages', 'delete_session_endpoint', 'rename_session_endpoint', 'export_session_endpoint', 'prune_sessions_endpoint', 'get_logs', 'get_usage_analytics', 'get_models_analytics')})

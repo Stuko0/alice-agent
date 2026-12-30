@@ -7300,3 +7300,10 @@ def start_server(
         _raise_if_not_started()
         raise
     _raise_if_not_started()
+
+
+def __getattr__(name: str):
+    """Back-compat: direct imports of extracted route handlers."""
+    from alice_cli.web_routes import resolve_route_symbol
+    return resolve_route_symbol(name)
+
