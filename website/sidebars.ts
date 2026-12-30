@@ -241,6 +241,15 @@ const sidebars: SidebarsConfig = {
                 },
                 {
                   type: 'category',
+                  label: 'maintenance',
+                  key: 'skills-bundled-maintenance',
+                  collapsed: true,
+                  items: [
+                    'user-guide/skills/bundled/maintenance/maintenance-update-suite',
+                  ],
+                },
+                {
+                  type: 'category',
                   label: 'marketing',
                   key: 'skills-bundled-marketing',
                   collapsed: true,
@@ -346,6 +355,15 @@ const sidebars: SidebarsConfig = {
                     'user-guide/skills/bundled/security/security-secure-diff-review',
                     'user-guide/skills/bundled/security/security-secure-module-builder',
                     'user-guide/skills/bundled/security/security-threat-model-project',
+                  ],
+                },
+                {
+                  type: 'category',
+                  label: 'self-improvement',
+                  key: 'skills-bundled-self-improvement',
+                  collapsed: true,
+                  items: [
+                    'user-guide/skills/bundled/self-improvement/self-improvement-evidence-gate',
                   ],
                 },
                 {

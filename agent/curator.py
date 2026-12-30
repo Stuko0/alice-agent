@@ -1555,6 +1555,13 @@ def _render_report_markdown(p: Dict[str, Any]) -> str:
             lines.append(llm_sum)
             lines.append("")
 
+    # Frozen skill A/B evidence (best-effort, read-only)
+    try:
+        from agent.skill_ab import ab_summary_lines
+        lines.extend(ab_summary_lines())
+    except Exception:
+        pass
+
     # Recovery footer
     lines.append("## Recovery\n")
     lines.append("- Restore an archived skill: `alice curator restore <name>`")

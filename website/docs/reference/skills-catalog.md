@@ -92,6 +92,12 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 | [`gitlab-mr-workflow`](/docs/user-guide/skills/bundled/gitlab/gitlab-gitlab-mr-workflow) | GitLab MR lifecycle: branch, commit, open, CI, merge. | `gitlab/gitlab-mr-workflow` |
 | [`gitlab-repo-management`](/docs/user-guide/skills/bundled/gitlab/gitlab-gitlab-repo-management) | Clone/create/fork repos; manage remotes, releases. | `gitlab/gitlab-repo-management` |
 
+## maintenance
+
+| Skill | Description | Path |
+|-------|-------------|------|
+| [`update-suite`](/docs/user-guide/skills/bundled/maintenance/maintenance-update-suite) | Stage and approve skill updates with backup. | `maintenance/update-suite` |
+
 ## marketing
 
 | Skill | Description | Path |
@@ -176,6 +182,12 @@ If a skill is missing from this list but present in the repo, the catalog is reg
 | [`secure-diff-review`](/docs/user-guide/skills/bundled/security/security-secure-diff-review) | Deterministic security pre-review before human escalation. | `security/secure-diff-review` |
 | [`secure-module-builder`](/docs/user-guide/skills/bundled/security/security-secure-module-builder) | Implement reusable security modules in target projects. | `security/secure-module-builder` |
 | [`threat-model-project`](/docs/user-guide/skills/bundled/security/security-threat-model-project) | Generate STRIDE threat models for a target project. | `security/threat-model-project` |
+
+## self-improvement
+
+| Skill | Description | Path |
+|-------|-------------|------|
+| [`evidence-gate`](/docs/user-guide/skills/bundled/self-improvement/self-improvement-evidence-gate) | Gate skill promotion behind evidence and approval. | `self-improvement/evidence-gate` |
 
 ## smart-home
 

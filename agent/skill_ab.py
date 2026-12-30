@@ -12,8 +12,10 @@ Pure and dependency-free; the caller decides what a unit and a result are.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 DEFAULT_SALT = "alice-skill-ab-v1"
@@ -213,3 +215,38 @@ def decide_winner(
         "lift": lift,
         "p_value": p_value,
     }
+
+
+def ab_summary_lines(home: Optional[Path] = None) -> list[str]:
+    """Render curator-report lines from frozen skill A/B eval sets (best-effort).
+
+    Reads ``$ALICE_HOME/skills/.eval/*.json`` with ``assignments`` and
+    ``results`` maps and applies :func:`decide_winner` — no new state files.
+    """
+    from alice_constants import get_alice_home
+
+    root = (home or get_alice_home()) / "skills" / ".eval"
+    if not root.is_dir():
+        return []
+    lines = ["## Skill A/B evidence", ""]
+    found = False
+    for path in sorted(root.glob("*.json")):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            assignments = data.get("assignments")
+            results = data.get("results")
+            if not isinstance(assignments, dict) or not isinstance(results, dict) or not assignments:
+                continue
+            stats = aggregate_results(assignments, results)
+            decision = decide_winner(stats)
+            found = True
+            winner = decision.get("winner") or "inconclusive"
+            lines.append(f"- `{path.stem}`: winner=**{winner}** "
+                         f"(reason: {decision.get('reason')}, lift: {decision.get('lift')}, "
+                         f"p={decision.get('p_value')})")
+        except Exception:
+            continue
+    if not found:
+        return []
+    lines.append("")
+    return lines
