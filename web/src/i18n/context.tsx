@@ -1,4 +1,5 @@
 import { useState, useCallback, type ReactNode } from "react";
+import type { I18nContextValue } from "./i18n-context-value";
 import type { Locale, Translations } from "./types";
 import { en } from "./en";
 import { de } from "./de";

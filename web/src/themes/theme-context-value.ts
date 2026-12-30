@@ -1,7 +1,8 @@
 import { createContext } from "react";
 import { BUILTIN_THEMES, defaultTheme } from "./presets";
 import { FONT_CHOICES, THEME_DEFAULT_FONT_ID } from "./fonts";
-import type { DashboardTheme, FontChoice, ThemeListEntry } from "./types";
+import type { FontChoice } from "./fonts";
+import type { DashboardTheme, ThemeListEntry } from "./types";
 
 export const ThemeContext = createContext<ThemeContextValue>({
   theme: defaultTheme,

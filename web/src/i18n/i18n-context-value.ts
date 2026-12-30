@@ -2,7 +2,7 @@ import { createContext } from "react";
 import type { Locale, Translations } from "./types";
 import { en } from "./en";
 
-interface I18nContextValue {
+export interface I18nContextValue {
   locale: Locale;
   setLocale: (l: Locale) => void;
   t: Translations;

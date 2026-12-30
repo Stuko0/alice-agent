@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { BUILTIN_THEMES, defaultTheme } from "./presets";
+import { ThemeContext, type ThemeContextValue } from "./theme-context-value";
 import {
   FONT_CHOICES,
   THEME_DEFAULT_FONT_ID,
@@ -582,4 +583,3 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
-import { ThemeContext, type ThemeContextValue } from "./theme-context-value";
