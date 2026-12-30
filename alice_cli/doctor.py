@@ -452,6 +452,15 @@ def run_doctor(args):
     """Run diagnostic checks."""
     should_fix = getattr(args, 'fix', False)
     ack_target = getattr(args, 'ack', None)
+    dry_run = getattr(args, 'dry_run', False)
+
+    if dry_run:
+        from alice_cli.toolset_migration import format_plan, plan_toolset_migration
+        platform = getattr(args, 'platform', 'cli') or 'cli'
+        plan = plan_toolset_migration(platform=platform)
+        for line in format_plan(plan):
+            print(line)
+        return
 
     # Doctor runs from the interactive CLI, so CLI-gated tool availability
     # checks (like cronjob management) should see the same context as `alice`.
