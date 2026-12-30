@@ -155,7 +155,7 @@ def _security_scan_skill(skill_dir: Path) -> Optional[str]:
             Path(__file__).resolve().parent.parent
             / "skills" / "self-improvement" / "evidence-gate" / "scripts" / "evidence_gate.py"
         )
-        if gate_path.is_file():
+        if gate_path.is_file() and (skill_dir / "SKILL.md").is_file():
             spec = importlib.util.spec_from_file_location("alice_evidence_gate", gate_path)
             gate = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(gate)
