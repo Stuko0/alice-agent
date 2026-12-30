@@ -15,6 +15,30 @@ from pydantic import BaseModel
 
 from alice_cli.web_routes import RouteDeps
 
+class CuratorPause(BaseModel):
+    paused: bool
+
+
+class LearningNodeRef(BaseModel):
+    id: str
+    profile: Optional[str] = None
+
+
+class LearningNodeEdit(BaseModel):
+    id: str
+    content: str
+    profile: Optional[str] = None
+
+
+class DebugShareRequest(BaseModel):
+    # Redaction is ON by default — force-mode scrubs credential-shaped tokens
+    # out of log content before it leaves the machine. The toggle exists so an
+    # operator who knows the logs are clean can opt out for fuller fidelity.
+    redact: bool = True
+    # Recent log lines included in the summary tail (full logs are separate).
+    lines: int = 200
+
+
 
 def register(app: FastAPI, deps: RouteDeps) -> None:
     #
@@ -43,10 +67,6 @@ def register(app: FastAPI, deps: RouteDeps) -> None:
             "stale_after_days": deps.safe_call(curator, "get_stale_after_days", None),
             "archive_after_days": deps.safe_call(curator, "get_archive_after_days", None),
         }
-
-
-    class CuratorPause(BaseModel):
-        paused: bool
 
 
     @app.put("/api/curator/paused")
@@ -82,17 +102,6 @@ def register(app: FastAPI, deps: RouteDeps) -> None:
         except Exception:
             deps.logger.exception("GET /api/learning/graph failed")
             raise HTTPException(status_code=500, detail="Failed to build learning graph")
-
-
-    class LearningNodeRef(BaseModel):
-        id: str
-        profile: Optional[str] = None
-
-
-    class LearningNodeEdit(BaseModel):
-        id: str
-        content: str
-        profile: Optional[str] = None
 
 
     @app.get("/api/learning/node")
@@ -164,15 +173,6 @@ def register(app: FastAPI, deps: RouteDeps) -> None:
         except Exception as exc:
             raise HTTPException(status_code=500, detail=f"Failed: {exc}")
         return {"ok": True, "pid": proc.pid, "name": "config-migrate"}
-
-
-    class DebugShareRequest(BaseModel):
-        # Redaction is ON by default — force-mode scrubs credential-shaped tokens
-        # out of log content before it leaves the machine. The toggle exists so an
-        # operator who knows the logs are clean can opt out for fuller fidelity.
-        redact: bool = True
-        # Recent log lines included in the summary tail (full logs are separate).
-        lines: int = 200
 
 
     @app.post("/api/ops/debug-share")

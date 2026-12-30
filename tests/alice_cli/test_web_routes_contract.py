@@ -55,6 +55,23 @@ def test_safe_call_returns_default_on_failure():
     assert safe_call(Mod, "missing", "fallback") == "fallback"
 
 
+def test_ops_pydantic_models_are_module_level():
+    """Local models break FastAPI's annotation resolution (422 / ignored body)."""
+    import ast
+
+    from alice_cli.web_routes import ops
+
+    tree = ast.parse(Path(ops.__file__).read_text(encoding="utf-8"))
+    top_level = {n.name for n in tree.body if isinstance(n, ast.ClassDef)}
+    nested = {
+        n.name
+        for fn in tree.body if isinstance(fn, ast.FunctionDef)
+        for n in ast.walk(fn) if isinstance(n, ast.ClassDef)
+    }
+    assert not nested
+    assert {"CuratorPause", "LearningNodeRef", "LearningNodeEdit", "DebugShareRequest"} <= top_level
+
+
 def test_ops_route_invokes_injected_deps(tmp_path, monkeypatch):
     from alice_cli.web_server import _SESSION_HEADER_NAME, _SESSION_TOKEN
 
